@@ -1,0 +1,376 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using static Rycia.Toolbox.Words;
+
+namespace Rycia.Toolbox
+{
+    internal sealed class Listing
+    {
+        public Part main;
+        public Product Data => main.data;
+        public List<Part> parts = new();
+        public List<Package> packages = new();
+        public List<string> gallery = new();
+        public List<Relation> relations = new();
+        public List<Listing> incoming = new();
+        public HashSet<string> tags = new(CI);
+        public string search, status, dependency, installed, license;
+        public bool update;
+        public bool Sensitive { get; private set; }
+        public string CreditLine=>string.Join(", ",parts.SelectMany(p=>p.data.Credits()).Distinct(CI));
+        public readonly HashSet<string> automatic=new(CI);
+        public string motion;
+        public bool Present=>status=="Installed" || status==InstallReport.Modified;
+        public string Classification=>main.Category+(main.Compatibility=="Universal"?"":"  ·  "+SDK(main.Compatibility));
+        public List<Tutorial> videos=new();
+        public string PreferredImage => gallery.FirstOrDefault();
+        public IEnumerable<string> Folders => parts.SelectMany(p=>new[]{p.Folder}.Concat(p.data.locations.Select(p.Resolve))).Distinct(CI);
+        public IEnumerable<Dependency> Requirements => parts.SelectMany(p=>p.data.dependencies);
+
+        public void Combine()
+        {
+            Sensitive=parts.Any(p=>Split(p.data.tags).Contains(Filter.Adult,CI) ||
+                (Split(p.defaults).Contains(Filter.Adult,CI) && !Split(p.data.suppressed).Contains(Filter.Adult,CI)));
+            packages=parts.SelectMany(p=>p.packages).OrderByDescending(p=>Versions.Parse(p.info.version)).ThenBy(p=>p.path,CI).ToList();
+            var primary=main.Resolve(Data.thumbnail);
+            var hidden=new HashSet<string>(Data.hidden.Select(main.Resolve),CI);
+            gallery=parts.SelectMany(p=>p.data.images.Select(p.Resolve).Concat(p.images)
+                .Where(f=>!p.data.hidden.Contains(p.Rel(f),CI))).Where(f=>f!="" && !hidden.Contains(f)).Distinct(CI)
+                .OrderByDescending(f=>CI.Equals(f,primary)).ToList();
+            motion=gallery.FirstOrDefault(path=>parts.Any(p=>p.moving.Contains(path)));
+            videos.Clear();
+            foreach (var part in parts)
+            {
+                foreach (var t in part.data.tutorials)
+                {
+                    string url=Media.YouTube(t.url)!=null?t.url:part.Resolve(t.url);
+                    if (Media.YouTube(url)==null && !Media.Video(url)) continue;
+                    videos.Add(new Tutorial { title=First(t.title,Media.YouTube(url)!=null?"YouTube tutorial":Path.GetFileNameWithoutExtension(url)),
+                        url=url,subtitle=part.Resolve(t.subtitle) });
+                }
+                foreach (var f in part.videos.Where(f=>!videos.Any(t=>CI.Equals(t.url,f))))
+                    videos.Add(new Tutorial { title=Path.GetFileNameWithoutExtension(f),url=f });
+            }
+            relations=parts.SelectMany(p=>p.data.relations).ToList();
+            foreach (var part in parts)
+                if (!string.IsNullOrEmpty(part.parent) && !part.data.ignoreParent && !relations.Any(r=>r.id==part.parent))
+                    relations.Add(new Relation { id=part.parent });
+        }
+        public static string Presence(int total,int matched)
+        {
+            if (total<=0) return "Installation unknown";
+            if (matched==0) return "Not installed";
+            return matched==total ? "Installed" : "Partially installed";
+        }
+        public void Installation()
+        {
+            var confirmed=packages.Where(p=>p.exact).ToList();
+            installed=confirmed.Select(p=>p.info.version).Where(s=>s!="").Distinct().Count()==1 ? confirmed.First(p=>p.info.version!="").info.version : "";
+            update=installed!="" && confirmed.Any(a=>packages.Any(b=>!b.exact && Versions.Newer(b.info.version,a.info.version) &&
+                CI.Equals(a.info.variant,b.info.variant) && CI.Equals(a.info.platform,b.info.platform) && CI.Equals(a.info.avatar,b.info.avatar)));
+            status=packages.Any(p=>p.status=="Installed") ? "Installed" :
+                packages.Any(p=>p.status==InstallReport.Modified) ? InstallReport.Modified :
+                packages.Any(p=>p.status=="Partially installed") ? "Partially installed" :
+                packages.Count>0 && packages.All(p=>p.status=="Not installed") ? "Not installed" : "Installation unknown";
+        }
+        public void Index(Catalog catalog)
+        {
+            tags.Clear();
+
+            tags.Add(main.Category);
+            tags.Add(main.Compatibility);
+            if (parts.Any(p=>p.data.favorite)) tags.Add("Favorites");
+            if (DateTime.TryParseExact(Data.added,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var added)
+                && added>=DateTime.UtcNow.Date.AddDays(-30)) tags.Add("Recently Added");
+            bool source=false;
+            foreach (var p in parts)
+            {
+                var localTags=Split(p.data.tags).Select(Label).ToList();
+                tags.UnionWith(Split(p.defaults).Select(Label).Except(Split(p.data.suppressed).Select(Label),CI));
+                tags.UnionWith(Split(p.data.licenseLabels).Concat(Split(p.data.licenseType)).Select(Label));
+                if (p.data.publicUploads!="") tags.Add(p.data.publicUploads);
+                if (p.data.commercialUse!="") tags.Add(p.data.commercialUse);
+                foreach (var value in Split(p.data.sources).Concat(p.data.links.Select(l=>l.platform)).Where(s=>s!=""))
+                { tags.Add(value); source=true; }
+                foreach (var purchase in p.data.purchases.Where(x=>x.platform!="")) tags.Add("Acquired · "+purchase.platform);
+                if (p.docs.Count+p.data.documents.Count>0 || p.data.documentation!="") tags.Add("Documentation Included");
+                if (p.files.Any(f=>Regex.IsMatch(f,@"(?i)\.(blend|fbx|spp|psd|obj|kra)$"))) tags.Add("Source Files Included");
+                if (p.unavailable || p.missingPackages || p.data.packages.Any(v=>!p.packages.Any(pkg=>CI.Equals(pkg.info.path,v.path)))) tags.Add("Missing Files");
+                if (p!=main) tags.UnionWith(localTags);
+                foreach (var package in p.packages)
+                {
+                    if (package.inspection!=null) tags.UnionWith(package.inspection.features);
+                    if (package.info.platform!="") tags.Add(package.info.platform);
+                }
+            }
+            if (!source) tags.Add("Unknown Source");
+            if (main.Category!="Avatars") tags.Add("Performance unavailable");
+            tags.ExceptWith(Split(Data.suppressed).Select(Label));
+            tags.UnionWith(Split(Data.tags).Select(Label));
+            if (Sensitive) tags.Add(Filter.Adult);
+            if (!tags.Overlaps(new[]{"PC","Android / Quest","iOS","Cross-platform"})) tags.Add("Platform Unknown");
+            if (!tags.Overlaps(new[]{"Built-in Render Pipeline","URP","HDRP"})) tags.Add("Rendering Compatibility Unknown");
+            license=Data.license!="Auto" ? Data.license :
+                parts.Any(p=>p.data.keys.Any(k=>!string.IsNullOrWhiteSpace(k.value)) || p.data.license=="Licensed") ? "Licensed" : "License Status Unknown";
+            tags.Add(license);
+            if (status==InstallReport.Modified) tags.Add(status);
+            tags.Add(Present ? "In Project" : status=="Not installed" ? "Not In Project" : status);
+            if (Present && installed=="") tags.Add("Installed Version Unknown");
+            if (update) tags.Add("Update Available");
+            var checks=Requirements.Where(d=>!d.optional && catalog.Applies(d,this)).Select(catalog.Check).ToList();
+            if (Data.preferred=="" && Requirements.Any(d=>!d.optional && d.variants!="") &&
+                packages.Select(p=>p.info.variant).Distinct(CI).Count()>1)
+            {
+                checks=Requirements.Where(d=>!d.optional && d.variants=="").Select(catalog.Check).ToList();
+                checks.Add("Unknown");
+            }
+            if (packages.Count>0)
+            {
+                // Alternative package variants are independent. Prefer the selected package when specified.
+                var chosen=packages.Where(p=>CI.Equals(p.path,main.Resolve(Data.preferred))).ToList();
+                if (chosen.Count==0) chosen=packages.Where(p=>p.Present).ToList();
+                if (chosen.Count==0 && packages.Count==1) chosen.Add(packages[0]);
+                foreach (var pkg in chosen) checks.AddRange(pkg.info.dependencies.Where(d=>!d.optional).Select(catalog.Check));
+                if (chosen.Count==0 && packages.Any(p=>p.info.dependencies.Any(d=>!d.optional))) checks.Add("Unknown");
+            }
+            dependency=checks.Any(s=>s=="Missing" || s=="Incompatible version") ? "Dependencies Missing" :
+                checks.All(s=>s=="Satisfied") && (checks.Count>0 || Data.requirementsReviewed) ? "Dependencies Met" : "Dependencies Unknown";
+            tags.Add(dependency);
+            var keywords = parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.creators,p.data.description,p.data.notes,p.Category,p.data.sources})
+                .Concat(parts.SelectMany(p=>p.data.contributors.SelectMany(c=>new[]{c.name,c.role})))
+                .Concat(tags).Concat(packages.SelectMany(p=>new[]{Path.GetFileName(p.path),p.info.avatar,p.info.variant}))
+                .Concat(relations.Select(r=>catalog.Find(r.id)).Where(i=>i!=null && !i.Sensitive).Select(i=>i.Data.name));
+            search=string.Join("\n",keywords);
+        }
+    }
+
+    internal static class Versions
+    {
+        public static Version Parse(string text)
+        {
+            var parts=(text??"").Trim().TrimStart('v','V').Split('.');
+            return parts.Length<=4 && parts.All(s=>s.Length>0 && s.All(char.IsDigit)) &&
+                Version.TryParse(string.Join(".",parts.Concat(Enumerable.Repeat("0",4-parts.Length))),out var version) ? version : null;
+        }
+        public static bool Newer(string a,string b) => Parse(a)!=null && Parse(b)!=null && Parse(a)>Parse(b);
+        public static string Check(string installed,string range)
+        {
+            if (string.IsNullOrWhiteSpace(range) || range=="*") return "Satisfied";
+            var value=Parse(installed);
+            if (value==null) return "Unknown";
+            foreach (string term in range.Split(new[]{' ',','},StringSplitOptions.RemoveEmptyEntries))
+            {
+                var m=Regex.Match(term,@"^(>=|<=|>|<|=|\^|~)?(v?[\d.]+)$");
+                var required=Parse(m.Groups[2].Value);
+                if (required==null) return "Unknown";
+                bool ok=m.Groups[1].Value switch {
+                    ">=" => value>=required, "<=" => value<=required, ">" => value>required, "<" => value<required,
+                    "~" => value>=required && value.Major==required.Major && value.Minor==required.Minor,
+                    "^" => value>=required && value.Major==required.Major && (required.Major!=0 ||
+                        value.Minor==required.Minor && (required.Minor!=0 || value.Build==required.Build)), _=>value==required };
+                if (!ok) return "Incompatible version";
+            }
+            return "Satisfied";
+        }
+    }
+
+    internal sealed class Catalog
+    {
+        public readonly Dictionary<string,Listing> byId=new(CI);
+        public readonly Dictionary<string,string> registry=new(CI);
+        public readonly Dictionary<string,Listing> owners=new(CI);
+        public readonly List<Listing> items=new();
+        public string project="Mixed / unknown";
+        public Listing Find(string id) => id!=null && byId.TryGetValue(id,out var item) ? item : null;
+        public void Build(Scan scan)
+        {
+            byId.Clear(); items.Clear(); owners.Clear();
+            var parts=scan.parts.ToDictionary(p=>p.data.id,CI);
+            // Resolve explicit membership first. The automatic layer only joins unclaimed
+            // records with an identical nonempty title and main creator. Keep all original IDs.
+            var matches=new Dictionary<(string,string),Listing>();
+            foreach (var main in scan.parts.OrderByDescending(p=>p.data.merged.Count)
+                .ThenBy(p=>p.unavailable).ThenBy(p=>p.data.matchName!="").ThenBy(p=>p.data.id,StringComparer.Ordinal))
+            {
+                if (byId.ContainsKey(main.data.id)) continue;
+                var d=main.data;
+                string title=First(d.matchName,d.name).Trim(), creator=d.MainCreator;
+                var key=(title.ToUpperInvariant(),creator.ToUpperInvariant());
+                bool eligible=!main.unavailable && !d.keepSeparate && d.selection.Count==0 && title!="" && creator!="";
+                if (eligible && d.merged.Count==0 && matches.TryGetValue(key,out var existing))
+                {
+                    existing.parts.Add(main);
+                    existing.automatic.Add(d.id);
+                    byId.Add(d.id,existing);
+                    continue;
+                }
+                var item=new Listing { main=main };
+                if (eligible && !matches.ContainsKey(key)) matches.Add(key,item);
+                items.Add(item); item.parts.Add(main); byId.Add(main.data.id,item);
+                foreach (string id in main.data.merged)
+                    if (parts.TryGetValue(id,out var part))
+                    {
+                        if (byId.ContainsKey(id) || part.data.merged.Count>0) { scan.Warn("Conflicting merge ignored"); continue; }
+                        item.parts.Add(part); byId.Add(id,item);
+                    }
+            }
+            foreach (var item in items)
+            {
+                item.Combine(); item.Installation();
+                foreach (var pkg in item.packages) Map(pkg,item);
+            }
+            foreach (var item in items)
+            {
+                foreach (var r in item.relations) Find(r.id)?.incoming.AddIfMissing(item);
+                item.Index(this);
+            }
+        }
+        public void Map(Package pkg,Listing item)
+        {
+            if (pkg.inspection==null) return;
+            foreach (var f in pkg.inspection.files.Where(x=>x.hash!=null))
+                owners[f.guid]=owners.TryGetValue(f.guid,out var prior) && prior!=item ? null : item;
+        }
+        public bool Applies(Dependency d,Listing listing) => d.variants=="" || listing.packages.Any(p=>
+            Split(d.variants).Contains(p.info.variant,CI) && (listing.Data.preferred=="" || CI.Equals(listing.main.Resolve(listing.Data.preferred),p.path)));
+        public string Check(Dependency d)
+        {
+            string CheckOne(string id)
+            {
+                var item=Find(id);
+                if (item!=null) return item.Present ? Versions.Check(item.installed,d.range) :
+                    item.status=="Not installed" ? "Missing" : "Unknown";
+                if (Guid.TryParse(id,out _) || string.IsNullOrEmpty(id)) return "Unknown";
+                return registry.TryGetValue(id,out string v) ? Versions.Check(v,d.range) : "Missing";
+            }
+            var states=Split(First(d.id,d.package)+","+d.alternatives).Select(CheckOne).ToList();
+            if (states.Contains("Satisfied")) return "Satisfied";
+            if (states.Count==0 || states.Contains("Unknown")) return "Unknown";
+            if (states.Contains("Incompatible version")) return "Incompatible version";
+            return d.optional ? "Optional and missing" : "Missing";
+        }
+    }
+
+    internal sealed class Filter
+    {
+        public const string Adult="NSFW", AdultKey="Content|NSFW";
+        public static readonly string[] LicenseTypes=Split("VN3 License,MIT,Apache 2.0,BSD 2-Clause,BSD 3-Clause,GPL v3,CC0,CC BY,CC BY-SA,CC BY-NC,CC BY-NC-SA,CC BY-ND,CC BY-NC-ND,Unity Asset Store EULA,Personal License,Commercial License,Custom license").ToArray();
+        public static readonly string[] Rights=Split("Fair use,Attribution required,Redistribution allowed,Redistribution denied,Modifications allowed,Modifications denied").ToArray();
+        public static readonly string[] Commercial={"Commercial allowed","Commercial denied"};
+        public static readonly string[] Uploads={"Public uploads allowed","Public uploads denied"};
+        public static readonly string[] Ranks={"Excellent","Good","Medium","Poor","Very Poor","Unknown"};
+        public static readonly string[] Compatibility={"Avatars only","Worlds only","Universal","Unknown"};
+        public static readonly string[] Licenses={"Licensed","License Missing","License Not Required","License Status Unknown"};
+        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,VRCMods,Patreon,GitHub,Unity Asset Store,Other";
+        public static Dictionary<string,string[]> Groups(Settings settings) => new()
+        {
+            ["Compatibility"]=Compatibility, ["Product type"]=settings.Categories,
+            ["Available from"]=Split(Platforms+",Unknown Source").ToArray(),
+            ["Acquired from"]=Split(Platforms).Select(s=>"Acquired · "+s).ToArray(),
+            ["Content"]=new[]{Adult},
+            ["Licensing"]=Licenses, ["License type"]=LicenseTypes, ["Usage terms"]=Rights,
+            ["Commercial use"]=Commercial, ["Public uploads"]=Uploads,
+            ["Features"]=Split("AudioLink,Particles,VRCFury,Modular Avatar,PhysBones,Contacts,Constraints,Face Tracking,Full Body Tracking,Editor Tool,Custom Scripts,Custom Shaders").ToArray(),
+            ["Platforms"]=Split("PC,Android / Quest,iOS,Cross-platform,Platform Unknown").ToArray(),
+            ["Rendering"]=Split("Built-in Render Pipeline,URP,HDRP,Rendering Compatibility Unknown").ToArray(),
+            ["Performance"]=Ranks.Select((r,i)=>i<4 ? r+" or better" : r).ToArray(),
+            ["Installation"]=Split("In Project,Not In Project,Installed but modified,Partially installed,Installation unknown").ToArray(),
+            ["Versions"]=Split("Update Available,Installed Version Unknown").ToArray(),
+            ["Dependencies"]=Split("Dependencies Met,Dependencies Missing,Dependencies Unknown").ToArray(),
+            ["Library"]=Split("Free,Paid,Favorites,Recently Added,Source Files Included,Documentation Included,Archived,Deprecated,Missing Files,Requires Setup").ToArray(),
+            ["Custom"]=Split(settings.tags+","+string.Join(",",settings.roots.Select(x=>x.tags))).Select(Label).Where(t=>!CI.Equals(t,Adult)).Distinct(CI).ToArray()
+        };
+        private static readonly HashSet<string> Exclusive=new(){"Licensing","Commercial use","Public uploads","Performance","Installation","Dependencies"};
+        public Dictionary<string,int> states=new();
+        public string query="", category="", scope="Auto", platform="PC", sort="Newest first";
+        public bool all, adultOnly;
+        [Newtonsoft.Json.JsonIgnore] public bool adultConfirmed;
+        public bool ShowAdult=>adultConfirmed && states.TryGetValue(AdultKey,out int n) && n==1;
+        public bool Allowed(Listing item)=>item!=null && (!item.Sensitive || ShowAdult);
+        public void Remove(string key)
+        {
+            states.Remove(key);
+            if (key==AdultKey) adultOnly=false;
+        }
+        public void Restore(bool confirmed)
+        {
+            adultConfirmed=confirmed;
+            if (!confirmed) Remove(AdultKey);
+            category=Category(category);
+            foreach (var pair in states.ToList())
+            {
+                string key=Label(pair.Key);
+                if (key==pair.Key) continue;
+                states.Remove(pair.Key);
+                states[key]=pair.Value;
+            }
+        }
+        public void Cycle(string group,string tag)
+        {
+            var key=group+"|"+tag;
+            int state=states.TryGetValue(key,out int n) ? n : 0;
+            if (state==-1) { Remove(key); return; }
+            if (key==AdultKey && state==0 && !adultConfirmed) return;
+            if (state==0 && Exclusive.Contains(group))
+                foreach (var k in states.Where(x=>x.Key.StartsWith(group+"|") && (x.Value==1 || group=="Performance")).Select(x=>x.Key).ToArray()) states.Remove(k);
+            if (group=="Compatibility") scope="All";
+            if (group=="Product type") category="";
+            states[key]=state==0 ? 1 : -1;
+        }
+        private bool Has(Listing item,string group,string tag)
+        {
+            if (group=="Compatibility") return item.main.Compatibility==tag;
+            if (group=="Licensing") return item.license==tag;
+            if (group=="Dependencies") return item.dependency==tag;
+            if (group=="Product type") return item.main.Category==tag;
+            if (group=="Performance")
+            {
+                if (item.main.Category!="Avatars") return tag=="Unknown";
+                var rank=platform=="PC" ? item.Data.rankPC : platform=="iOS" ? item.Data.rankIOS : item.Data.rankAndroid;
+                int i=Array.IndexOf(Ranks,rank);
+                return tag.EndsWith(" or better") ? i>=0 && i<=Array.IndexOf(Ranks,tag.Replace(" or better","")) : rank==tag;
+            }
+            return item.tags.Contains(tag);
+        }
+        public IEnumerable<Listing> Results(Catalog catalog,Dictionary<string,long> viewed)
+        {
+            var target=scope=="Auto" ? catalog.project : scope;
+            var groups=states.Where(x=>x.Key!=AdultKey).Select(x=>(key:x.Key.Split(new[]{'|'},2),state:x.Value)).Where(x=>x.key.Length==2).GroupBy(x=>x.key[0]).ToArray();
+            var tokens=query.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+            bool Matches(Listing item)
+            {
+                if (!Allowed(item) || (ShowAdult && adultOnly && !item.Sensitive)) return false;
+                if ((target=="Avatars" || target=="Worlds") && item.main.Compatibility!="Universal" && item.main.Compatibility!=target+" only") return false;
+                if (category=="Favorites" ? !item.tags.Contains("Favorites") : category!="" && category!=item.main.Category) return false;
+                foreach (var group in groups)
+                {
+                    int yes=0,hits=0;
+                    foreach (var term in group)
+                    {
+                        bool hit=Has(item,group.Key,term.key[1]);
+                        if (term.state<0) { if (hit) return false; }
+                        else { yes++; if (hit) hits++; }
+                    }
+                    if (yes>0 && (hits==0 || (all && (group.Key is "Custom" or "Features" or "Library") && hits!=yes))) return false;
+                }
+                return tokens.All(t=>item.search.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0);
+            }
+            var results=catalog.items.Where(Matches);
+            static long Date(string s) => DateTime.TryParseExact(s,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var dt) ? dt.Ticks : 0;
+            static decimal Price(Listing i) => i.Data.purchases.Select(p=>decimal.TryParse(p.price,NumberStyles.Number,CultureInfo.InvariantCulture,out var n) ? n : decimal.MaxValue).DefaultIfEmpty(decimal.MaxValue).Min();
+            var ordered=sort switch {
+                "Newest first"=>results.OrderByDescending(i=>Date(i.Data.release)),
+                "Oldest first"=>results.OrderBy(i=>Date(i.Data.release)==0 ? long.MaxValue : Date(i.Data.release)),
+                "Purchase date"=>results.OrderByDescending(i=>i.Data.purchases.Select(p=>Date(p.date)).DefaultIfEmpty().Max()),
+                "Added"=>results.OrderByDescending(i=>Date(i.Data.added)), "Updated"=>results.OrderByDescending(i=>Date(i.Data.updated)),
+                "Creator"=>results.OrderBy(i=>i.Data.MainCreator,CI), "Price"=>results.OrderBy(Price),
+                "Installed"=>results.OrderBy(i=>i.status), "Recently viewed"=>results.OrderByDescending(i=>viewed.TryGetValue(i.Data.id,out long t)?t:0),
+                _=>results.OrderBy(i=>i.Data.name,CI) };
+            return ordered.ThenBy(i=>i.Data.name,CI);
+        }
+    }
+}

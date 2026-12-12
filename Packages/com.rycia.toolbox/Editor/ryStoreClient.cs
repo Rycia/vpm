@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
+namespace Rycia.Toolbox
+{
+    internal sealed class StoreLink
+    {
+        public string platform,url,slug,shop,id;
+        public string[] titles=Array.Empty<string>();
+        static bool Segment(string s)=>Regex.IsMatch(s,@"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,159}$");
+        public static StoreLink Read(Link link)
+        {
+            if (link.type!="Product" || !Uri.TryCreate(link.url.Trim(),UriKind.Absolute,out var uri) ||
+                uri.Scheme!="https" || uri.UserInfo!="" || !uri.IsDefaultPort || link.url.Contains("\\")) return null;
+            string host=uri.IdnHost.ToLowerInvariant();
+            if (host.StartsWith("www.",StringComparison.Ordinal)) host=host.Substring(4);
+            var parts=uri.AbsolutePath.Trim('/').Split('/');
+            if (!parts.All(Segment)) return null;
+            string slug=parts.Last();
+            var source=new StoreLink { slug=slug,url="https://"+host+"/"+string.Join("/",parts),shop="",id="" };
+            if ((host=="booth.pm" || host.EndsWith(".booth.pm",StringComparison.Ordinal)) &&
+                (parts.Length==2 || (parts.Length==3 && Regex.IsMatch(parts[0],@"^[a-z]{2}(-[a-z]{2})?$",RegexOptions.IgnoreCase))) &&
+                parts[parts.Length-2]=="items" && Regex.IsMatch(slug,@"^[0-9]{1,18}$"))
+            {
+                source.platform="BOOTH"; source.url="https://booth.pm/items/"+slug;
+            }
+            else if (host==RyciaShop.Host && parts.Length==2 && parts[0]=="shop" && Regex.IsMatch(slug,@"^[a-zA-Z0-9_-]+$"))
+                source.platform=RyciaShop.Platform;
+            else if (host=="jinxxy.com" && parts.Length==2 && parts[0]!="market" && slug!="products")
+            {
+                source.platform="Jinxxy"; source.shop=parts[0]; source.id=link.jinxxyId.Trim();
+            }
+            else if ((parts.Length==2 && parts[0]=="l" && (host=="gumroad.com" || host.EndsWith(".gumroad.com",StringComparison.Ordinal))) ||
+                     (host=="gum.co" && parts.Length==1))
+            {
+                source.platform="Gumroad";
+                if (host.EndsWith(".gumroad.com",StringComparison.Ordinal)) source.shop=host.Split('.')[0];
+            }
+            else return null;
+            return source;
+        }
+    }
+
+    internal sealed class StoreResult
+    {
+        public readonly Dictionary<string,string> values=new();
+        public string error="";
+        public readonly List<(string id,string name)> choices=new();
+        public bool adult;
+        public void Add(string field,string value)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) values[field]=value.Trim();
+        }
+    }
+
+    internal static class StoreFields
+    {
+        public static string Str(JToken token)=>token is JValue v && v.Value!=null ?
+            Convert.ToString(v.Value,CultureInfo.InvariantCulture).Trim():"";
+        public static IEnumerable<JToken> Items(JToken token)=>token is JArray a?a.Children():Enumerable.Empty<JToken>();
+        static string List(JToken token)=>string.Join(", ",Items(token).Select(x=>x is JObject?Str(x["name"]):Str(x)).Where(s=>s!=""));
+        static string Date(JToken token)
+        {
+            string value=Str(token);
+            return value.Length>=10 && DateTime.TryParseExact(value.Substring(0,10),"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _) ? value.Substring(0,10):"";
+        }
+        static string Image(JToken token)=>Uri.TryCreate(Str(token),UriKind.Absolute,out var u) && u.Scheme=="https" && u.UserInfo=="" && u.Query=="" ? u.AbsoluteUri:"";
+        static string Variant(JToken v,string price,string unit)
+        {
+            string amount=Str(v[price]);
+            return string.Join(" · ",new[]{Str(v["name"]),amount==""?"":amount+" "+unit,Str(v["status"])}.Where(s=>s!=""));
+        }
+        public static StoreResult Parse(StoreLink link,JObject item,string creator="")
+        {
+            var r=new StoreResult();
+            if (Str(item["name"])=="" || Str(item["id"])=="") throw new InvalidDataException();
+            r.Add("Name",Str(item["name"]));
+            r.Add("Product ID",Str(item["id"]));
+            r.Add("Creator",creator);
+            r.Add(Metadata.Description,Metadata.Plain(Str(item["description"])));
+            r.Add("Tags",List(item["tags"]));
+            r.Add("Category",Str(item["category"]));
+            r.Add("Updated",Date(item["updated_at"]));
+            r.Add("Released",Date(item["published_at"]));
+            r.Add("Listed",Date(item["created_at"]));
+            if (link.platform=="BOOTH")
+            {
+                if (Str(item["id"])!=link.slug || (bool?)item["is_placeholder"]==true) throw new InvalidDataException();
+                r.Add("Creator",Str(item["shop"]?["name"]));
+                r.Add("Category",Str(item["category"]?["name"]));
+                r.Add("Price",Str(item["price"]));
+                r.Add("Variants",string.Join("\n",Items(item["variations"]).OfType<JObject>().Select(x=>Variant(x,"price","JPY"))));
+                r.Add("Images",string.Join("\n",Items(item["images"]).OfType<JObject>().Select(x=>Image(x["original"])).Where(v=>v!="")));
+                r.Add("Sold out",Str(item["is_sold_out"]));
+                r.Add("Sale ended",Str(item["is_end_of_sale"]));
+                r.Add("Adult content",Str(item["is_adult"]));
+                r.adult=(bool?)item["is_adult"]==true;
+            }
+            else if (link.platform=="Jinxxy")
+            {
+                string currency=Str(item["currency_code"]);
+                r.Add("Price",(Str(item["base_price"])+" "+currency).Trim());
+                r.Add("Pay what you want",Str(item["pwyw_pricing"]));
+                r.Add("Variants",string.Join("\n",Items(item["versions"]).OfType<JObject>().Select(x=>Variant(x,"price",currency))));
+                r.Add("Restrictions",List(item["restrictions"]));
+                r.Add("Platforms",List(item["platforms"]));
+                r.Add("Type",List(item["type"]));
+                r.Add("Gender",Str(item["gender"]));
+                r.Add("Visibility",Str(item["visibility"]));
+            }
+            else
+            {
+                string currency=Str(item["currency"]).ToUpperInvariant();
+                string price=Str(item["formatted_price"]);
+                if (price=="" && decimal.TryParse(Str(item["price"]),NumberStyles.Number,CultureInfo.InvariantCulture,out var cents))
+                    price=(cents/100m).ToString("0.00",CultureInfo.InvariantCulture);
+                if (price!="") r.Add("Price",(price+" "+currency).Trim());
+                r.Add("Summary",Metadata.Plain(Str(item["custom_summary"])));
+                r.Add("Published",Str(item["published"]));
+                r.Add("Pay what you want",Str(item["customizable_price"]));
+                r.Add("Billing interval",Str(item["subscription_duration"]));
+                r.Add("Thumbnail",Image(item["thumbnail_url"]));
+                r.Add("Variants",string.Join("\n",Items(item["variants"]).OfType<JObject>().Select(x=>Str(x["title"])+"  "+List(x["options"]))));
+                r.Add("Refund period",Str(item["refund_policy"]?["refund_period"]));
+            }
+            return r;
+        }
+    }
+
+    internal sealed class StoreClient : IDisposable
+    {
+        const string Jinxxy="https://api.creators.jinxxy.com/v1/", Gumroad="https://api.gumroad.com/v2/";
+        readonly HttpClient http;
+        readonly Settings settings;
+        static readonly Dictionary<string,DateTime> next=new();
+        readonly bool throttle;
+        public StoreClient(Settings config,HttpMessageHandler fixture=null)
+        {
+            settings=config;
+            throttle=fixture==null;
+            http=new HttpClient(fixture ?? (Environment.OSVersion.Platform==PlatformID.Win32NT ? (HttpMessageHandler)new StoreHttps() : new HttpClientHandler {
+                AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate
+            }));
+        }
+        public void Dispose()=>http.Dispose();
+
+        sealed class Issue : Exception { public Issue(string safe):base(safe) {} }
+        static async Task Pace(string host,CancellationToken token)
+        {
+            while (true)
+            {
+                TimeSpan wait;
+                lock (next)
+                {
+                    next.TryGetValue(host,out var after);
+                    wait=after-DateTime.UtcNow;
+                    if (wait<=TimeSpan.Zero)
+                    {
+                        next[host]=DateTime.UtcNow.AddMilliseconds(host=="booth.pm"?3000:650);
+                        return;
+                    }
+                }
+                if (wait.TotalSeconds>4) throw new Issue("Rate limited. Try again later.");
+                await Task.Delay(wait,token).ConfigureAwait(false);
+            }
+        }
+
+        async Task<JObject> Get(string endpoint,CancellationToken cancel)=>
+            Store.Parse<JObject>(await ReadText(endpoint,cancel).ConfigureAwait(false)) ?? throw new InvalidDataException();
+
+        async Task<string> ReadText(string endpoint,CancellationToken cancel)
+        {
+            using var request=new HttpRequestMessage(HttpMethod.Get,endpoint);
+            string host=request.RequestUri.Host;
+            if (throttle) await Pace(host,cancel).ConfigureAwait(false);
+            request.Headers.UserAgent.ParseAdd("RyciaToolbox/1.0");
+            request.Headers.Accept.ParseAdd(host==RyciaShop.Host?"text/html":"application/json");
+            string key="";
+            if (host=="api.creators.jinxxy.com" || host=="api.gumroad.com")
+            {
+                bool j=host=="api.creators.jinxxy.com";
+                try { key=StoreCredentials.Open(j?settings.jinxxyProtected:settings.gumroadProtected); }
+                catch { throw new Issue("Cannot unlock this credential. Re-enter it in Settings."); }
+                if (key=="") throw new Issue("Creator access required. Add a credential in Settings or enter details manually.");
+                if (j) request.Headers.Add("x-api-key",key);
+                else request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",key);
+            }
+            else if (host!="booth.pm" && host!=RyciaShop.Host) throw new InvalidDataException();
+
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(TimeSpan.FromSeconds(18));
+            var token=timeout.Token;
+            using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
+            int code=(int)response.StatusCode;
+            if (code==429 && throttle)
+            {
+                var retry=response.Headers.RetryAfter;
+                var after=retry?.Date?.UtcDateTime ?? DateTime.UtcNow.Add(retry?.Delta??TimeSpan.FromMinutes(1));
+                lock (next) next[host]=after;
+            }
+            if (code!=200) throw new Issue(code switch {
+                401 or 403=>"Access denied. Check account and product permissions.",
+                404=>"Product not found or unavailable to this account.",
+                429=>"Rate limited. Wait before retrying.",
+                _=>"Store returned HTTP "+code+". No redirects followed."
+            });
+            const int limit=4<<20;
+            if (response.Content.Headers.ContentLength>limit) throw new InvalidDataException();
+            using var stream=await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            using var abort=token.Register(()=>stream.Dispose());
+            using var buffer=new MemoryStream();
+            var chunk=new byte[16384];
+            int n;
+            while ((n=await stream.ReadAsync(chunk,0,chunk.Length,token).ConfigureAwait(false))>0)
+            {
+                if (buffer.Length+n>limit) throw new InvalidDataException();
+                buffer.Write(chunk,0,n);
+            }
+            string text=Encoding.UTF8.GetString(buffer.ToArray());
+            if (key!="" && text.Contains(key)) throw new InvalidDataException();
+            return text;
+        }
+
+        public async Task<StoreResult> Fetch(StoreLink link,CancellationToken cancel)
+        {
+            try
+            {
+                if (link.platform==RyciaShop.Platform)
+                {
+                    var card=RyciaShop.Match(link,await ReadText(RyciaShop.Catalog+"/",cancel).ConfigureAwait(false));
+                    if (card==null) throw new Issue("No unique match in Rycia’s shop. Add the exact /shop/ product URL.");
+                    link.slug=card.slug;
+                    link.url=RyciaShop.Catalog+"/"+card.slug;
+                    return RyciaShop.Parse(card,await ReadText(link.url+"/",cancel).ConfigureAwait(false));
+                }
+                if (link.platform=="BOOTH")
+                    return StoreFields.Parse(link,await Get("https://booth.pm/ja/items/"+link.slug+".json",cancel).ConfigureAwait(false));
+                if (link.platform=="Gumroad") return await Gum(link,cancel).ConfigureAwait(false);
+                if (link.platform=="Jinxxy") return await Jinx(link,cancel).ConfigureAwait(false);
+                throw new InvalidDataException();
+            }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return new StoreResult { error="Store request timed out." }; }
+            catch (Issue issue) { return new StoreResult { error=issue.Message }; }
+            catch (Exception) when (!cancel.IsCancellationRequested)
+            { return new StoreResult { error="Network problem, oversized response or unexpected product format." }; }
+        }
+
+        async Task<StoreResult> Jinx(StoreLink link,CancellationToken token)
+        {
+            var me=await Get(Jinxxy+"me",token).ConfigureAwait(false);
+            if (!Words.CI.Equals(link.shop,StoreFields.Str(me["username"])))
+                throw new Issue("The link belongs to a different Jinxxy creator. Use manual details.");
+            string id=link.id;
+            if (id=="" && Regex.IsMatch(link.slug,@"^\d+$")) id=link.slug;
+            if (id=="")
+            {
+                // The list endpoint omits slugs. Present authorized products rather than guessing from names.
+                var result=new StoreResult();
+                for (int page=1;page<=10;page++)
+                {
+                    var list=await Get(Jinxxy+"products?limit=50&page="+page,token).ConfigureAwait(false);
+                    foreach (var item in StoreFields.Items(list["results"]).OfType<JObject>())
+                        result.choices.Add((StoreFields.Str(item["id"]),StoreFields.Str(item["name"])));
+                    if (page>=((int?)list["page_count"]??1)) break;
+                }
+                result.error="Choose your Jinxxy product below or enter its ID, then refresh again.";
+                return result;
+            }
+            if (!Regex.IsMatch(id,@"^[A-Za-z0-9_-]{1,128}$")) throw new Issue("Check the Jinxxy ID.");
+            var product=await Get(Jinxxy+"products/"+id,token).ConfigureAwait(false);
+            string url=StoreFields.Str(product["url"]).Trim('/');
+            var matched=StoreLink.Read(new Link { url=url });
+            if (StoreFields.Str(product["id"])!=id || !(url==link.slug || url==link.shop+"/"+link.slug ||
+                (matched?.platform=="Jinxxy" && Words.CI.Equals(link.shop,matched.shop) && matched.slug==link.slug)))
+                throw new Issue("Jinxxy returned a different product URL. Check the selected ID and link.");
+            return StoreFields.Parse(link,product,Words.First(StoreFields.Str(me["name"]),link.shop));
+        }
+
+        async Task<StoreResult> Gum(StoreLink link,CancellationToken token)
+        {
+            // Some shops use custom slugs. Match within the authorized catalog and never follow server URLs.
+            string path="products";
+            for (int page=1;page<=12;page++)
+            {
+                var data=await Get(Gumroad+path,token).ConfigureAwait(false);
+                if ((bool?)data["success"]!=true) throw new Issue("Gumroad could not list this account’s products.");
+                foreach (var item in StoreFields.Items(data["products"]).OfType<JObject>())
+                {
+                    var other=StoreLink.Read(new Link {url=StoreFields.Str(item["short_url"])});
+                    if (other?.platform!="Gumroad" || (link.slug!=other.slug && link.slug!=StoreFields.Str(item["custom_permalink"]))) continue;
+                    string creator=other.shop;
+                    if (creator=="" && link.shop!="")
+                    {
+                        var account=await Get(Gumroad+"user",token).ConfigureAwait(false);
+                        creator=StoreFields.Str(account["user"]?["username"]);
+                    }
+                    if (link.shop!="" && !Words.CI.Equals(creator,link.shop)) continue;
+                    var result=StoreFields.Parse(link,item,creator);
+                    string id=StoreFields.Str(item["id"]);
+                    if (Regex.IsMatch(id,@"^[A-Za-z0-9_=-]{1,160}$"))
+                    {
+                        try
+                        {
+                            var detail=await Get(Gumroad+"products/"+Uri.EscapeDataString(id),token).ConfigureAwait(false);
+                            if (detail["product"] is JObject full && StoreFields.Str(full["id"])==id)
+                                foreach (var field in StoreFields.Parse(link,full,creator).values) result.values[field.Key]=field.Value;
+                        }
+                        catch (Exception) when (!token.IsCancellationRequested) { result.error="Catalog loaded. Additional product details unavailable."; }
+                    }
+                    return result;
+                }
+                string cursor=StoreFields.Str(data["next_page_key"]);
+                if (cursor=="" || cursor.Length>1024) break;
+                path="products?page_key="+Uri.EscapeDataString(cursor);
+            }
+            throw new Issue("No matching link in the first 12 pages of your Gumroad catalog. Use manual details.");
+        }
+    }
+}

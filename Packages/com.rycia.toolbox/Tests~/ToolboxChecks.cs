@@ -1,0 +1,544 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Collections.Generic;
+
+namespace Rycia.Toolbox
+{
+    internal static class ToolboxChecks
+    {
+        static void Expect(bool value,string message)
+        {
+            if (!value) throw new Exception(message);
+            Console.WriteLine("PASS  "+message);
+        }
+        static void Tar(string path,string entry)
+        {
+            using var output=new GZipStream(File.Create(path),CompressionMode.Compress);
+            void Put(string name,string content)
+            {
+                byte[] h=new byte[512],b=Encoding.UTF8.GetBytes(content);
+                Encoding.ASCII.GetBytes(name).CopyTo(h,0);
+                Encoding.ASCII.GetBytes(Convert.ToString(b.Length,8)).CopyTo(h,124);
+                for (int i=148;i<156;i++) h[i]=32;
+                h[156]=48;
+                Encoding.ASCII.GetBytes(Convert.ToString(h.Sum(x=>(int)x),8)).CopyTo(h,148);
+                output.Write(h,0,h.Length);
+                output.Write(b,0,b.Length);
+                output.Write(new byte[512-b.Length],0,512-b.Length);
+            }
+            string id=Guid.NewGuid().ToString("N");
+            Put(id+"/asset","v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+            Put(id+"/pathname",entry);
+            output.Write(new byte[1024],0,1024);
+        }
+        sealed class StoreStub : System.Net.Http.HttpMessageHandler
+        {
+            public Func<System.Net.Http.HttpRequestMessage,string> send;
+            protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,CancellationToken token)
+            {
+                var body=send(request);
+                return System.Threading.Tasks.Task.FromResult(new System.Net.Http.HttpResponseMessage(body==null?System.Net.HttpStatusCode.Forbidden:System.Net.HttpStatusCode.OK)
+                { Content=new System.Net.Http.StringContent(body??"") });
+            }
+        }
+        static void CheckStores(string dir)
+        {
+            var j=StoreLink.Read(new Link {url="https://jinxxy.com/Example/Coat?tracking=123"});
+            var g=StoreLink.Read(new Link {url="https://example.gumroad.com/l/coat"});
+            var b=StoreLink.Read(new Link {url="https://shop.booth.pm/en/items/6712229#more"});
+            Expect(j.url=="https://jinxxy.com/Example/Coat" && b.slug=="6712229" && g.shop=="example","Normalize supported store links and drop tracking data");
+            Expect(new[]{"https://jinxxy.com.bad.test/S/P","https://gumroad.com@bad.test/l/s","http://shop.booth.pm/items/1","https://shop.gumroad.com:8443/l/p","https://booth.pm/items/1%2f2"}
+                .All(u=>StoreLink.Read(new Link {url=u})==null) && StoreLink.Read(new Link {url=j.url,type="Other"})==null,"Reject unsupported URLs, ports and non-product links");
+            string secret=Guid.NewGuid().ToString("N");
+            var config=new Settings { jinxxyProtected=StoreCredentials.Seal(secret),gumroadProtected=StoreCredentials.Seal(secret+"g") };
+            Expect(!Store.Json(config).Contains(secret) && StoreCredentials.Open(Store.Copy(config).jinxxyProtected)==secret,"Windows user encryption survives config serialization");
+            config.file=Path.Combine(dir,"alternate.json");
+            bool rejected=false;
+            try { Store.Save(config); } catch (InvalidDataException) { rejected=true; }
+            Expect(rejected && !File.Exists(config.file),"Credential settings cannot be saved to arbitrary paths");
+            var stub=new StoreStub();
+            using var client=new StoreClient(config,stub);
+            StoreResult Fetch(StoreLink link)=>client.Fetch(link,CancellationToken.None).GetAwaiter().GetResult();
+            var d=new Product {name="Hand edited",file=Path.Combine(dir,"stores.assetinfo")};
+            stub.send=req=>{
+                if (req.RequestUri.ToString()!="https://booth.pm/ja/items/6712229.json" || req.Headers.Authorization!=null || req.Headers.Contains("x-api-key")) return null;
+                return @"{id:6712229,name:'Coat',shop:{name:'Example'},description:'One two THREE!',price:'¥ 2,000',is_adult:true,variations:[{name:'Base A',price:2000}],published_at:'2025-03-19T01:20:00Z'}";
+            };
+            var result=Fetch(b);
+            Expect(result.adult && result.values["Variants"].Contains("Base A") && result.values["Released"]=="2025-03-19","BOOTH request is anonymous and preserves variant and warning data");
+            Metadata.Record(d,b.platform,b.url,result.values);
+            Expect(d.name=="Hand edited" && d.creators=="Example" && d.description=="One two THREE!","Fill missing fields without changing manual metadata");
+            stub.send=req=>{
+                if (req.RequestUri.Host!="api.gumroad.com" || req.Headers.Authorization?.ToString()!="Bearer "+secret+"g" || req.Headers.Contains("x-api-key")) return null;
+                return req.RequestUri.AbsolutePath=="/v2/products"?
+                    @"{success:true,products:[{id:'abc',short_url:'https://other.gumroad.com/l/coat'},{id:'def',name:'Coat',short_url:'https://example.gumroad.com/l/abc',custom_permalink:'coat',description:'<p>One <b>two</b> three.</p>',price:1200,currency:'usd'}]}" :
+                    @"{success:true,product:{id:'def',name:'Coat',files:[{url:'privateDownload'}],variants:[{title:'Size',options:[{name:'Large'}]}]}}";
+            };
+            result=Fetch(g);
+            Expect(result.values["Product ID"]=="def" && result.values["Price"]=="12.00 USD" && result.values["Variants"].Contains("Large"),"Gumroad custom slug resolves only for the matching seller");
+            Metadata.Record(d,g.platform,g.url,result.values);
+            Expect(d.storeFacts.Single(f=>f.field=="Description").origins.Count==2 && Metadata.Preferred(d,"Price").Best.platform=="Gumroad","Ignore markup, punctuation and case while preserving both sources");
+            stub.send=req=>{
+                if (req.RequestUri.Host!="api.creators.jinxxy.com" || req.Headers.GetValues("x-api-key").Single()!=secret || req.Headers.Authorization!=null) return null;
+                return req.RequestUri.AbsolutePath switch {
+                    "/v1/me"=>"{username:'Example',name:'Shop'}",
+                    "/v1/products"=>"{results:[{id:'123',name:'Coat'}],page_count:1}",
+                    "/v1/products/123"=>"{id:'123',name:'Coat',url:'https://jinxxy.com/Example/Coat',base_price:12,currency_code:'USD',tags:['PC'],versions:[{name:'A',price:8}]}",
+                    _=>null
+                };
+            };
+            Expect(Fetch(j).choices.Single().id=="123","Jinxxy custom slugs offer authorized product choices");
+            j.id="123"; result=Fetch(j);
+            Expect(result.values["Tags"]=="PC" && !result.values.ContainsKey("Description"),"Missing Jinxxy descriptions stay unknown");
+            j.slug="Other";
+            Expect(Fetch(j).values.Count==0,"Reject mismatched Jinxxy ID and link");
+            j.slug="Coat";
+            Metadata.Record(d,j.platform,j.url,result.values);
+            void Describe(StoreLink source,string text)=>Metadata.Record(d,source.platform,source.url,new Dictionary<string,string>{{"Description",text}},true);
+            Describe(j,"One three two");
+            Expect(d.description=="One three two" && Metadata.Choices(d,"Description").Count()==2,"Jinxxy text takes priority and word order matters");
+            Metadata.Select(d,"Description",Metadata.Choices(d,"Description").Last());
+            Describe(j,"A newer text");
+            Expect(d.description=="One two THREE!" && Metadata.Choices(d,"Description").Count()==3,"Pinned alternative survives refresh with history");
+            Metadata.Select(d,"Description",null);
+            Expect(d.description=="A newer text","Restore default priority");
+            d.description="Private revision";
+            Describe(g,"Gumroad replacement");
+            Expect(d.description=="Private revision","Hand edits stop automatic replacement");
+            Metadata.Select(d,"Description",null);
+            Store.Save(d);
+            var again=Store.Load<Product>(d.file);
+            Expect(again.description=="A newer text" && again.storeFacts.Any(f=>f.value=="Private revision") &&
+                !Store.Json(again).Contains(secret) && !Store.Json(again).Contains("privateDownload"),"Sidecar retains alternatives without credentials or signed downloads");
+            stub.send=req=>null;
+            Expect(Fetch(j).error!="" && Fetch(j).values.Count==0,"API denials never produce valid replacement data");
+            var rycia=new Product {name="Revia",creators="Example",notes="sensitive notes"};
+            var shopLink=new Link {url="https://rycia-soulblight.net/shop/revia/?ref=tracking"};
+            rycia.links.Add(shopLink);
+            Expect(RyciaShop.Sources(rycia).Length==0 && !RyciaShop.Eligible(new Product {creators="NotRycia"}),"Shop refresh requires Rycia credit");
+            rycia.contributors.Add(new Credit {name="Rycia Soulblight",role="Creator"});
+            Expect(RyciaShop.Sources(rycia).Single().url==RyciaShop.Catalog+"/revia" &&
+                RyciaShop.Eligible(new Product {creators="Rycia & Arankay"}),"Shop supports contributor, co-creator and explicit URL");
+            rycia.links.Clear();
+            const string card="<a href='/shop/revia' data-rating='suggestive' data-primary-category='Avatar'><img alt='Révia'></a>";
+            var auto=RyciaShop.Sources(rycia).Single();
+            Expect(RyciaShop.Match(auto,card+card.Replace("/revia","/other"))==null,"Ambiguous shop titles need an explicit link");
+            stub.send=req=>{
+                if (req.RequestUri.Host!=RyciaShop.Host || req.RequestUri.Query!="" || req.Headers.Authorization!=null || req.Headers.Contains("x-api-key")) return null;
+                return req.RequestUri.AbsolutePath switch {
+                    "/shop/"=>card+card,
+                    "/shop/revia/"=>"<main><h1>Révia</h1><h2>Avatar</h2><a href='https://jinxxy.com/Rycia/revia'><div class='price-wrapper'><span>$5</span> <span>.25</span></div></a><div class='markdown-content'><p>Test &amp; sample</p></div></main>",
+                    _=>null
+                };
+            };
+            var site=Fetch(auto);
+            Expect(site.adult && site.values["Name"]=="Révia" && site.values["Description"]=="Test & sample" &&
+                site.values["Price"].Contains("$5.25") && site.values["Category"]=="Avatar","Anonymous shop lookup matches locally with accent folding and content warning");
+            Metadata.Record(d,auto.platform,auto.url,site.values);
+            Expect(d.description=="A newer text" && Metadata.Choices(d,"Description").Any(f=>f.value=="Test & sample"),"Rycia source retains existing description priority and alternatives");
+        }
+        static void CheckPurchaseFiles(string dir)
+        {
+            var source=Path.Combine(dir,"sample order.png");
+            var folder=Path.Combine(dir,"receipts");
+            File.WriteAllText(source,"dummy receipt");
+            var product=new Product {name="Test",purchases={new Purchase()}};
+            var file=Receipt.Stage(source);
+            product.purchases[0].attachments.Add(file);
+            Expect(!File.Exists(file.Location(folder)) && !Store.Json(product).Contains("pending") && !Store.Json(product).Contains("dummy receipt"),"Purchase files are staged privately until save");
+            try { Receipt.SavePending(product,folder,()=>throw new IOException()); } catch (IOException) {}
+            Expect(!File.Exists(file.Location(folder)) && File.Exists(source) && file.pending==source,"Failed sidecar commit rolls back the local copy only");
+            string record="";
+            Receipt.SavePending(product,folder,()=>record=Store.Json(product));
+            var loaded=Store.Parse<Product>(record).purchases.Single().attachments.Single();
+            Expect(loaded.pending=="" && File.ReadAllText(loaded.Location(folder))=="dummy receipt" && File.Exists(source),"Purchase attachment survives a sidecar round trip without moving original");
+            Expect(!new Receipt {id=file.id,name=@"..\outside.png"}.Valid() && !new Receipt {id="../",name="outside.png"}.Valid(),"Attachment references cannot escape the private folder");
+            Expect(Media.VideoIdentity(@"D:\Clips\Demo.mp4")==Media.VideoIdentity("d:/clips/./demo.mp4") &&
+                Media.VideoIdentity("d:/clips/demo.mp4")!=Media.VideoIdentity("d:/other/demo.mp4"),"Identify duplicate local video windows by canonical path");
+            Expect(Media.VideoIdentity("https://youtu.be/1234567890A")==Media.VideoIdentity("https://www.youtube.com/watch?v=1234567890A&t=12") &&
+                Media.VideoIdentity("https://youtu.be/1234567890A")!=Media.VideoIdentity("https://youtu.be/1234567890a"),"Match YouTube URL variants while preserving ID case");
+        }
+        static void CheckGrouping(string dir)
+        {
+            var scan=new Scan();
+            Part Add(string name,string creator,string parent=null)
+            {
+                var part=new Part {data=new Product {name=name,creators=creator,file=Path.Combine(dir,Guid.NewGuid()+".assetinfo")},parent=parent};
+                scan.parts.Add(part);
+                return part;
+            }
+            var a=Add("Base A","Studio");
+            var b=Add("Base B","Studio");
+            var one=Add("Cape","Creator, Taylor",a.data.id);
+            var two=Add("Cape","Creator",b.data.id);
+            two.data.contributors.Add(new Credit {name="Robin",role="Rigging"});
+            var other=Add("Cape","Someone else");
+            var similar=Add("Cape Deluxe","Creator");
+            var missing=Add("Cape","");
+            var anonymous=Add("Cape","");
+            var catalog=new Catalog();
+            catalog.Build(scan);
+            var item=catalog.Find(one.data.id);
+            Expect(item.parts.Count==2 && catalog.Find(two.data.id)==item && item.automatic.Count==1,"same title and main creator groups automatically");
+            Expect(catalog.Find(other.data.id)!=item && catalog.Find(similar.data.id)!=item &&
+                catalog.Find(missing.data.id)!=catalog.Find(anonymous.data.id),"different and unknown creators remain separate");
+            Expect(item.CreditLine.Contains("Taylor") && item.search.Contains("Robin") && item.search.Contains("Rigging"),"legacy and structured contributor credits");
+            Expect(catalog.Find(a.data.id).incoming.Single()==item && catalog.Find(b.data.id).incoming.Single()==item,"merged product linked under both bases");
+            two.data.keepSeparate=true;
+            catalog.Build(scan);
+            Expect(catalog.Find(one.data.id)!=catalog.Find(two.data.id),"automatic merge opt-out");
+            two.data.keepSeparate=false;
+            two.data.tags="NSFW";
+            catalog.Build(scan);
+            var f=new Filter {query="Robin"};
+            int Results()=>f.Results(catalog,new Dictionary<string,long>()).Count();
+            Expect(Results()==0 && !f.Allowed(catalog.Find(one.data.id)),"one flagged variant hides the entire group");
+            f.Cycle("Content","NSFW");
+            Expect(!f.ShowAdult && Results()==0,"unconfirmed content cannot be enabled");
+            f.Restore(true); f.Cycle("Content","NSFW");
+            Expect(f.ShowAdult && Results()==1,"confirmed content visible after opt-in");
+            var restored=Store.Parse<Filter>(Store.Json(f));
+            restored.Restore(false);
+            Expect(!restored.ShowAdult && !restored.states.ContainsKey(Filter.AdultKey),"new session resets sensitive filter");
+            f.Remove(Filter.AdultKey);
+            Expect(Results()==0 && f.adultConfirmed,"removing content chip hides product and keeps session confirmation");
+            f.Cycle("Product type","Worlds"); f.Cycle("Product type","Avatars"); f.Remove("Product type|Worlds");
+            Expect(f.states.Count==1 && f.states.ContainsKey("Product type|Avatars"),"chip removal leaves other filters intact");
+            other.data.licenseType="VN3 License"; other.data.publicUploads="Public uploads denied";
+            other.data.commercialUse="Commercial allowed"; other.data.category="Particles and effects";
+            catalog.Build(scan);
+            f=new Filter(); f.Cycle("License type","VN3 License"); f.Cycle("Commercial use","Commercial allowed");
+            f.Cycle("Public uploads","Public uploads denied"); f.Cycle("Product type","Particles & effects");
+            Expect(Results()==1,"license and permission facets plus legacy ampersand category");
+            f.Cycle("Public uploads","Public uploads allowed");
+            Expect(Results()==0 && !f.states.ContainsKey("Public uploads|Public uploads denied"),"public upload choices are exclusive");
+        }
+        static void CheckRealVariants(string[] paths)
+        {
+            var scan=new Scan();
+            foreach (string file in paths)
+            {
+                var part=new Part {data=Store.Load<Product>(file)};
+                var parent=Directory.GetParent(part.Folder).FullName;
+                string parentFile=Directory.GetFiles(parent,"*.assetinfo").Single();
+                var avatar=new Part {data=Store.Load<Product>(parentFile),category="Avatars"};
+                part.parent=avatar.data.id;
+                foreach (var p in part.data.inventory)
+                {
+                    var path=part.Resolve(p.path);
+                    if (File.Exists(path)) part.packages.Add(new Package {owner=part,path=path,info=new Variant {path=p.path}});
+                }
+                scan.parts.Add(avatar); scan.parts.Add(part);
+            }
+            var catalog=new Catalog();
+            catalog.Build(scan);
+            var merged=catalog.Find(scan.parts[1].data.id);
+            Expect(merged.Sensitive && merged.parts.Count==paths.Length && merged.packages.Count==paths.Length,
+                "one restricted listing with "+paths.Length+" actual package variants");
+            Expect(merged.relations.Count==paths.Length && scan.parts.Where(p=>p.Category=="Avatars").All(p=>
+                catalog.Find(p.data.id).incoming.Single()==merged),"all actual avatar bases retain the same listing");
+        }
+        static void CheckFreshProfile(string dir)
+        {
+            var profile=Path.Combine(dir,"Profile");
+            var config=new Settings { file=Store.ResolveConfig(profile) };
+            Store.Save(config);
+            Expect(Store.Load<Settings>(config.file).roots.Count==0 && Path.GetDirectoryName(config.file)==profile,"Fresh profile starts with no library paths");
+            var other=Directory.CreateDirectory(Path.Combine(dir,"OtherProfile")).FullName;
+            File.WriteAllText(Path.Combine(other,"config-path.txt"),config.file);
+            Expect(Store.ResolveConfig(other)==config.file,"Existing profile retains its config location");
+
+            string root=Path.Combine(dir,"EmptyTest"), product=Path.Combine(root,"[Creator] Package");
+            Directory.CreateDirectory(product);
+            config.roots.Add(new Root {path=root});
+            var previous=new List<Part>();
+            List<Part> ScanNow() => previous=new Scanner(config,previous,default,_=>{},indexFile:Path.Combine(dir,"empty-index")).Run().parts;
+            Expect(ScanNow().Count==0 && !Directory.EnumerateFiles(product).Any(),"Empty product folder stays empty");
+            string nested=Directory.CreateDirectory(Path.Combine(product,"Content")).FullName;
+            Expect(ScanNow().Count==0,"Empty subfolders do not create a product");
+            var path=Path.Combine(nested,"guide.txt");
+            File.WriteAllText(path,"Guide");
+            var first=ScanNow().Single().data;
+            File.Delete(path);
+            Expect(ScanNow().Count==0 && File.Exists(first.file),"Sidecar alone stays off the shelf without losing metadata");
+            File.WriteAllText(path,"Updated guide");
+            Expect(ScanNow().Single().data.id==first.id,"Repopulated folder retains product identity");
+            File.Delete(path);
+            File.Delete(first.file);
+            Expect(ScanNow().Count==0,"Previous catalog cannot resurrect an empty directory");
+        }
+        public static void Main(string[] args)
+        {
+            var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"Toolbox-"+Guid.NewGuid().ToString("N"))).FullName;
+            CheckFreshProfile(dir);
+            CheckStores(dir);
+            CheckPurchaseFiles(dir);
+            CheckGrouping(dir);
+            if (args.Length>2) CheckRealVariants(args.Skip(2).ToArray());
+            string library=Directory.CreateDirectory(Path.Combine(dir,"Products")).FullName;
+            string Folder(string p) => Directory.CreateDirectory(Path.Combine(library,p)).FullName;
+            void FileAt(string p) => File.WriteAllText(Path.Combine(library,p),"");
+            Folder(@"[Creator] Base\[Other] Coat");
+            Folder("~ Animations");
+            FileAt(@"[Creator] Base\Base v1.unitypackage");
+            FileAt(@"[Creator] Base\ABCD-EFGH-IJKL-MNOP.txt");
+            FileAt(@"[Creator] Base\README.md");
+            FileAt(@"[Creator] Base\[Other] Coat\Coat.unitypackage");
+            FileAt(@"[Creator] Base\[Other] Coat\Thumb.png");
+            FileAt(@"~ Animations\Walk v1.unitypackage");
+            FileAt(@"~ Animations\Walk v10.unitypackage");
+            FileAt(@"Loose.unitypackage");
+            var settings=new Settings {file=Path.Combine(dir,"settings.json")};
+            settings.roots.Add(new Root {path=library,category="Avatars",compatibility="Avatars only",tags="Paid"});
+            settings.roots.Add(new Root {path=Folder("~ Animations"),category="Animations",compatibility="Universal"});
+            Store.Save(settings);
+            var loaded=Store.Load<Settings>(settings.file);
+            Scan Run() => new Scanner(loaded,new List<Part>(),default,_=>{},indexFile:Path.Combine(dir,"index")).Run();
+            var scan=Run();
+            Expect(scan.parts.Count==4 && scan.warnings.Count==0,"nested roots, child, loose grouping");
+            var avatar=scan.parts.Single(p=>p.data.name=="Base");
+            var child=scan.parts.Single(p=>p.data.name=="Coat");
+            var walk=scan.parts.Single(p=>p.data.name=="Walk");
+            Expect(child.parent==avatar.data.id && avatar.data.creators=="Creator" && child.Category=="Clothing & Accessories","parent and creator");
+            Expect(avatar.images.Count==0 && child.images.Count==1 && avatar.docs.Count==1 && avatar.candidates.Count==1,"media, documentation and key separation");
+            Expect(walk.packages.Count==2 && walk.Category=="Animations" && walk.Compatibility=="Universal" && walk.defaults.Contains("Paid"),"nested defaults");
+            var concurrent=Store.Load<Product>(avatar.data.file);
+            avatar.data.name="Manual"; avatar.data.tags="VRCFury"; Store.Save(avatar.data);
+            bool rejected=false;
+            try { Store.Save(concurrent); } catch(Store.Conflict) { rejected=true; }
+            Expect(rejected,"concurrent save rejected");
+            FileAt(@"[Creator] Base\Base v2.unitypackage");
+            scan=Run();
+            var catalog=new Catalog {project="Avatars"};
+            catalog.Build(scan);
+            var item=catalog.Find(avatar.data.id);
+            Expect(item.Data.name=="Manual" && item.packages.Count==2 && !item.search.Contains("ABCD"),"persistent edit, new version and private search");
+            var f=new Filter {query="manual",category="Avatars"};
+            int Count()=>f.Results(catalog,new Dictionary<string,long>()).Count();
+            Expect(Count()==1,"search");
+            f.Cycle("Features","VRCFury"); f.Cycle("Features","VRCFury");
+            Expect(Count()==0,"exclusion");
+            f.Cycle("Dependencies","Dependencies Met");f.Cycle("Dependencies","Dependencies Missing");
+            Expect(f.states.Count==2,"exclusive states");
+            f=new Filter {scope="Worlds"};
+            Expect(Count()==1,"world plus universal");
+            item.Data.merged.Add(child.data.id);Store.Save(item.Data);
+            catalog.Build(Run());
+            Expect(catalog.items.Count==3 && catalog.Find(child.data.id).packages.Count==3,"logical merge");
+            item.Data.merged.Clear();Store.Save(item.Data);catalog.Build(Run());
+            Expect(catalog.items.Count==4 && catalog.Find(child.data.id).Data.name=="Coat","reverse merge");
+            catalog.registry["demo.package"]="1.10.1";
+            Expect(catalog.Check(new Dependency {package="missing",alternatives="demo.package",range=">=1.2 <2"})=="Satisfied","dependency alternatives and numeric versions");
+            Expect(Listing.Presence(30,1)=="Partially installed" && Listing.Presence(2,2)=="Installed" &&
+                Listing.Presence(0,0)=="Installation unknown" && Listing.Presence(1,0)=="Not installed","installation evidence thresholds");
+            var local=catalog.Find(avatar.data.id);
+            local.packages.Last().status="Installed";
+            local.Data.dependencies.Add(new Dependency {package="missing"});
+            local.Installation();local.Index(catalog);
+            Expect(local.tags.Contains("Installed Version Unknown") && local.dependency=="Dependencies Missing","independent dependency and install states");
+            local.packages.Last().exact=true; local.Installation();
+            Expect(local.update,"verified older release");
+            string rootPath=avatar.Folder;
+            var separate=new Product {file=Path.Combine(rootPath,"split.assetinfo"),name="Separated",selection=new List<string>{"Base v2.unitypackage"}};
+            Store.Save(separate);
+            catalog.Build(Run());
+            Expect(catalog.Find(separate.id).packages.Count==1 && catalog.Find(avatar.data.id).packages.Count==1,"exclusive split file ownership");
+            Directory.Move(rootPath,Path.Combine(library,"[Creator] Renamed"));
+            catalog.Build(Run());
+            Expect(catalog.Find(avatar.data.id).Data.name=="Manual" && catalog.Find(avatar.data.id).main.Folder.EndsWith("Renamed"),"folder rename retains identity");
+            File.Move(Path.Combine(library,"Loose.unitypackage"),Path.Combine(dir,"removed"));
+            catalog.Build(Run());
+            Expect(catalog.items.Any(i=>i.main.missingPackages && i.tags.Contains("Missing Files")),"missing inventory preserved");
+            Folder("[Bad] Invalid");
+            File.WriteAllText(Path.Combine(library,@"[Bad] Invalid\broken.assetinfo"),"{");
+            var malformed=Run();
+            Expect(malformed.warnings.Count>0 && malformed.parts.Count==5,"corrupt sidecar isolated");
+            FileAt(@"~ Animations\Walk v11.unitypackage");
+            var targeted=new Scanner(loaded,malformed.parts,default,_=>{},Folder("~ Animations"),indexFile:Path.Combine(dir,"index")).Run();
+            Expect(targeted.parts.Count==5 && targeted.parts.Single(p=>p.data.id==walk.data.id).packages.Count==3,"targeted incremental rescan");
+            var legacy=Path.Combine(dir,"legacy.assetinfo");
+            File.WriteAllText(legacy,"{\"schema\":1,\"creator\":\"A\",\"name\":\"Old\",\"id\":\""+Guid.NewGuid().ToString("N")+"\",\"unrecognized\":1}");
+            var migrated=Store.Load<Product>(legacy);
+            Expect(migrated.creators=="A" && migrated.schema==Store.Version && Store.Json(migrated).Contains("unrecognized"),"migration and extra fields");
+            var limits=settings.limits;
+            Package PackageFor(string path) => new Package {path=path,size=new FileInfo(path).Length,stamp=File.GetLastWriteTimeUtc(path).Ticks};
+            string package=Path.Combine(dir,"sample.unitypackage");
+            Tar(package,"Assets/Model.obj");
+            var sample=PackageFor(package);
+            var inspected=Archive.Inspect(sample,limits,default,true,Path.Combine(dir,"manifest"));
+            Expect(inspected.files.Single().Model,"read-only package inspection");
+            var bytes=Encoding.ASCII.GetBytes("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+            Expect(Geometry.Parse(bytes,"mesh.obj",limits,default).triangles.Count==3,"OBJ triangulation");
+            Tar(package,"Assets/../Escape");
+            rejected=false;
+            try { Archive.Inspect(PackageFor(package),limits,default,true,Path.Combine(dir,"manifest")); } catch(InvalidDataException) {rejected=true;}
+            Expect(rejected,"unsafe pathname rejected");
+            rejected=false;
+            try { Geometry.Parse(bytes,"mesh.obj",new Limits { vertices=2 },default); } catch (InvalidDataException) { rejected=true; }
+            Expect(rejected,"mesh limit");
+            Tar(package,"Assets/Model.obj");
+            rejected=false;
+            try { Archive.Inspect(PackageFor(package),new Limits {entries=1},default,true,Path.Combine(dir,"manifest")); } catch(InvalidDataException) {rejected=true;}
+            Expect(rejected,"archive entry limit");
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            var many=new Scan();
+            for (int i=0;i<5000;i++)
+                many.parts.Add(new Part {data=new Product { name="Demo "+i,file=Path.Combine(dir,i+".assetinfo") }, category="Tools" });
+            catalog.Build(many);
+            f=new Filter {scope="All",query="demo"};
+            Expect(Count()==5000,"index and search 5,000 synthetic listings in "+watch.ElapsedMilliseconds+" ms");
+            var png=Path.Combine(dir,"test.png");
+            File.WriteAllBytes(png,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+            Expect(Images.Valid(Images.Load(png,128,limits,false),128),"Windows thumbnail decode");
+            // Opaque red beside invisible blue, then two half-transparent green pixels.
+            foreach (var alphaTest in new[]{
+                ("png","iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAASSURBVBhXY/jPwABDDVCMKgAAzWsL9ydrglYAAAAASUVORK5CYII="),
+                ("tiff","SUkqAB4AAACAP8AAB/gGCQaCoCBwOBQeHQmFgCAgEAD+AAQAAQAAAAAAAAAAAQQAAQAAAAQAAAABAQQAAQAAAAIAAAACAQMABAAAAOQAAAADAQMAAQAAAAUAAAAGAQMAAQAAAAIAAAARAQQAAQAAAAgAAAAVAQMAAQAAAAQAAAAWAQQAAQAAAAIAAAAXAQQAAQAAABYAAAAaAQUAAQAAAOwAAAAbAQUAAQAAAPQAAAAcAQMAAQAAAAEAAAAoAQMAAQAAAAIAAAA9AQMAAQAAAAIAAABSAQMAAQAAAAIAAAAAAAAACAAIAAgACAAAdwEA6AMAAAB3AQDoAwAA")})
+            {
+                var path=Path.Combine(dir,"alpha."+alphaTest.Item1);
+                File.WriteAllBytes(path,Convert.FromBase64String(alphaTest.Item2));
+                var original=Images.Load(path,128,limits,false);
+                Expect(original[11]==255 && original[15]==0 && original[19]==128,"Opaque, clear and partial alpha · "+alphaTest.Item1);
+                var scaled=Images.Load(path,2,limits,false);
+                Expect(scaled[8]>240 && scaled[10]<5 && scaled[11]>100 && scaled[11]<155 &&
+                       scaled[13]>240 && Math.Abs(scaled[15]-128)<=2,"Alpha-aware thumbnail reduction · "+alphaTest.Item1);
+            }
+            var gif=Path.Combine(dir,"clip.gif");
+            var webp=Path.Combine(dir,"clip.webp");
+            File.WriteAllBytes(gif,Convert.FromBase64String("R0lGODlhBAAEAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAABAAEAAACBISPCQUAIfkEABQAAAAsAAAAAAQABACAAAD/AAAAAgSEjwkFADs="));
+            File.WriteAllBytes(webp,Convert.FromBase64String("UklGRvIAAABXRUJQVlA4WAoAAAACAAAAPwAAPwAAQU5JTQYAAAD/////AABBTk1GZgAAAAAAAAAAAD8AAD8AAGQAAAJWUDggTgAAAPADAJ0BKkAAQAA+kUigTCWkIyIiCACwEglpANPKgAAQO5PBFtpncQAA/u6mP/+A3XxbTL//c4H/c4H/c4H8bUMmF46a8hlzfD4pkAAAAEFOTUZYAAAAAAAAAAAAPwAAPwAAyAAAAFZQOCBAAAAAFAMAnQEqQABAAD6RQJhMAiAAASCWkAABBkRPWh6ab4AAAP71WL//+5wP/9nA//2cD+Ov/16pa5Oj+WlsHAAAAA=="));
+            var raw=File.ReadAllBytes(webp);
+            var single=Path.Combine(dir,"single.webp");
+            File.WriteAllBytes(single,Encoding.ASCII.GetBytes("RIFF").Concat(BitConverter.GetBytes(90)).Concat(Encoding.ASCII.GetBytes("WEBP")).Concat(raw.Skip(68).Take(86)).ToArray());
+            Expect(Images.Valid(Images.Load(single,128,limits,false),128),"static WebP frame");
+            foreach (string file in new[]{gif,webp})
+            {
+                var motion=Motion.Read(file,128,limits,default);
+                Expect(motion.frames.Count==2 && motion.Duration==300 && motion.frames[0][8]>200 &&
+                    motion.frames[1][10]>200,"timed frames "+Path.GetExtension(file));
+                Expect(Images.Load(file,128,limits,false)[8]>200,"stable first frame "+Path.GetExtension(file));
+            }
+            var ico=Path.Combine(dir,"multi.ico");
+            using (var output=new BinaryWriter(File.Create(ico)))
+            {
+                output.Write((ushort)0); output.Write((ushort)1); output.Write((ushort)2);
+                int offset=38;
+                foreach (int side in new[]{16,64})
+                {
+                    output.Write((byte)side); output.Write((byte)side); output.Write((ushort)0);
+                    output.Write((ushort)1); output.Write((ushort)32);
+                    int size=40+4*side*side+((side+31)/32)*4*side;
+                    output.Write(size); output.Write(offset); offset+=size;
+                }
+                foreach (int side in new[]{16,64})
+                {
+                    output.Write(40); output.Write(side); output.Write(side*2);
+                    output.Write((ushort)1); output.Write((ushort)32); output.Write(new byte[24]);
+                    output.Write(Enumerable.Repeat((byte)255,side*side*4).ToArray());
+                    output.Write(new byte[((side+31)/32)*4*side]);
+                }
+            }
+            Expect(BitConverter.ToInt32(Images.Load(ico,32,limits,false),0)==64,"largest ICO frame at full resolution");
+            FileAt(@"[Creator] Renamed\Tutorial.mp4");
+            FileAt(@"[Creator] Renamed\Tutorial.en.srt");
+            catalog.Build(Run());
+            var tutorial=catalog.Find(avatar.data.id).videos.Single();
+            Expect(Media.Tracks(tutorial).Single().EndsWith("Tutorial.en.srt"),"automatic local video and caption pairing");
+            var cues=Cue.Parse("WEBVTT\n\n00:00.500 --> 00:02.000 align:start\nHello\nworld\n\n2\n00:00:03,000 --> 00:00:04,500\nAgain\n");
+            Expect(cues.Count==2 && Cue.Index(cues,.5)==0 && Cue.Index(cues,2)==-1 && Cue.Index(cues,4)==1,"VTT and SRT timing");
+            Expect(Media.YouTube("https://youtu.be/1234567890A?t=42")=="1234567890A" &&
+                Media.YouTube("https://www.youtube.com/watch?v=1234567890A&list=x")=="1234567890A" &&
+                Media.YouTube("https://youtube.com.invalid/watch?v=1234567890A")==null,"YouTube URL validation");
+            var view=new VideoView();
+            view.Layout(800,600,2);
+            Expect(view.Width==800 && view.Height==400 && view.U==1 && view.V==1,"Fit widescreen video without cropping");
+            view.Wheel(-12,200,50);
+            view.Layout(800,600,2);
+            Expect(Math.Abs(view.X+200/(800*view.Zoom)-.75)<.0001 && Math.Abs(view.Y+50/(400*view.Zoom)-.625)<.0001,
+                "Wheel keeps the detail beneath the pointer");
+            view.Wheel(-200,0,0);
+            view.Layout(800,600,2);
+            view.Pan(-100000,100000);
+            Expect(view.Zoom==8 && view.X==1-view.U/2 && view.Y==view.V/2,"Pan stops at image edges at maximum zoom");
+            view.Wheel(200,-24,100);
+            view.Layout(800,600,2);
+            Expect(view.Zoom==1 && view.X==.5f && view.Y==.5f && view.U==1 && view.V==1,"Zoom out clamps to centered fit");
+            view.Layout(800,600,.5f);
+            view.Wheel(-18,-100,0);
+            view.Reset();
+            view.Layout(800,600,.5f);
+            Expect(view.Width==300 && view.Height==600 && view.Zoom==1 && view.X==.5f,"Fit resets portrait video after zoom");
+            using (var session=new YouTubeSession("1234567890A"))
+            {
+                string Fetch(string url)
+                {
+                    var uri=new Uri(url);
+                    using var client=new System.Net.Sockets.TcpClient();
+                    client.Connect(System.Net.IPAddress.Loopback,uri.Port);
+                    client.ReceiveTimeout=5000;
+                    using var stream=client.GetStream();
+                    var req=Encoding.ASCII.GetBytes("GET "+uri.PathAndQuery+" HTTP/1.1\r\nHost: "+uri.Authority+"\r\n\r\n");
+                    stream.Write(req,0,req.Length);
+                    using var reader=new StreamReader(stream);
+                    var response=reader.ReadToEnd();
+                    return response.Substring(response.IndexOf("\r\n\r\n",StringComparison.Ordinal)+4);
+                }
+                var html=Fetch(session.Address);
+                session.Pause(true);
+                Expect(html.Contains("1234567890A") && Fetch(session.Address+"sync/3500/60000/1")=="pause" &&
+                    !session.Playing && session.Time==3.5 && session.Duration==60,"local player sync and pause");
+                session.Pause(false);
+                Expect(Fetch(session.Address+"sync/3500/60000/0")=="play" && session.Playing,"Play button updates remote playback");
+                Expect(Fetch(session.Address+"sync/3600/60000/0")=="" && !session.Playing &&
+                    Fetch(session.Address+"sync/3700/60000/1")=="" && session.Playing,"Companion follows browser pause and resume");
+                session.Seek(10.25);
+                Expect(Fetch(session.Address+"sync/4500/60000/1")=="10.250" &&
+                    Fetch(session.Address+"sync/10250/60000/1")=="","transcript seek command consumed once");
+            }
+            var tree=new Inspection();
+            tree.files.Add(new Member {path="Assets/Creator/Model/Coat.prefab",guid="one",hash=Store.Hash("body"),bytes=4,metaHash=Store.Hash("meta")});
+            tree.files.Add(new Member {path="Assets/Creator/Model/Shared.mat",guid="two",hash=Store.Hash("data"),bytes=4});
+            var ids=new Dictionary<string,string>();
+            InstallReport Compare(string path="")=>InstallReport.Compare(dir,path,tree,ids,default);
+            var moved=Directory.CreateDirectory(Path.Combine(dir,"Assets","Relocated")).FullName;
+            Expect(Compare().Status=="Not installed","missing project files");
+            File.WriteAllText(Path.Combine(moved,"Shared.mat"),"data");
+            ids["two"]="Assets/Relocated/Shared.mat";
+            Expect(Compare().Status=="Partially installed","shared material alone is partial");
+            var prefab=Path.Combine(moved,"Coat.prefab");
+            File.WriteAllText(prefab,"body"); File.WriteAllText(prefab+".meta","meta");
+            ids["one"]="Assets/Relocated/Coat.prefab";
+            var report=Compare();
+            Expect(report.Exact && report.moved==2 && report.Status=="Installed","moved GUID and file match");
+            ids.Clear();
+            Expect(Compare("Assets/Relocated").byPath==2 && Compare("Assets/Relocated").Exact,"manual installation location");
+            File.WriteAllText(prefab,"edit");
+            report=Compare("Assets/Relocated");
+            Expect(report.Status==InstallReport.Modified && report.changed==1 && report.Risk && !report.Exact,"same-size modified prefab triggers warning");
+            File.WriteAllText(prefab,"body"); File.WriteAllText(prefab+".meta","changed");
+            Expect(Compare("Assets/Relocated").Risk,"metadata-only modification protected");
+            Expect(Words.Category("Clothing")==Words.Category("Accessories") && Words.SDK("Avatars only")=="Avatar SDK","category and SDK aliases");
+            if (args.Length>1)
+            {
+                var icon=Images.Load(args[1],128,limits,false);
+                Expect(BitConverter.ToInt32(icon,0)==256,"local multi-size ICO 256px");
+            }
+            if (args.Length>0)
+            {
+                var real=PackageFor(args[0]);
+                var manifest=Archive.Inspect(real,limits,default,true,Path.Combine(dir,"real"));
+                Expect(manifest.files.Count>0,"local archive entries "+manifest.files.Count);
+                foreach (var model in manifest.files.Where(x=>x.Model).Take(1))
+                {
+                    var data=Archive.Model(real,model,limits,default,Path.Combine(dir,"preview"));
+                    var geo=Geometry.Parse(data,model.path,limits,default);
+                    Expect(geo.triangles.Count>0,"local model preview triangles "+geo.triangles.Count/3);
+                }
+            }
+        }
+    }
+}

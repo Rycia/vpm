@@ -1,0 +1,13 @@
+/dist/
+*.assetinfo
+*.config.json
+*.rycache
+*.unitypackage
+*.zip
+*.user
+*.tmp
+*.Purchases/
+*.Cache/
+.env*
+.vs/
+.idea/

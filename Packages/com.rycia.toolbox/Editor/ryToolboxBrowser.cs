@@ -1,0 +1,521 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using UnityEditor;
+using UnityEngine;
+
+namespace Rycia.Toolbox
+{
+    internal sealed class Thumbnails : IDisposable
+    {
+        readonly Dictionary<string,Texture2D> cache=new();
+        readonly LinkedList<string> recent=new();
+        readonly Dictionary<string,Task<byte[]>> requests=new();
+        public Texture2D Get(string path,int edge,Limits limits,bool privateImage=false)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            var id=(privateImage?"private|":"")+edge+"|"+path;
+            if (cache.TryGetValue(id,out var image))
+            {
+                recent.Remove(id); recent.AddLast(id);
+                return image;
+            }
+            if (requests.Count<2 && !requests.ContainsKey(id))
+                requests[id]=Task.Run(()=> { try { return Images.Load(path,edge,limits,!privateImage); } catch { return null; } });
+            return null;
+        }
+        // Only cards easing in or out need state. Key by product, since different
+        // cards can share the same image or move to another row during a resize.
+        readonly List<(string id,float progress)> zooms=new();
+        string zoomTarget;
+        double lastZoomTick;
+        public float CardScale(string id,bool over)
+        {
+            if (over) zoomTarget=id;
+            foreach (var zoom in zooms)
+                if (zoom.id==id) return Mathf.SmoothStep(1f,1.055f,zoom.progress);
+            if (over)
+            {
+                if (zooms.Count==0) lastZoomTick=EditorApplication.timeSinceStartup;
+                zooms.Add((id,0));
+            }
+            return 1f;
+        }
+        bool ZoomTick()
+        {
+            if (zooms.Count==0) return false;
+            double now=EditorApplication.timeSinceStartup;
+            float step=(float)(now-lastZoomTick)/.16f;
+            lastZoomTick=now;
+            bool changed=false;
+            for (int i=zooms.Count-1;i>=0;i--)
+            {
+                var (id,progress)=zooms[i];
+                bool over=id==zoomTarget;
+                float next=Mathf.MoveTowards(progress,over?1f:0f,step);
+                if (!over && next==0) zooms.RemoveAt(i);
+                else zooms[i]=(id,next);
+                changed|=next!=progress;
+            }
+            return changed;
+        }
+        public bool Tick()
+        {
+            bool resized=ZoomTick();
+            if (requests.Count==0) return resized;
+            var pair=requests.FirstOrDefault(p=>p.Value.IsCompleted);
+            if (pair.Key==null) return resized;
+            requests.Remove(pair.Key);
+            var bytes=pair.Value.Result;
+            Texture2D texture=null;
+            if (Images.Valid(bytes,1024))
+            {
+                texture=new Texture2D(BitConverter.ToInt32(bytes,0),BitConverter.ToInt32(bytes,4),TextureFormat.RGBA32,false)
+                    { hideFlags=HideFlags.HideAndDontSave,wrapMode=TextureWrapMode.Clamp };
+                var pixels=new byte[bytes.Length-8];
+                Buffer.BlockCopy(bytes,8,pixels,0,pixels.Length);
+                texture.LoadRawTextureData(pixels);
+                texture.Apply(false,true);
+            }
+            cache[pair.Key]=texture;
+            recent.AddLast(pair.Key);
+            while (cache.Count>72)
+            {
+                string id=recent.First.Value;
+                if (cache[id]!=null) UnityEngine.Object.DestroyImmediate(cache[id]);
+                cache.Remove(id); recent.RemoveFirst();
+            }
+            return true;
+        }
+        string hovered;
+        bool touched;
+        double started;
+        int last=-1;
+        Texture2D moving;
+        Task<Motion> animation;
+        System.Threading.CancellationTokenSource cancel;
+        public void BeginFrame() { touched=false; zoomTarget=null; }
+        public void EndFrame() { if (!touched && hovered!=null) Stop(); }
+        public bool MotionTick()
+        {
+            if (animation==null || !animation.IsCompleted) return false;
+            var clip=animation.Result;
+            if (clip==null || clip.frames.Count<2) return false;
+            if (last<0) started=EditorApplication.timeSinceStartup;
+            int ms=(int)(((EditorApplication.timeSinceStartup-started)*1000)%clip.Duration);
+            int index=clip.ends.FindIndex(end=>end>ms);
+            if (index<0 || index==last) return false;
+            last=index;
+            var bytes=clip.frames[index];
+            if (moving==null) moving=new Texture2D(BitConverter.ToInt32(bytes,0),BitConverter.ToInt32(bytes,4),TextureFormat.RGBA32,false)
+                { hideFlags=HideFlags.HideAndDontSave,wrapMode=TextureWrapMode.Clamp };
+            moving.SetPixelData(bytes,0,8);
+            moving.Apply(false,false);
+            return true;
+        }
+        public Texture2D Hover(string path,int edge,Limits limits)
+        {
+            if (string.IsNullOrEmpty(path) || !Motion.Candidate(path)) return null;
+            if (hovered!=path)
+            {
+                Stop(); hovered=path;
+                cancel=new System.Threading.CancellationTokenSource();
+                var token=cancel.Token;
+                animation=Task.Run(async ()=>{
+                    try { await Task.Delay(130,token); return Motion.Read(path,Math.Min(edge,512),limits,token); }
+                    catch { return null; }
+                });
+            }
+            touched=true;
+            return moving;
+        }
+        void Stop()
+        {
+            cancel?.Cancel(); cancel?.Dispose(); cancel=null;
+            if (moving!=null) UnityEngine.Object.DestroyImmediate(moving);
+            moving=null; hovered=null; animation=null; last=-1;
+        }
+        public void Dispose()
+        {
+            Stop();
+            zooms.Clear(); zoomTarget=null;
+            foreach (var v in cache.Values) if (v!=null) UnityEngine.Object.DestroyImmediate(v);
+            cache.Clear(); recent.Clear(); requests.Clear();
+        }
+    }
+
+    public sealed partial class ryToolbox
+    {
+        static readonly string[] Sorts={"Newest first","Oldest first","Purchase date","Added","Updated","Name","Creator","Price","Installed","Recently viewed"};
+        static readonly string[] Scopes={"Auto","All","Avatars","Worlds"};
+        bool collapsed, drawer, sidebarAnimating;
+        float slide=-1, sidebarHeight;
+        double slideTime;
+        string tagQuery="";
+        GUIStyle cardName, muted, sidebarButton;
+        void CycleTag(string group,string tag)
+        {
+            if (group=="Content" && tag==Filter.Adult && !filter.states.ContainsKey(Filter.AdultKey))
+            {
+                if (!SessionState.GetBool(AgeKey,false))
+                {
+                    if (!EditorUtility.DisplayDialog(Title,"These products may contain suggestive imagery. Are you 18 or older?",
+                        "Yes, I’m 18 or older","No")) return;
+                    SessionState.SetBool(AgeKey,true);
+                }
+                filter.adultConfirmed=true;
+            }
+            filter.Cycle(group,tag);
+            Results();
+        }
+        void ActiveFilters()
+        {
+            // One permanent row. Extra filters stay accessible without pushing down either pane.
+            var row=EditorGUILayout.GetControlRect(false,20,GUILayout.ExpandWidth(true));
+            if (Event.current.type==EventType.Layout) return;
+            var labels=new List<(string key,string title)>();
+            if (filter.category!="") labels.Add((null,filter.category));
+            foreach (var kv in filter.states)
+                labels.Add((kv.Key,(kv.Value>0?"+ ":"− ")+Words.SDK(kv.Key.Substring(kv.Key.IndexOf('|')+1))));
+            if (labels.Count==0)
+            {
+                GUI.Label(row,"All assets",EditorStyles.centeredGreyMiniLabel);
+                return;
+            }
+            void ClearOne(string key)
+            {
+                if (key==null) filter.category="";
+                else filter.Remove(key);
+                Results();
+            }
+            float x=row.x;
+            for (int i=0;i<labels.Count;i++)
+            {
+                var chip=labels[i];
+                var content=Tip(chip.title+"  ×","Remove "+chip.title+" and return it to neutral.");
+                float width=EditorStyles.miniButton.CalcSize(content).x+7;
+                if (x+width>row.xMax-(i+1<labels.Count?78:0))
+                {
+                    if (GUI.Button(new Rect(x,row.y,74,19),Tip("+"+(labels.Count-i)+" more","Choose a filter to remove"),EditorStyles.miniButton))
+                    {
+                        var menu=new GenericMenu();
+                        foreach (var rest in labels.Skip(i))
+                            menu.AddItem(new GUIContent(rest.title.Replace("/","∕")),false,()=>ClearOne(rest.key));
+                        menu.ShowAsContext();
+                    }
+                    break;
+                }
+                if (GUI.Button(new Rect(x,row.y,width,19),content,EditorStyles.miniButton)) ClearOne(chip.key);
+                x+=width+4;
+            }
+        }
+        void Browser()
+        {
+            if (settings.roots.Count==0 || blocked)
+            {
+                GUILayout.FlexibleSpace();
+                GUILayout.Label("Your local library",EditorStyles.centeredGreyMiniLabel);
+                GUILayout.Space(8);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.FlexibleSpace();
+                    if (blocked) { if (Button("Retry configuration")) Refresh(); }
+                    else if (Button("Choose library folders…","No default folders are added",210)) SettingsPage();
+                    GUILayout.FlexibleSpace();
+                }
+                GUILayout.Space(6);
+                GUILayout.Label("Choose a folder to start indexing local products.",EditorStyles.centeredGreyMiniLabel);
+                GUILayout.FlexibleSpace();
+                return;
+            }
+            bool narrow=position.width<620;
+            bool show=narrow?drawer:!collapsed;
+            // Budget one third of the row for controls, including spacing. Keep the
+            // same layout for this event even if the user switches Grid/List below.
+            bool showSize=!narrow && !settings.list;
+            const int clearSearch=20, viewMode=70, scopeWidth=74, sortWidth=108, clearFilters=78;
+            const int gap=4, minSlider=52, maxSlider=92;
+            float budget=Mathf.Floor((position.width-8)/3f);
+            int fixedWidth=clearSearch+viewMode+scopeWidth+sortWidth+clearFilters+gap*(showSize?6:5);
+            bool oneRow=budget>=fixedWidth+(showSize?minSlider:0);
+            GUILayout.Space(5);
+            EditorGUI.BeginChangeCheck();
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                filter.query=EditorGUILayout.TextField(filter.query,EditorStyles.toolbarSearchField,GUILayout.ExpandWidth(true));
+                if (Button("×","Clear search",oneRow?clearSearch:22)) { filter.query=""; GUI.FocusControl(null); GUI.changed=true; }
+                int mode=GUILayout.Toolbar(settings.list ? 1 : 0,new[]{"Grid","List"},W(oneRow?viewMode:83));
+                if ((mode==1)!=settings.list) { settings.list=mode==1; TrySave(settings); }
+                if (oneRow) FilterControls();
+            }
+            if (!oneRow)
+            {
+                using var row=new EditorGUILayout.HorizontalScope();
+                FilterControls();
+            }
+
+            void FilterControls()
+            {
+                var scope=Choice(filter.scope,Scopes,W(oneRow?scopeWidth:85));
+                if (scope!=filter.scope)
+                {
+                    filter.scope=scope;
+                    foreach (var k in filter.states.Keys.Where(s=>s.StartsWith("Compatibility|")).ToArray()) filter.states.Remove(k);
+                }
+                filter.sort=Choice(filter.sort,Sorts,W(oneRow?sortWidth:116));
+                if (showSize)
+                {
+                    float sliderWidth=oneRow?Mathf.Min(maxSlider,budget-fixedWidth):maxSlider;
+                    int size=Mathf.RoundToInt(GUILayout.HorizontalSlider(settings.cardSize,160,360,W(sliderWidth)));
+                    if (size!=settings.cardSize) { settings.cardSize=size; sizeChanged=true; }
+                }
+                if (!oneRow) GUILayout.FlexibleSpace();
+                if (Button("Clear filters","Reset search, filters and automatic project scope",oneRow?clearFilters:85))
+                { filter=new Filter {sort=filter.sort,adultConfirmed=SessionState.GetBool(AgeKey,false)}; GUI.FocusControl(null); GUI.changed=true; }
+            }
+            if (sizeChanged && Event.current.rawType==EventType.MouseUp) { TrySave(settings); sizeChanged=false; }
+            ActiveFilters();
+            if (EditorGUI.EndChangeCheck()) Results();
+            BrowserPanes(narrow,show);
+        }
+        bool sizeChanged;
+        void BrowserPanes(bool narrow,bool show)
+        {
+            // Advance only on Layout. All events in a pass must see the same control tree.
+            float target=show?1:0;
+            if (Event.current.type==EventType.Layout)
+            {
+                double now=EditorApplication.timeSinceStartup;
+                slide=slide<0?target:Mathf.MoveTowards(slide,target,(float)(now-slideTime)/.2f);
+                slideTime=now;
+                sidebarAnimating=slide!=target;
+            }
+            var body=GUILayoutUtility.GetRect(0,100000,0,100000,GUILayout.ExpandHeight(true),GUILayout.ExpandWidth(true));
+            if (Event.current.type==EventType.Repaint && sidebarHeight!=body.height)
+            {
+                sidebarHeight=body.height;
+                Repaint();
+            }
+            const float rail=30;
+            bool right=settings.sidebarRight;
+            float width=narrow?position.width-rail:Mathf.Clamp(position.width*.19f,238,286);
+            float full=Mathf.Max(0,body.width-rail);
+            float reveal=Mathf.Round(Mathf.SmoothStep(0,narrow?full:width,slide));
+            if (slide>0)
+            {
+                // Slide a full-width panel behind the window edge. Labels never squeeze or wrap during motion.
+                GUI.BeginGroup(new Rect(right?body.xMax-reveal:body.x,body.y,reveal,body.height));
+                GUI.BeginGroup(new Rect(right?0:reveal-width,0,width,body.height));
+                GUILayout.BeginArea(new Rect(0,0,width,sidebarHeight>0?sidebarHeight:position.height));
+                Sidebar(width);
+                GUILayout.EndArea();
+                GUI.EndGroup();
+                GUI.EndGroup();
+            }
+            float height=Mathf.Min(body.height,Mathf.Max(40,Mathf.Round(body.height*.2f)));
+            var handle=new Rect(right?body.xMax-reveal-rail:body.x+reveal,body.center.y-height*.5f,rail,height);
+            // Use the same skin as the category buttons, with a separately centered chevron.
+            var face=new Rect(handle.x+2,handle.y,rail-4,height);
+            sidebarButton??=new GUIStyle(EditorStyles.miniButton) { fixedHeight=0,fixedWidth=0,padding=new RectOffset() };
+            bool toggle=GUI.Button(face,Tip("",show?"Collapse sidebar":"Expand sidebar"),sidebarButton);
+            if (Event.current.type==EventType.Repaint && height>=24)
+            {
+                Vector3 center=face.center;
+                float dx=show==right?5:-5;
+                using var ink=new Handles.DrawingScope(EditorStyles.label.normal.textColor);
+                Handles.DrawAAPolyLine(3.5f,center+new Vector3(-dx,-9),center+new Vector3(dx,0),center+new Vector3(-dx,9));
+            }
+            if (toggle)
+            {
+                if (narrow) drawer=!drawer; else collapsed=!collapsed;
+                sidebarAnimating=true;
+                slideTime=EditorApplication.timeSinceStartup;
+                GUI.FocusControl(null);
+                Remember(); Repaint(); GUIUtility.ExitGUI();
+            }
+            if (Event.current.type==EventType.Layout || full<=reveal) return;
+            // A narrow drawer slides the entire grid aside instead of reducing cards to slivers.
+            var viewport=new Rect(right?body.x:handle.xMax,body.y,full-reveal,body.height);
+            bool overGrid=mouseOverWindow==this && viewport.Contains(Event.current.mousePosition);
+            GUI.BeginGroup(viewport);
+            Grid(new Rect(narrow && right?-reveal:0,0,narrow?full:full-reveal,body.height),overGrid);
+            GUI.EndGroup();
+        }
+        void Sidebar(float width)
+        {
+            using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox,W(width));
+            sideScroll.x=0;
+            sideScroll=GUILayout.BeginScrollView(sideScroll,false,true,GUIStyle.none,GUI.skin.verticalScrollbar);
+            using (new EditorGUILayout.VerticalScope(W(width-29)))
+            {
+            var button=new GUIStyle(EditorStyles.miniButton){ alignment=TextAnchor.MiddleLeft,clipping=TextClipping.Clip,
+                padding=new RectOffset(9,4,1,1),fixedHeight=22,stretchWidth=true };
+            tagQuery=EditorGUILayout.TextField(tagQuery,EditorStyles.toolbarSearchField,W(width-33));
+            GUI.Label(GUILayoutUtility.GetLastRect(),Tip("","Search filter options by name, such as VN3, Android or NSFW."),GUIStyle.none);
+            if (tagQuery=="" && Fold("categories","Browse",true))
+            {
+                foreach (var label in new[]{"All assets","Favorites"}.Concat(settings.Categories))
+                {
+                    var category=label=="All assets" ? "" : label;
+                    using var categoryRow=new EditorGUILayout.HorizontalScope(W(width-33));
+                    bool type=category!="" && category!="Favorites";
+                    if (GUILayout.Toggle(filter.category==category,label,button,W(width-(type?66:33))) && filter.category!=category)
+                    {
+                        filter.category=category;
+                        foreach (var k in filter.states.Keys.Where(s=>s.StartsWith("Product type|")).ToArray()) filter.states.Remove(k);
+                        Results();
+                    }
+                    if (type)
+                    {
+                        filter.states.TryGetValue("Product type|"+category,out int state);
+                        if (GUILayout.Button(Tip(state==0?"·":state==1?"+":"−","Cycle category include / exclude / neutral"),EditorStyles.miniButton,W(28),H(22)))
+                        { filter.Cycle("Product type",category); Results(); }
+                    }
+                }
+            }
+            GUILayout.Space(5);
+            var groups=Filter.Groups(settings);
+            var predefined=new HashSet<string>(groups.Values.SelectMany(x=>x),Words.CI);
+            groups["Custom"]=groups["Custom"].Concat(manualTags.Where(t=>!predefined.Contains(t))).ToArray();
+            bool licenseOpen=false;
+            foreach (var group in groups)
+            {
+                if (group.Key=="Product type" && tagQuery=="") continue;
+                var matches=group.Value.Where(t=>Words.SDK(t).IndexOf(tagQuery,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+                bool subLicense=group.Key is "License type" or "Usage terms" or "Commercial use" or "Public uploads";
+                string heading=group.Key=="Library"?"Attributes":group.Key;
+                if (tagQuery=="")
+                {
+                    if (group.Key=="Licensing") licenseOpen=Fold("filtersLicensing","Licensing");
+                    if (group.Key=="Licensing" || subLicense)
+                    {
+                        if (!licenseOpen) continue;
+                        GUILayout.Label(group.Key=="Licensing"?"License status":heading,EditorStyles.miniBoldLabel);
+                    }
+                    else if (matches.Length==0 || !Fold("filters"+group.Key,heading)) continue;
+                }
+                else if (matches.Length==0) continue;
+                else Heading(heading);
+                if (group.Key=="Performance")
+                {
+                    var next=Choice(filter.platform,new[]{"PC","Android / Quest","iOS"});
+                    if (next!=filter.platform) { filter.platform=next; Results(); }
+                }
+                foreach (var tag in matches)
+                {
+                    filter.states.TryGetValue(group.Key+"|"+tag,out int value);
+                    var old=GUI.backgroundColor;
+                    if (value!=0) GUI.backgroundColor=value>0 ? new Color(.48f,.9f,.73f) : new Color(1f,.55f,.44f);
+                    if (GUILayout.Button(Tip((value==1 ? "+  " : value<0 ? "−  " : "·  ")+Words.SDK(tag),tag==Filter.Adult?"Show suggestive products after age confirmation. Neutral hides them again.":Words.SDK(tag)+"  ·  Include → Exclude → Neutral"),button,W(width-33)))
+                    { CycleTag(group.Key,tag); }
+                    GUI.backgroundColor=old;
+                    if (tag==Filter.Adult && filter.ShowAdult)
+                    {
+                        bool only=EditorGUILayout.ToggleLeft(Tip("Only NSFW","Show only products tagged NSFW."),filter.adultOnly,W(width-33));
+                        if (only!=filter.adultOnly) { filter.adultOnly=only; Results(); }
+                    }
+                }
+            }
+            if (Fold("matching","Matching options"))
+            {
+                bool matchAll=EditorGUILayout.ToggleLeft(Tip("Match all features","Require every included feature, custom tag or attribute within each group."),filter.all,W(width-33));
+                if (matchAll!=filter.all) { filter.all=matchAll; Results(); }
+                Text("Click to include, exclude or clear. Exclusions always win.");
+            }
+            }
+            GUILayout.EndScrollView();
+        }
+        void Grid(Rect bounds,bool overGrid)
+        {
+            if (visible.Count==0)
+            {
+                GUI.Label(bounds,Busy ? "Reading library…" : "No results. Clear filters or check enabled folders.",EditorStyles.centeredGreyMiniLabel);
+                return;
+            }
+            float width=Math.Max(100,bounds.width-17);
+            int columns=settings.list ? 1 : Math.Max(1,(int)(width/settings.cardSize));
+            float cell=width/columns, height=settings.list ? 66 : Mathf.Clamp(cell*.68f,120,265)+88;
+            int rows=(visible.Count+columns-1)/columns;
+            browserScroll=GUI.BeginScrollView(bounds,browserScroll,new Rect(0,0,width,rows*height));
+            int start=Math.Max(0,(int)(browserScroll.y/height)-1)*columns;
+            int end=Math.Min(visible.Count,((int)((browserScroll.y+bounds.height)/height)+2)*columns);
+            for (int i=start;i<end;i++)
+                Card(visible[i],new Rect((i%columns)*cell+3,(i/columns)*height+3,cell-6,height-6),overGrid);
+            GUI.EndScrollView();
+        }
+        static Texture CategoryIcon(string category) => EditorGUIUtility.IconContent(category switch {
+            "Avatars"=>"Avatar Icon","Worlds"=>"SceneAsset Icon","Animations"=>"AnimationClip Icon","Audio"=>"AudioClip Icon",
+            "Materials"=>"Material Icon","Textures"=>"Texture Icon","Shaders"=>"Shader Icon","Tools"=>"cs Script Icon",_=>"Prefab Icon" }).image;
+        void Picture(Listing item,Rect rect,string path,int size,bool fit=false,string motion=null,bool? cardHover=null)
+        {
+            if (Event.current.type!=EventType.Repaint) return;
+            bool over=cardHover ?? (mouseOverWindow==this && rect.Contains(Event.current.mousePosition));
+            float scale=cardHover.HasValue?images.CardScale(item.Data.id,over):1f;
+            var image=images.Get(path,size,settings.limits);
+            if (over)
+                image=images.Hover(motion??path,size,settings.limits)??image;
+            if (image!=null && scale>1f)
+            {
+                // Tighten the centered crop without changing the card or its hit area.
+                float aspect=rect.width*image.height/(rect.height*image.width);
+                float w=Mathf.Min(1f,aspect)/scale, h=Mathf.Min(1f,1f/aspect)/scale;
+                GUI.DrawTextureWithTexCoords(rect,image,new Rect((1-w)*.5f,(1-h)*.5f,w,h),true);
+            }
+            else if (image!=null) GUI.DrawTexture(rect,image,fit ? ScaleMode.ScaleToFit : ScaleMode.ScaleAndCrop,true);
+            else
+            {
+                EditorGUI.DrawRect(rect,EditorGUIUtility.isProSkin ? new Color(.14f,.145f,.16f) : new Color(.77f,.78f,.8f));
+                var icon=CategoryIcon(item.main.Category);
+                float radius=16*scale;
+                if (icon!=null) GUI.DrawTexture(new Rect(rect.center.x-radius,rect.center.y-radius,2*radius,2*radius),icon);
+            }
+        }
+        static Color InstalledGreen => EditorGUIUtility.isProSkin ? new Color(.39f,.91f,.57f) : new Color(.05f,.42f,.18f);
+        void Card(Listing item,Rect rect,bool overGrid)
+        {
+            var data=item.Data;
+            bool compact=settings.list;
+            var e=Event.current;
+            var star=new Rect(rect.xMax-28,rect.y+5,23,22);
+            if (rect.Contains(e.mousePosition) && e.type==EventType.ContextClick)
+            {
+                var menu=new GenericMenu();
+                menu.AddItem(new GUIContent("View product"),false,()=>Navigate(item));
+                menu.AddItem(new GUIContent("Open in Explorer"),false,()=>Explorer(item));
+                if (!item.main.unavailable && !Busy) menu.AddItem(new GUIContent("Edit metadata"),false,()=>Edit(item.main));
+                menu.ShowAsContext(); e.Use();
+            }
+            if (e.type==EventType.MouseDown && e.button==0 && rect.Contains(e.mousePosition) && !star.Contains(e.mousePosition))
+            { Navigate(item); e.Use(); GUIUtility.ExitGUI(); }
+            GUI.Box(rect,Tip("",data.name+"\n"+item.CreditLine+"\n"+item.status+"  ·  "+item.dependency),EditorStyles.helpBox);
+            Picture(item,new Rect(rect.x+2,rect.y+2,compact?56:rect.width-4,compact?56:rect.height-81),
+                item.PreferredImage,settings.imageSize,false,item.motion,overGrid && rect.Contains(e.mousePosition));
+            if (item.Sensitive)
+            {
+                var warning=new Rect(rect.x+4,rect.y+5,47,19);
+                EditorGUI.DrawRect(warning,new Color(.62f,.16f,.13f,.95f));
+                GUI.Label(warning,Tip("  NSFW","18+ · May contain suggestive imagery"),EditorStyles.whiteBoldLabel);
+            }
+            using (new EditorGUI.DisabledScope(Busy || item.main.unavailable))
+                if (GUI.Button(star,Tip(data.favorite?"★":"☆","Toggle favorite"),EditorStyles.miniButton)) { Favorite(item); GUIUtility.ExitGUI(); }
+            float x=rect.x+(compact?67:9), y=compact?rect.y+3:rect.yMax-76;
+            cardName??=new GUIStyle(EditorStyles.boldLabel){ clipping=TextClipping.Clip };
+            muted??=new GUIStyle(EditorStyles.miniLabel){ clipping=TextClipping.Clip };
+            void Line(string text,GUIStyle style)
+            {
+                GUI.Label(new Rect(x,y,rect.xMax-x-(compact?30:7),18),text,style);
+                y+=18;
+            }
+            Line(data.name,cardName);
+            if (!compact) Line(Words.First(item.CreditLine,"Unknown creator"),EditorStyles.label);
+            Line((compact ? item.CreditLine+"  ·  " : "")+item.Classification,muted);
+            var badge=new GUIStyle(muted);
+            bool modified=item.status==InstallReport.Modified;
+            if (modified || item.main.unavailable) badge.normal.textColor=EditorGUIUtility.isProSkin ? new Color(1,.72f,.34f) : new Color(.65f,.26f,0);
+            else if (item.status=="Installed") badge.normal.textColor=InstalledGreen;
+            string status=item.main.unavailable?"Unavailable":item.status=="Installation unknown"?"Not installed":item.status;
+            Line(status+(item.update?"  ·  Update":"")+(item.dependency=="Dependencies Missing"?"  ·  Missing dependencies":""),badge);
+        }
+    }
+}

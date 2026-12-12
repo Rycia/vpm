@@ -1,0 +1,50 @@
+#Requires -Version 7.2
+[CmdletBinding()]
+param([ValidatePattern('^com\.rycia\.[a-z0-9-]+$')][string]$Id='com.rycia.toolbox')
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+$source=Join-Path $root "Packages/$Id"
+# Define the files that can ship for each public package. Never enumerate sibling packages.
+$allowed=@{
+    'com.rycia.toolbox'='^(package\.json(\.meta)?|Editor\.meta|Editor/[\w.]+\.(cs|asmdef)(\.meta)?|Documentation~/Toolbox\.md)$'
+}
+if (!$allowed.ContainsKey($Id)) {throw "No release rules defined for $Id"}
+$manifest=Get-Content -Raw -LiteralPath "$source/package.json" | ConvertFrom-Json -AsHashtable
+if ($manifest.name -cne $Id -or $manifest.version -notmatch '^\d+\.\d+\.\d+$') {throw 'Check the package name and version'}
+$version=$manifest.version
+$tag="$Id-$version"
+$index=Join-Path $root 'docs/index.json'
+$listing=if (Test-Path -LiteralPath $index) {Get-Content -Raw -LiteralPath $index | ConvertFrom-Json -AsHashtable} else {
+    [ordered]@{name='Rycia';id='com.rycia.vpm';url='https://rycia.github.io/vpm/index.json';author='Rycia';packages=@{}}
+}
+if ($listing.id -ne 'com.rycia.vpm' -or $listing.packages.Contains('com.rycia.avatarkit')) {throw 'Unexpected listing'}
+[void][IO.Directory]::CreateDirectory("$root/dist")
+$zip=Join-Path $root "dist/$tag.zip"
+$temp="$zip.$([Guid]::NewGuid().ToString('N')).new"
+$stream=[IO.Compression.ZipFile]::Open($temp,'Create')
+try {
+    foreach ($file in Get-ChildItem -LiteralPath $source -Recurse -File -Force | Sort-Object FullName -CaseSensitive -Culture en-US) {
+        $path=[IO.Path]::GetRelativePath($source,$file.FullName).Replace('\','/')
+        if ($path.StartsWith('Tests~/')) {continue}
+        if ($path -cnotmatch $allowed[$Id] -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw "Unexpected package file $path"}
+        if ($path.StartsWith('Editor/') -and !$path.EndsWith('.meta') -and !(Test-Path -LiteralPath "$file.meta")) {throw "Missing Unity metadata for $path"}
+        $entry=$stream.CreateEntry($path)
+        $entry.LastWriteTime=[DateTimeOffset]'2000-01-01T00:00:00Z'
+        $output=$entry.Open()
+        try {
+            $inputFile=$file.OpenRead()
+            try { $inputFile.CopyTo($output) } finally { $inputFile.Dispose() }
+        } finally { $output.Dispose() }
+    }
+} finally {$stream.Dispose()}
+$manifest.url="https://github.com/Rycia/vpm/releases/download/$tag/$tag.zip"
+$manifest.zipSHA256=(Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash.ToLowerInvariant()
+if (!$listing.packages.Contains($Id)) {$listing.packages[$Id]=@{versions=@{}}}
+$versions=$listing.packages[$Id].versions
+if ($versions.Contains($version) -and $versions[$version].zipSHA256 -ne $manifest.zipSHA256) {
+    throw "Release $tag has changed. Inspect $temp and bump the version before rebuilding."
+}
+[IO.File]::Move($temp,$zip,$true)
+$versions[$version]=$manifest
+[IO.File]::WriteAllText($index,($listing | ConvertTo-Json -Depth 50).Replace([string][char]13,'')+[char]10)
+Write-Output "$zip  $($manifest.zipSHA256)"

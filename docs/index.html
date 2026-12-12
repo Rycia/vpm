@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Add Rycia's public Unity packages to ALCOM or VRChat Creator Companion.">
+<title>Rycia · Unity packages</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10131c;color:#ebefff;font:17px/1.6 system-ui,sans-serif}
+main{width:min(42rem,90%);margin:10vh auto}small{color:#85ded3;font-weight:650;letter-spacing:.12em}
+h1{font-size:clamp(3rem,10vw,5rem);letter-spacing:-.06em;margin:.1em 0;line-height:1.2}
+p{color:#bec6dc}a{color:#93e6de;text-underline-offset:4px}section{margin-top:2.5rem;border-top:1px solid #333a51;padding-top:1rem}
+code{overflow-wrap:anywhere;font-size: .94em}button,.install{font:inherit;display:inline-block;border:1px solid #424861;color:inherit;background:#202536;border-radius:8px;padding:.55em 1em;cursor:pointer;text-decoration:none;margin:.35em .5em .35em 0}
+.install{background:#92e7d9;color:#112729;border-color:transparent;font-weight:600}button:hover,.install:hover{filter:brightness(1.16)}
+</style>
+</head>
+<body>
+<main>
+<small>UNITY PACKAGES &nbsp; / &nbsp; VPM</small>
+<h1>Rycia</h1>
+<p>Add this repository once in ALCOM or VRChat Creator Companion. Then manage your project and choose a package from the Rycia source.</p>
+<p><a href="index.json"><code id="url">https://rycia.github.io/vpm/index.json</code></a></p>
+<a class="install" href="vcc://vpm/addRepo?url=https%3A%2F%2Frycia.github.io%2Fvpm%2Findex.json">Add repository</a>
+<button id="copy">Copy URL</button>
+<section>
+<h2>Rycia's Toolbox</h2>
+<p>Organize your local asset library, preview packages and check what’s installed before importing. Start in <strong>Rycia → Toolbox</strong>.</p>
+<p>Windows · Unity 2022.3 or later</p>
+<a href="https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.toolbox/Documentation~/Toolbox.md">User guide</a> &nbsp; · &nbsp; <a href="https://github.com/Rycia/vpm">GitHub</a>
+</section>
+</main>
+<script>
+const button=document.getElementById('copy');
+button.onclick=async()=>{
+  try{await navigator.clipboard.writeText(document.getElementById('url').textContent);button.textContent='Copied'}
+  catch{button.textContent='Select the URL above'}
+  setTimeout(()=>button.textContent='Copy URL',2500);
+};
+</script>
+</body>
+</html>

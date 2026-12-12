@@ -1,0 +1,6 @@
+{
+  "name": "Rycia.Toolbox.Editor",
+  "rootNamespace": "Rycia.Toolbox",
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

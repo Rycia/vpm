@@ -1,0 +1,409 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEngine;
+using static Rycia.Toolbox.Words;
+
+namespace Rycia.Toolbox
+{
+    public sealed partial class ryToolbox
+    {
+        Package tree;
+        string treeSearch="", versionFilter="All versions";
+        Dictionary<string,List<Member>> branches;
+        readonly Dictionary<string,string> documents=new(CI);
+        bool fitPhoto;
+        int mediaStart;
+        void Gallery(float width)
+        {
+            if (photo>=page.gallery.Count) photo=0;
+            var rect=GUILayoutUtility.GetRect(width,Mathf.Clamp(width*.66f,190,620),W(width));
+            Picture(page,rect,page.gallery.ElementAtOrDefault(photo),1024,fitPhoto);
+            if (page.gallery.Count>0 && GUI.Button(new Rect(rect.xMax-66,rect.yMax-27,60,21),fitPhoto?"Fill":"Fit",EditorStyles.miniButton)) fitPhoto=!fitPhoto;
+            int count=page.gallery.Count+page.videos.Count;
+            if (count<2 && page.videos.Count==0) return;
+            int slots=Math.Max(1,(int)((width-68)/82));
+            mediaStart=Mathf.Clamp(mediaStart,0,Math.Max(0,count-slots));
+            using var row=new EditorGUILayout.HorizontalScope(W(width));
+            using (new EditorGUI.DisabledScope(mediaStart==0))
+                if (Button("‹","Previous thumbnails",26)) mediaStart=Math.Max(0,mediaStart-slots);
+            for (int i=mediaStart;i<Math.Min(count,mediaStart+slots);i++)
+            {
+                var thumb=GUILayoutUtility.GetRect(76,56,W(76),H(56));
+                if (i<page.gallery.Count)
+                {
+                    if (i==photo)
+                    {
+                        var accent=new Color(.25f,.63f,.96f);
+                        EditorGUI.DrawRect(new Rect(thumb.x,thumb.y,thumb.width,2),accent);
+                        EditorGUI.DrawRect(new Rect(thumb.x,thumb.yMax-2,thumb.width,2),accent);
+                        EditorGUI.DrawRect(new Rect(thumb.x,thumb.y+2,2,thumb.height-4),accent);
+                        EditorGUI.DrawRect(new Rect(thumb.xMax-2,thumb.y+2,2,thumb.height-4),accent);
+                    }
+                    Picture(page,new Rect(thumb.x+2,thumb.y+2,72,52),page.gallery[i],160);
+                    if (GUI.Button(thumb,GUIContent.none,GUIStyle.none)) photo=i;
+                }
+                else
+                {
+                    var video=page.videos[i-page.gallery.Count];
+                    var remote=Media.YouTube(video.url)!=null;
+                    EditorGUI.DrawRect(thumb,remote?new Color(.49f,.09f,.1f):new Color(.12f,.2f,.27f));
+                    var label=new GUIStyle(EditorStyles.whiteMiniLabel){alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip};
+                    GUI.Label(new Rect(thumb.x,thumb.y+3,76,26),"▶",new GUIStyle(label){fontSize=20});
+                    GUI.Label(new Rect(thumb.x+3,thumb.y+29,70,22),remote?"YouTube":video.title,label);
+                    if (GUI.Button(thumb,Tip("",video.title+(remote?" · Opens YouTube in your browser":"")),GUIStyle.none)) ToolboxPlayer.Open(video);
+                }
+            }
+            GUILayout.FlexibleSpace();
+            using (new EditorGUI.DisabledScope(mediaStart+slots>=count))
+                if (Button("›","Next thumbnails",26)) mediaStart+=slots;
+        }
+        void Detail()
+        {
+            var d=page.Data;
+            if (!filter.Allowed(page)) { Navigate(null); GUIUtility.ExitGUI(); }
+            scroll=EditorGUILayout.BeginScrollView(scroll);
+            if (page.Sensitive) EditorGUILayout.HelpBox("18+   •   NSFW   This product may contain suggestive imagery.",MessageType.Warning);
+            bool wide=position.width>=815;
+            float width=wide?Mathf.Clamp(position.width*.43f,315,940):position.width-35;
+            if (wide) EditorGUILayout.BeginHorizontal();
+            using (new EditorGUILayout.VerticalScope(W(width+4)))
+            {
+                Gallery(width);
+                if (page.videos.Count>0 && Fold("tutorials"+d.id,"Videos and tutorials  ("+page.videos.Count+")",true))
+                    foreach (var video in page.videos)
+                        if (Button("▶   "+video.title,Media.YouTube(video.url)!=null?"Play on YouTube":"Open video player")) ToolboxPlayer.Open(video);
+            }
+            if (wide) GUILayout.Space(12);
+            using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Label(d.name,new GUIStyle(EditorStyles.boldLabel){fontSize=19,wordWrap=true});
+                    using (new EditorGUI.DisabledScope(Busy || page.main.unavailable))
+                        if (Button(d.favorite?"★":"☆","Favorite",29)) Favorite(page);
+                }
+                Text(page.CreditLine);
+                foreach (var credit in page.parts.SelectMany(p=>p.data.contributors).Where(c=>c.role!="")
+                    .Select(c=>c.role+"  ·  "+c.name).Distinct(CI)) Text(credit);
+                Text(page.Classification);
+                var description=Metadata.Preferred(d,Metadata.Description);
+                if (description!=null && d.description==description.value) Compare(d,Metadata.Description,false);
+                else Text(d.description);
+                var label=new GUIStyle(EditorStyles.boldLabel){wordWrap=true};
+                if (page.status=="Installed") label.normal.textColor=InstalledGreen;
+                GUILayout.Label(page.main.unavailable ? "Unavailable" : page.status+(page.installed!="" ? "  v"+page.installed : page.Present ? "  ·  Version unknown" : "")+(page.update?"  ·  Update available":""),label);
+                Text(page.dependency+"  ·  "+page.license);
+                Text(string.Join("  ·  ",page.relations.Where(r=>r.kind=="Compatible With").Select(r=>VisibleProduct(r.id)?.Data.name).Where(s=>s!=null)));
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (Button("Open in Explorer","",130)) Explorer(page);
+                    using (new EditorGUI.DisabledScope(Busy))
+                        if (Button("Rescan","Rescan this product folder and its children",70)) Refresh(page.main.Folder);
+                }
+                using (new EditorGUI.DisabledScope(Busy || page.main.unavailable))
+                    if (Button("Store information…","Add store links, refresh details and compare sources in a draft."))
+                    { Edit(page.main); editTab=3; GUIUtility.ExitGUI(); }
+                InstallationControls();
+                GUILayout.Space(8);
+                int next=GUILayout.Toolbar(tab,new[]{"Packages","Dependencies","Information","3D"});
+                if (tab!=next) { tab=next; viewer.Dispose(); previewMessage=""; }
+                switch (tab)
+                {
+                    case 0: Packages(); break;
+                    case 1: Dependencies(); break;
+                    case 2: Information(); break;
+                    case 3: PreviewGUI(); break;
+                }
+            }
+            if (wide) EditorGUILayout.EndHorizontal();
+            if (page.incoming.Count>0 || page.relations.Count>0)
+            {
+
+                var related=page.relations.Where(r=>filter.Allowed(catalog.Find(r.id))).Select(r=>(item:catalog.Find(r.id),label:r.kind)).Concat(
+                    page.incoming.Where(i=>i!=page && filter.Allowed(i)).Select(i=>(item:i,label:i.main.Category))).ToList();
+                if (related.Count>0) Heading("Related products");
+                int cols=Math.Max(1,(int)((position.width-36)/310));
+                for (int i=0;i<related.Count;i+=cols)
+                {
+                    using var row=new EditorGUILayout.HorizontalScope();
+                    foreach (var r in related.Skip(i).Take(cols))
+                    {
+                        using var cell=new EditorGUILayout.VerticalScope(W((position.width-36)/cols-4));
+                        ProductButton(r.item,r.label);
+                    }
+                }
+            }
+            EditorGUILayout.EndScrollView();
+        }
+        void ProductButton(Listing target,string label)
+        {
+            if (target!=null && !filter.Allowed(target)) return;
+            if (target==null) { Text(label+"  ·  Unavailable"); return; }
+            if (Button(label+"  ·  "+target.Data.name+"   ›")) { Navigate(target); GUIUtility.ExitGUI(); }
+        }
+        void Packages()
+        {
+            foreach (var part in page.parts.Where(p=>p.missingPackages))
+                foreach (var missing in part.data.inventory.Where(v=>!part.packages.Any(p=>CI.Equals(p.info.path,v.path))))
+                    Text("Missing  ·  "+missing.path);
+            if (page.packages.Count==0) { Text("No Unity packages found. See Information for local files."); return; }
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                versionFilter=Choice(versionFilter,new[]{"All versions"}.Concat(page.packages.Select(p=>First(p.info.version,"Unknown"))));
+                using (new EditorGUI.DisabledScope(Busy))
+                    if (Button("Inspect all","Read manifests and compare with this project",100)) Queue(page.packages,false);
+            }
+            foreach (var p in page.packages)
+            {
+                var v=p.info;
+                if (versionFilter!="All versions" && First(v.version,"Unknown")!=versionFilter) continue;
+                using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                Text((CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path));
+                if (page.parts.Count>1) Text("Location  ·  "+First(VisibleProduct(p.owner.parent)?.Data.name,p.owner.data.name));
+                Text(string.Join("  ·  ",new[]{v.version==""?"Version unknown":"v"+v.version,v.variant,v.avatar,v.platform,v.date,EditorUtility.FormatBytes(p.size)}.Where(s=>s!="")));
+                var statusStyle=new GUIStyle(EditorStyles.boldLabel);
+                if (p.status=="Installed") statusStyle.normal.textColor=InstalledGreen;
+                GUILayout.Label(p.status+(p.exact?"  ·  Content match":""),statusStyle);
+                if (p.report!=null)
+                {
+                    Text(p.report.Summary);
+                    if (p.report.details.Count>0 && Fold("report"+p.path,"File comparison"))
+                        foreach (var detail in p.report.details) Text(detail);
+                }
+                Text(v.notes); Text(p.problem);
+                if (v.dependencies.Count>0)
+                    Text(string.Join("  ·  ",v.dependencies.Where(d=>catalog.Find(d.id)==null || VisibleProduct(d.id)!=null).Select(d=>First(d.name,catalog.Find(d.id)?.Data.name,d.package,"Dependency")+"  "+catalog.Check(d))));
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (Button("Reveal")) Reveal(p.path);
+                    if (Button("Copy path")) EditorGUIUtility.systemCopyBuffer=p.path;
+                    using (new EditorGUI.DisabledScope(Busy))
+                    {
+                        if (Button(p.inspection==null?"Inspect":"Contents"))
+                        {
+                            if (p.inspection==null) Queue(new[]{p},true);
+                            tree=tree==p && p.inspection!=null ? null : p;
+                            branches=null; treeSearch="";
+                        }
+                        if (Button(p.exact?"Reinstall…":page.update && Versions.Newer(v.version,page.installed)?"Update…":p.Present?"Reinstall…":"Import…","Verify files before opening Unity’s importer"))
+                            RequestImport(p);
+                    }
+                }
+                if (tree==p && p.inspection!=null) Contents(p);
+            }
+        }
+        void Contents(Package pkg)
+        {
+            if (branches==null)
+            {
+                branches=new Dictionary<string,List<Member>>();
+                foreach (var m in pkg.inspection.files)
+                {
+                    string folder="";
+                    var nodes=m.path.Split('/');
+                    for (int i=0;i<nodes.Length;i++)
+                    {
+                        if (!branches.TryGetValue(folder,out var list)) branches[folder]=list=new List<Member>();
+                        string next=folder=="" ? nodes[i] : folder+"/"+nodes[i];
+                        if (i==nodes.Length-1 && m.hash!=null) list.Add(m);
+                        else if (!branches.ContainsKey(next))
+                        { list.Add(new Member {path=next}); branches[next]=new List<Member>(); }
+                        folder=next;
+                    }
+                }
+            }
+            Heading(pkg.inspection.files.Count+" package entries");
+            treeSearch=EditorGUILayout.TextField(treeSearch,EditorStyles.toolbarSearchField);
+            int budget=250;
+            void Node(Member f,int depth)
+            {
+                if (--budget<0 || depth>48) return;
+                using var row=new EditorGUILayout.HorizontalScope();
+                GUILayout.Space(Math.Min(depth*12,100));
+                using var column=new EditorGUILayout.VerticalScope();
+                if (f.hash==null)
+                {
+                    if (Fold("tree"+f.path,Path.GetFileName(f.path),depth==0))
+                        foreach (var child in branches[f.path]) { if (budget<=0) break; Node(child,depth+1); }
+                }
+                else
+                {
+                    using var leaf=new EditorGUILayout.HorizontalScope();
+                    var icon=EditorGUIUtility.IconContent(f.Model ? "Mesh Icon" : Path.GetExtension(f.path).ToLowerInvariant() switch {
+                        ".prefab"=>"Prefab Icon",".mat"=>"Material Icon",".shader"=>"Shader Icon",".cs"=>"cs Script Icon",
+                        ".controller"=>"AnimatorController Icon",".anim"=>"AnimationClip Icon",".asset"=>"ScriptableObject Icon",
+                        ".png" or ".jpg" or ".tga"=>"Texture Icon",_=>"TextAsset Icon"});
+                    GUILayout.Label(new GUIContent(Path.GetFileName(f.path),icon.image,f.path),EditorStyles.miniLabel,H(19));
+                    if (f.Model && !Busy && Button("3D","Generate approximate geometry",35)) { tab=3; Generate(pkg,f); }
+                }
+            }
+            if (treeSearch=="") foreach (var folder in branches[""]) Node(folder,0);
+            else foreach (var f in pkg.inspection.files.Where(x=>x.hash!=null && x.path.IndexOf(treeSearch,StringComparison.OrdinalIgnoreCase)>=0).Take(250)) Node(f,0);
+            if (budget<=0) Text("Showing the first 250 entries. Narrow the search or collapse folders.");
+        }
+        void Dependencies()
+        {
+            Heading(page.dependency);
+            Text("Only recorded requirements count toward status. Archive references are suggestions until reviewed.");
+            void Requirement(Dependency d)
+            {
+                using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                var item=catalog.Find(d.id);
+                if (item!=null && !filter.Allowed(item)) return;
+                Text(First(d.name,item?.Data.name,d.package,"Unresolved product")+"  "+d.range+"  ·  "+catalog.Check(d)+(d.optional?"  ·  Optional":""));
+                if (item!=null) ProductButton(item,"Open");
+                foreach (var alt in Split(d.alternatives))
+                    if (catalog.Find(alt)!=null) ProductButton(catalog.Find(alt),"OR"); else Text("OR  "+alt);
+                Text(d.variants); Text(d.notes); LinkButton("Source",d.url);
+            }
+            foreach (var d in page.Requirements) Requirement(d);
+            foreach (var p in page.packages)
+            {
+                if (p.info.dependencies.Count>0) Heading(Path.GetFileName(p.path));
+                foreach (var d in p.info.dependencies) Requirement(d);
+                if (p.inspection==null) continue;
+                if (p.inspection.declared.Count>0)
+                {
+                    Heading("Manifest suggestions  ·  "+Path.GetFileName(p.path));
+                    foreach (var d in p.inspection.declared.Take(50)) Requirement(d);
+                }
+                var found=p.inspection.suggestions.Select(id=>catalog.owners.TryGetValue(id,out var match)?match:null).Where(i=>i!=null && i!=page).Distinct();
+                foreach (var other in found) ProductButton(other,"Suggested by GUID");
+                if (p.inspection.suggestions.Count>0 && Fold("refs"+p.path,p.inspection.suggestions.Count+" external GUIDs"))
+                    foreach (var id in p.inspection.suggestions.Take(100)) Text(First(AssetDatabase.GUIDToAssetPath(id),id+"  ·  Unresolved"));
+            }
+        }
+        void Information()
+        {
+            Heading("Tags");
+            Text(string.Join("  ·  ",page.tags.OrderBy(s=>s)));
+            foreach (var part in page.parts)
+            {
+                var d=part.data;
+                using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                if (page.parts.Count>1)
+                {
+                    Heading(d.name+"  ·  "+string.Join(", ",d.Credits()));
+                    if (part!=page.main && !Busy && !part.unavailable && Button("Edit this location’s metadata")) Edit(part);
+                }
+                if (d.tags!="") Text("Manual tags  ·  "+d.tags);
+                Text(string.Join("  ·  ",new[]{d.release==""?"":"Released "+d.release,d.updated==""?"":"Updated "+d.updated,d.added==""?"":"Added "+d.added,d.version==""?"":"v"+d.version}.Where(v=>v!="")));
+                Text(d.metrics);
+                if (part.Category=="Avatars") Text($"PC {d.rankPC}  ·  Quest {d.rankAndroid}  ·  iOS {d.rankIOS}");
+                Text(d.sources);
+                if (d.storeFacts.Count>0 && Fold("stores"+d.id,"Compare store information"))
+                    foreach (string field in Fields(d)) Compare(d,field,false);
+                foreach (var link in d.links) LinkButton(link.type+"  ·  "+link.platform,link.url);
+                if (d.purchases.Count>0 && Fold("purchase"+d.id,"Acquisition history"))
+                    foreach (var p in d.purchases)
+                    {
+                        Text($"{p.platform}   {p.date}   {p.price} {p.currency}   {p.reference}");
+                        PurchaseFiles(p,false);
+                    }
+                if (d.notes!="") { Heading("Notes"); Text(d.notes); }
+                if (Fold("license"+d.id,"Licensing"))
+                {
+                    Text(d.licenseType);
+                    Text(string.Join("  ·  ",new[]{d.commercialUse,d.publicUploads,d.licenseLabels}.Where(t=>t!="")));
+                    foreach (var key in d.keys) { Text(key.association); KeyGUI(key,false); }
+                    if (part.candidates.Any(f=>!d.keys.Any(k=>k.source==part.Rel(f)) && !d.ignoredKeys.Contains(part.Rel(f)))) Text("Possible key detected. Confirm or ignore it in Edit Mode.");
+                    foreach (var doc in part.licenses) Document(doc);
+                    if (d.terms!="") { Heading("Recorded terms"); Text(d.terms); }
+                    if (d.licenseNotes!="") { Heading("Your licensing notes"); Text(d.licenseNotes); }
+                    LinkButton("Licensing terms",d.licenseUrl);
+                }
+                if (part.docs.Count+d.documents.Count>0 || d.documentation!="")
+                {
+                    Heading("Documentation");
+                    Text(d.documentation);
+                    foreach (var file in part.docs.Concat(d.documents.Select(part.Resolve)).Distinct(CI)) Document(file);
+                }
+                Heading("Location"); Text(part.Folder);
+                foreach (var location in d.locations.Select(part.Resolve)) Text(location+(Directory.Exists(location)?"":"  ·  Missing"));
+                if (Fold("files"+d.id,part.files.Count+" associated files"))
+                    foreach (var file in part.files.Take(200)) if (Button(part.Rel(file))) Reveal(file);
+            }
+        }
+        void PurchaseFiles(Purchase purchase,bool editable)
+        {
+            foreach (var file in purchase.attachments.ToArray())
+            {
+                string path=file.pending!=""?file.pending:file.Location();
+                bool exists=File.Exists(path);
+                bool picture=Regex.IsMatch(path,@"(?i)\.(png|jpe?g|gif|webp|ico|bmp|tiff?)$");
+                using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                Text(file.name+(exists?(file.pending!=""?"  ·  Pending save":""):"  ·  Missing"));
+                if (picture && exists)
+                {
+                    var image=images.Get(path,512,settings.limits,true);
+                    var area=GUILayoutUtility.GetRect(0,10000,130,130,GUILayout.ExpandWidth(true));
+                    if (image!=null) GUI.DrawTexture(area,image,ScaleMode.ScaleToFit,true);
+                    if (GUI.Button(area,Tip("","Open full image"),GUIStyle.none)) EditorUtility.OpenWithDefaultApp(path);
+                }
+                using var row=new EditorGUILayout.HorizontalScope();
+                if (exists && (picture || Regex.IsMatch(path,@"(?i)\.(pdf|txt)$")) && Button("Open")) EditorUtility.OpenWithDefaultApp(path);
+                if (exists && Button("Reveal","Show this file in Explorer")) Reveal(path);
+                if (editable && Button("Detach","Remove from the record. The original file and previously saved copies stay on disk."))
+                { purchase.attachments.Remove(file); Changed(); GUIUtility.ExitGUI(); }
+            }
+            if (!editable) return;
+            void Attach(IEnumerable<string> paths)
+            {
+                foreach (var path in paths)
+                {
+                    try
+                    {
+                        string full=Full(path);
+                        if (purchase.attachments.Any(a=>CI.Equals(a.pending,full) || CI.Equals(a.Location(),full))) continue;
+                        purchase.attachments.Add(Receipt.Stage(full));
+                        Changed();
+                    }
+                    catch { Info("Select readable local files. Folders and links are skipped."); }
+                }
+                GUIUtility.ExitGUI();
+            }
+            var drop=EditorGUILayout.GetControlRect(false,32);
+            if (GUI.Button(drop,Tip("+  Attach files or drop here","Save copies into "+Store.Receipts+". Only your local purchase record references these files.")))
+            {
+                string chosen=EditorUtility.OpenFilePanel("Attach order screenshot or file","","");
+                if (chosen!="") Attach(new[]{chosen});
+            }
+            var e=Event.current;
+            if (GUI.enabled && drop.Contains(e.mousePosition) && (e.type==EventType.DragUpdated || e.type==EventType.DragPerform))
+            {
+                DragAndDrop.visualMode=DragAndDropVisualMode.Copy;
+                if (e.type==EventType.DragPerform)
+                {
+                    DragAndDrop.AcceptDrag();
+                    e.Use();
+                    Attach(DragAndDrop.paths);
+                }
+                e.Use();
+            }
+        }
+
+        void Document(string path)
+        {
+            if (!Local(path) || !File.Exists(path)) { Text("Document unavailable"); return; }
+            if (Scanner.IsKey(new FileInfo(path))) return;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (Button("Reveal","Show in Explorer",58)) Reveal(path);
+                if (Regex.IsMatch(path,@"(?i)\.(pdf|docx?|rtf)$") && Button("Open File","Open in the system viewer",85)) EditorUtility.OpenWithDefaultApp(path);
+                Text(Path.GetFileName(path));
+            }
+            if (Regex.IsMatch(path,@"(?i)\.(pdf|docx?|rtf)$") || !Fold("doc"+path,"Read document")) return;
+            if (!documents.TryGetValue(path,out var content))
+            {
+                try { content=Store.Read(path,256*1024); }
+                catch { content="Document too large or unreadable. Reveal it in Explorer."; }
+                documents[path]=content;
+            }
+            Text(content);
+        }
+    }
+}
