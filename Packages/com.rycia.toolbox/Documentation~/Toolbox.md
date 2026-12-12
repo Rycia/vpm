@@ -1,23 +1,181 @@
 # Rycia's Toolbox
 
+Rycia’s Toolbox gives you a searchable shelf of Unity packages inside the Windows Unity Editor. Keep your downloads in one library and open it from each project. You can browse, preview and inspect packages offline. **You can get started without any store accounts or API keys.**
+
+[Install](#install) · [First prefab](#first-run) · [Folder examples](#prefab-folder-layouts) · [Store links](#store-connections) · [API keys](#creator-api-keys) · [Security](#keeping-your-data-private) · [Troubleshooting](#troubleshooting)
+
+## Why use the Toolbox?
+
+Suppose you bought a lantern prefab, downloaded PC and Quest editions, then adjusted a material in one Unity project. A year later, a new release arrives. Search for **Lantern** to find both editions, the original setup video and the license. Open the product in the customized project and run **Check installation** before deciding whether to update.
+
+| What you want to do | How the Toolbox helps |
+| --- | --- |
+| Find the right download | Search by product or creator, filter by category and SDK, and keep several versions on one product page. |
+| Check what you’re about to import | Read the package’s file list, review dependencies and preview supported geometry while the archive stays outside your project. |
+| Protect local edits | Compare the package with files in the current project. Review moved files and differences before opening Unity’s importer. |
+| Reuse your work in a second project | Your library, notes and purchase records follow your Windows profile. Installation checks reflect the project you’re looking at. |
+
+The Toolbox works with files you already have. Download purchases from the seller yourself. Store lookups can fill in product details, but they cannot retrieve your purchases or install a product.
+
 ## Install
 
-1. In ALCOM or VRChat Creator Companion, add the repository [Rycia](https://rycia.github.io/vpm/index.json) using `https://rycia.github.io/vpm/index.json`. You only need to add this source once.
-2. Manage your project, enable the **Rycia** source and install **Rycia's Toolbox** (`com.rycia.toolbox`). Remove any older embedded copy of the Toolbox before installing.
-3. Open the project in Unity, let Package Manager finish resolving dependencies and choose **Rycia > Toolbox**. Dock the tab anywhere.
+Use **Unity 2022.3 or later on Windows**. Unity Package Manager resolves Newtonsoft JSON 3.2.1 and the built-in audio, video, IMGUI and image conversion modules. The first install may need internet access. The VRChat SDK is optional.
 
-The Toolbox runs in the **Windows Unity Editor 2022.3 or later**. The package declares Unity's Newtonsoft JSON 3.2.1 and the audio, video, IMGUI and image conversion modules. Unity may need internet access on first installation. No VRChat SDK, additional Rycia package, store account or API key is required to browse a local library. Windows provides image codecs and per-user credential encryption. Media support depends on the codecs installed on your PC.
+1. Open the [Rycia package listing](https://rycia.github.io/vpm/) and choose **Add repository**, or copy the address below into your package manager. In ALCOM, open **Repositories** and add a VPM repository. In [VRChat Creator Companion](https://vcc.docs.vrchat.com/guides/community-repositories/), use **Settings > Packages > Add Repository**.
+2. Confirm the source is **Rycia** and enable it. You only need to add the source once.
+3. Manage your Unity project in ALCOM or VCC. Find **Rycia's Toolbox** (`com.rycia.toolbox`) and install it. Repeat this step for each project where you want the Toolbox.
+4. Open the project, let Unity finish compiling and choose **Rycia > Toolbox**. Dock the window wherever you like.
+
+```text
+https://rycia.github.io/vpm/index.json
+```
+
+If an older toolkit already includes the Toolbox, update that toolkit or remove its bundled Toolbox copy first to avoid duplicate scripts. Keep your downloaded products and their `.assetinfo` files.
 
 ## First run
 
-1. Open the cogwheel and choose **Library paths > Add folder**. Start with a small test collection. Choose a local drive folder, a category and a compatibility default. A shader can be in **Shaders** with **Universal** compatibility.
-2. Enter comma-separated default tags and exclusions. Patterns such as `*.tmp, Backup*, Sources/*.png` match a name or root-relative path. Add specific roots for nested collections before saving. The deepest enabled root wins and can inherit tags. Disabling a nested root returns its directory to the parent scan. Exclude the directory on its parent to skip it altogether.
-3. Click **Save**. This starts discovery and writes JSON sidecars in enabled library folders. Scanning skips junctions, links, drive roots and Unity project trees. Choose folders that are separate from your projects. Use **All** if an unknown compatibility default hides a product under **Auto**.
-4. Try a search, switch between Grid and List, then open a product. **Edit Mode** changes the sidecar. Keep dates in YYYY-MM-DD format. A blank category or compatibility override follows discovery. Save a note, refresh, then open the window in another project to check persistence.
-5. Choose **Check installation** on a product, then **Contents** for an inspected package. Try **3D** on a supported mesh. Import, reinstall and update each run a fresh check and require confirmation before opening Unity’s interactive importer. Review the package and trust its source before importing. The inspection results cannot guarantee that code is safe.
-6. Use **Settings > Maintenance > Check all packages** for a library-wide installation audit. This can be slow. Cancel stops the current background job and remaining queue. Completed sidecars and caches are retained.
+Start with **one prefab you already own**. The example names are fictional. Substitute your own drive, creator and product names.
 
-Empty product folders and folders containing only Toolbox sidecars or empty subfolders stay out of the library. Add a file and refresh to register them. Existing sidecars remain on disk so an emptied folder keeps its edits when files return.
+1. **In File Explorer**, create a writable folder outside your Unity projects, such as `D:\Unity Library\Prefabs`. Inside it, create `[Example Studio] Lantern` and put your downloaded `.unitypackage` there. If the download came in a ZIP, extract the ZIP first. Leave the `.unitypackage` intact.
+2. **In the Toolbox**, click the gear to open **Library settings**. Under **Library paths**, choose **+ Add folder** and select `D:\Unity Library\Prefabs`. Selecting the parent lets you add more products later without changing settings.
+3. Set **Default category** to **Prefabs**. Pick **Avatar SDK** for avatar accessories, **World SDK** for world props, or **Universal** for products usable in either. For this example choose **Universal**. Leave **Recursive** on so the scanner can enter the Lantern folder.
+4. Click **Save**. The Toolbox scans the folder and writes a small `Rycia.assetinfo` file beside the package. This file holds the product’s identity and your edits. Keep it with the product.
+5. Search for **Lantern**. You should see one card by **Example Studio**. Open it and look under **Packages**. Click **Inspect** to read the archive. **Contents** reopens the file list after inspection.
+6. To try a local edit, open **Edit Mode > Product**, add a description and **Save**. Refresh the library to see that the description stays. You can stop here without importing anything.
+
+To use the prefab, review **Dependencies**, choose the right package and click **Import…**. Review the confirmation and Unity’s import dialog before accepting. Only import files from a source you trust. Once Unity finishes, locate the imported prefab in the Project window using the path you saw in **Contents**. Follow the creator’s installation guide for any additional setup.
+
+## Prefab folder layouts
+
+### One product with several versions
+
+Use **`[Creator] Product name`** as the folder name. The square brackets go around the creator only. Put versions and platform names in the package filenames so the product title stays the same.
+
+```text
+D:\Unity Library\Prefabs\                 ← add this folder in Library paths
+└── [Example Studio] Lantern\
+    ├── Lantern PC v1.0.unitypackage
+    ├── Lantern PC v1.1.unitypackage
+    ├── Lantern Quest v1.1.unitypackage
+    ├── thumbnail.png
+    ├── README.md
+    ├── License.txt
+    ├── Setup.mp4
+    └── Setup.en.srt
+```
+
+**Expected result** — one Lantern card with three package choices. Only the package is needed for the first walkthrough. Images, documents, videos and captions are optional.
+
+| File or folder | How to use it |
+| --- | --- |
+| `Lantern PC v1.1.unitypackage` | The Toolbox suggests **PC** as the variant and **1.1** as the version. Correct guesses or enter a custom base name under **Edit Mode > Files**. |
+| `thumbnail.png` | A convenient cover image. Keep it outside folders named `Textures` or `Masks`, which the gallery skips. You can choose a different cover with **Edit Mode > Media > Primary**. |
+| `README.md`, `Install.pdf`, `License.txt` | Recognizable names help the Toolbox separate instructions from license documents. Keep the creator’s original terms. |
+| `Setup.mp4` and `Setup.en.srt` | Matching names pair the video with captions. A matching `.vtt` also works. |
+| `Rycia.assetinfo` | Generated on scan. Move it with the folder when reorganizing. Leave it out when sharing a product or starting a different one. |
+
+A raw Unity `.prefab` file and a `.unitypackage` serve different purposes. A bracketed folder containing only a loose prefab can get a card, but package inspection, installation checks and **Import…** need a `.unitypackage`. Renaming a prefab or ZIP will not convert it.
+
+### Organize by collection or avatar
+
+For a large library, use folders beginning with `~` as shelves. Leave **Allow ~ products** off. Give each actual product its own bracketed folder.
+
+```text
+D:\Unity Library\
+├── Prefabs\
+│   └── ~ Lighting\
+│       ├── [Example Studio] Lantern\
+│       │   └── Lantern v1.1.unitypackage
+│       └── [Example Studio] Candle\
+│           └── Candle v2.0.unitypackage
+└── Avatars\
+    └── [Example Studio] Robin\
+        ├── Robin v1.0.unitypackage
+        └── [Tailor] Raincoat\
+            └── Raincoat for Robin v1.0.unitypackage
+```
+
+Add **Prefabs** and **Avatars** as separate library paths with their matching default categories. The two lights appear separately. Robin and Raincoat also get separate cards. Nesting Raincoat under the avatar gives it an initial association with Robin. You can change that association in the editor. Add a required dependency separately if the product needs one.
+
+### Keep an existing collection
+
+- **Loose downloads** can stay where they are. Files such as `Lantern v1.0.unitypackage` and `Lantern v1.1.unitypackage` can group by a trailing version number. A bracketed product folder is more predictable for multiple platforms and shared media.
+- **The same product in several places** can appear as one listing when its title and main creator match. See [Grouping and paths](#grouping-and-paths) to combine different titles or keep similar products separate.
+- **Empty folders** wait until a file appears. Old sidecars and empty subfolders alone do not count. Add a file and use the refresh arrow. Previously saved edits return when the sidecar is still there.
+- **Mixed libraries** can use multiple paths. The deepest enabled path supplies the defaults. **Inherit parent tags** can keep broader tags. Disabling a nested path lets the parent scan that folder again.
+- **Default tags** accept comma-separated values such as `Lighting, Props`. **Exclude** accepts patterns such as `*.tmp, Backup*, Sources/*.png`. Keep the existing exclusions you still need. Patterns with a slash match paths relative to the library folder.
+
+## Store connections
+
+**If you bought an asset, start here.** You can save the public product link, enter details and [attach a receipt](#purchase-attachments) without setting up a developer account. A product license key belongs under **Edit Mode > Licensing**. It cannot connect a store.
+
+| Store | What works without credentials | When to add credentials |
+| --- | --- | --- |
+| BOOTH | Public item lookup where available. This unofficial lookup can change or fail. Respect the [BOOTH guidelines](https://booth.pm/guidelines) and the creator’s terms. | No key is needed. |
+| Rycia | When Rycia is a creator or contributor, refresh checks the [public shop](https://rycia-soulblight.net/shop/) by title. Add the exact product link if the title differs or has several matches. | No key is needed. |
+| Jinxxy | Keep the product link and enter permitted details manually. | Use a [creator API key](#jinxxy) to look up products in your own store. |
+| Gumroad | Keep the product link and enter permitted details manually. | Use a [personal access token](#gumroad) to look up products in your own catalog. |
+
+### Add a link and save product details
+
+1. Open the product and click **Store information…**, or open **Edit Mode > Stores**. For a grouped listing, choose the location you want to update. Each location keeps its own links.
+2. Under **Store & documentation links**, click **+ Add entry**, set **Kind** to **Product** and paste the public HTTPS product URL. Add a row for each store. Avoid order pages, private download links, tracking parameters and login links.
+3. Check that the store name appears below the URL. Use **+ Enter source details** to add information manually. Choose **Source field**, type text you have permission to save and click **Add to draft**. Use `YYYY-MM-DD` for dates.
+4. For public or authorized lookups, click **Refresh store info**. Review the result under each link. This action contacts stores. The circular refresh arrow in the main browser only rescans your local library.
+5. Compare the returned values, then click **Save** to keep the draft or **Cancel** to discard it. A failed lookup leaves previous values available. You can reopen **Information > Compare store information** to read alternatives later.
+
+Use the public page address. These examples show the expected shapes.
+
+| Store | Example URL |
+| --- | --- |
+| BOOTH | `https://booth.pm/en/items/12345` |
+| Jinxxy | `https://jinxxy.com/Shop/Lantern` |
+| Gumroad | `https://shop.gumroad.com/l/lantern` |
+| Rycia | `https://rycia-soulblight.net/shop/sombre/` |
+
+### When stores disagree
+
+The default order for each available field is **Jinxxy → Gumroad → BOOTH → Rycia**. A missing Jinxxy description can therefore come from Gumroad. If two descriptions contain the same words in the same order, ordinary differences in formatting, punctuation and capitalization share one entry with both sources. Different wording stays available with its source and date.
+
+- **Use this version** pins a value across refreshes. **Auto** restores the default order. Switching versions while reading the Information tab changes only the view.
+- Refresh can fill a missing title, creator, description, release date, update date or version and update unpinned store values. Your hand edits stay in place. For the same store priority, manually recorded values come first, then the most recent observation.
+- Review changes to the title and main creator because they affect automatic grouping. A store’s current price is separate from what you paid. Tags, categories, variants and image references stay in the comparison. Check the actual license for usage rights.
+- An explicit adult flag from BOOTH or sensitive rating from Rycia triggers age confirmation and marks the draft NSFW. Each refresh accepts up to 12 distinct sources. BOOTH requests are spaced at least three seconds apart in the editor.
+
+## Creator API keys
+
+Only set this up if you manage a Jinxxy or Gumroad store and want to refresh your own listings. You can use either service independently or connect both.
+
+In **Rycia > Toolbox**, click the gear and expand **Store connections · API credentials**. The buttons in this panel open the stores’ setup guides. Paste each credential into its own masked field.
+
+### Jinxxy
+
+1. Sign in to your creator dashboard and follow [Jinxxy’s Creator API guide](https://support.jinxxy.com/hc/en-us/articles/28052364650637-How-can-I-access-the-Creator-API) to create a key for the Toolbox.
+2. Select the product read permission (`products_read`). Leave unrelated permissions off.
+3. Copy the key into **Jinxxy API key** in the Toolbox and click **Save**.
+4. [Add one of your product links](#add-a-link-and-save-product-details) and click **Refresh store info**. If the URL ends with a custom name, select the matching entry under **My products** and refresh again. You can also enter **Jinxxy product ID** directly.
+5. Verify that the product matches and save the draft. The picker searches up to 10 pages of 50 products. This integration does not import Jinxxy descriptions. Use **Enter source details** for your own text.
+
+### Gumroad
+
+1. Sign in to Gumroad, open **Settings > Advanced** and follow [Gumroad’s personal application instructions](https://gumroad.com/help/article/280-create-application-api).
+2. Give the application a recognizable name such as `My Unity Toolbox`, supply the requested icon and enter `http://127.0.0.1` as the redirect URI for your own account. Choose **Create application**.
+3. Choose **Generate access token**. Paste only the resulting token into **Gumroad token** in the Toolbox. Keep the application ID, application secret and account password out of this field. Click **Save**.
+4. [Add your Gumroad product link](#add-a-link-and-save-product-details), click **Refresh store info** and check the draft before saving. The Toolbox looks for the product’s short link or custom name within the first 12 pages of your authorized catalog.
+
+## Keeping your data private
+
+| Data | Where it goes | What to protect |
+| --- | --- | --- |
+| Jinxxy API key and Gumroad token | Encrypted with [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) in the local configuration file shown in **Library settings**. Shared across your Unity projects for this Windows profile. | Protect your Windows sign-in and only run trusted editor scripts. Software running as you may be able to decrypt the credentials. Expect to re-enter them on another PC or Windows account. |
+| Product license keys, purchase details, notes and store history | Readable JSON in `.assetinfo` beside your product. | Masking a license key on screen only hides it from view. Exclude sidecars from public folders, Git, exports and support attachments. |
+| Receipt files and screenshots | Unencrypted copies in the local purchases folder. | Keep these private. Check for names, email addresses and order numbers before sharing a screenshot. |
+
+**What gets sent on refresh?** Store lookups use HTTPS. The Jinxxy key goes only to `api.creators.jinxxy.com` and the Gumroad token only to `api.gumroad.com`. Requests use product identifiers or catalog queries. They exclude license keys, receipts, library files, browser cookies and URL query strings from pasted links. The Toolbox blocks redirects and uses the creator APIs for Jinxxy and Gumroad. It does not scrape their storefronts or run a background store sync.
+
+**Replace or remove a credential.** Paste a replacement and click **Save**. Leaving a field blank keeps its saved value. To remove it locally, click **Clear saved** beside the field and then **Save**. If a credential may have leaked, revoke it at the issuing store and generate a replacement. Clearing the local copy alone leaves the store credential active.
+
+**Before asking for help**, share the error message and your Unity and Toolbox versions. Keep the settings file, clipboard contents, credentials, sidecars and purchase screenshots private.
 
 ## Data and privacy
 
@@ -27,14 +185,14 @@ To reuse an existing configuration, close Unity and place its full local path on
 
 | Location | Contents |
 | --- | --- |
-| `Rycia.Toolbox.config.json` | Shared roots, defaults, custom tags and categories, display and scan preferences, safety limits |
+| `Rycia.Toolbox.config.json` | Encrypted store credentials, library paths, defaults, custom tags and categories, display and scan preferences, safety limits |
 | `Rycia.assetinfo` or `Rycia-<id>.assetinfo` beside the product | Stable ID, editable metadata, package inventory, links and relationships |
 | `Rycia.Toolbox.Purchases` | Local copies of order confirmations, receipts and screenshots. Include these files in private backups. |
 | `Rycia.Toolbox.Cache` | Regenerable catalog index, scaled thumbnails, package manifests and selected model data |
 | Project-path-keyed EditorPrefs | Search, scope, filter states, sorting and recent views |
 | Current Unity process | Registered package versions, GUID matches, content comparisons, dependency status and preview objects |
 
-**Keep sidecars private.** Keys, notes and purchase details are readable local JSON. Exclude sidecars from public exports, repositories and shared folders. Detected key-like filenames are candidates until confirmed. Use **Edit Mode > Licensing** to confirm, ignore, associate or remove a key. Use **Information > Licensing** to reveal or copy. The clipboard can retain copied keys. Scanning, searching and indexing work offline. **Refresh store info** is an explicit network action. Opening an external link uses your browser. Playing a YouTube tutorial connects the browser to YouTube and shares playback timing with the Unity companion through a random local loopback address while the window is open. The companion never serves library files or subtitle text.
+The Toolbox treats filenames that resemble license keys as suggestions until you confirm them. Use **Edit Mode > Licensing** to confirm, ignore, associate or remove a key. Use **Information > Licensing** to reveal or copy. The clipboard can retain copied keys. Scanning, searching and indexing work offline. Opening an external link uses your browser. Playing a YouTube tutorial connects the browser to YouTube and shares playback timing with the Unity companion through a random local loopback address while the window is open. The companion never serves library files or subtitle text.
 
 Schema 2 reads version 1 and preserves unknown top-level fields. Changes use a sibling temporary file and replacement with a per-path lock and revision comparison. If another editor saved first, cancel and refresh before retrying. A damaged or newer sidecar is left in place. Use Settings to reveal it and make a backup before repairing it. Clearing generated caches never removes sidecars. Missing folders can only be remembered while their index survives. Back up sidecars and settings independently.
 
@@ -44,27 +202,10 @@ Under **Edit Mode > Stores > Purchase records**, add a purchase or edit an exist
 
 Expand **Information > Acquisition history** to preview images, open supported files or reveal them in Explorer. **Detach** removes the reference when saved and leaves any saved copy on disk. Use Reveal before detaching if you want to manage that copy. Files are stored unencrypted. Keep both the sidecars and the purchases folder private. The Toolbox excludes this directory from scanning and keeps attachment previews out of the disk thumbnail cache.
 
-## Store connections
-
-Open **Library settings > Store connections**. Leave the credentials empty for offline work or public BOOTH lookups. Save to apply replacements or clear a saved key. The Toolbox encrypts credentials with Windows DPAPI for the current user in the local `Rycia.Toolbox.config.json` shared by your Unity projects. Protect this file and your Windows account. If you move to a new machine or account, re-enter the keys. Clearing a key removes the local copy. Revoke compromised credentials at the store.
-
-| Store | Setup and limits |
-| --- | --- |
-| [Jinxxy](https://support.jinxxy.com/hc/en-us/articles/28052364650637-How-can-I-access-the-Creator-API) | Create a dashboard API key with **products_read**. Use your own store links. For a custom slug, refresh once, select the product under **My products** and refresh again. The picker reads up to ten pages of 50 products. You can also enter the product ID. The Toolbox checks the creator and product URL. The [current API](https://api.creators.jinxxy.com/v1/docs) omits descriptions. |
-| [Gumroad](https://gumroad.com/help/article/280-create-application-api) | In **Settings > Advanced**, create a personal application with http://127.0.0.1 as its redirect URI. Choose **Generate access token**. Paste only that token. The Toolbox matches the short URL or custom slug within the first 12 pages of your authorized catalog. |
-| [Rycia](https://rycia-soulblight.net/shop/) | No key. **Refresh store info** also checks this shop for products with Rycia credited, including contributors. It matches titles locally, ignoring capitalization and accents. For an ambiguous or different title, add the exact product link, e.g. https://rycia-soulblight.net/shop/sombre/. The draft includes the matching URL, descriptions, pricing, category, thumbnail reference, terms and related links where available. |
-| [BOOTH](https://booth.pm/guidelines) | No key. This uses an unofficial public item JSON response with at least three seconds between requests in this editor. The response may change or be unavailable. Use only where permitted and respect creators’ rights. |
-
-1. Open **Store information…** on a product or **Edit Mode > Stores**. Under **Store & documentation links**, choose **Add entry** for each link. Set **Kind** to **Product**. Use public HTTPS URLs without private query parameters. Examples include https://jinxxy.com/Shop/Coat, https://shop.gumroad.com/l/coat and https://booth.pm/en/items/12345. Purchase records are below the comparison area. Each location in a merged listing owns its own sources.
-2. Click **Refresh store info**. One draft can check up to 12 distinct product links. Each lookup uses a fixed HTTPS host. Requests omit link queries, fragments, cookies, local files, license keys and purchase data. An API credential goes only to its issuing service. Redirects are blocked. Failures leave previous values available. No background catalog sync runs. [Jinxxy](https://jinxxy.com/terms-of-service) and [Gumroad](https://gumroad.com/terms) storefront pages are never scraped. For purchases outside your creator account, **Enter source details** accepts your own notes or material you have permission to save. Choose a field and click **Add to draft**.
-3. Compare versions. Each field prefers **Jinxxy → Gumroad → BOOTH → Rycia**. At equal priority, manual entries take precedence, then the most recent observation. Descriptions with the same ordered words share one entry across sources, ignoring ordinary formatting, punctuation and case. Prices, URLs and version numbers retain significant punctuation. Past values stay available with their source and date.
-4. Refresh fills empty name, creator, description, release date, update date and version fields when available. Local edits take precedence. **Use this version** pins a value, **Auto** restores the store order. Check name and creator changes because they affect automatic grouping. Store prices, variants, tags, image references and categories stay separate from your purchases and library classifications. An explicit BOOTH adult flag or a sensitive Rycia shop rating requires age confirmation and marks the draft NSFW. The Toolbox never infers license permissions or automatically downloads product files.
-5. **Save** writes the draft to the location’s private sidecar, including comparison history. **Cancel** discards it. Browse alternatives from the product description or **Information > Compare store information**. Switching there only changes the view.
-
 ## Discovery and organization
 
-- A bracketed creator and product folder owns supporting files until another product boundary. An avatar's child receives an initial association. **Ignore automatic parent association** removes it. Parent placement never creates a required dependency.
-- Tilde folders organize collections by default. Unbracketed loose packages group by an unambiguous trailing numeric version. Correct exceptional cases with **Merge / split**. Folder moves retain identity when the sidecar moves with the folder. Renaming a loose package independently can create a new group. Reassign saved package metadata from **Files** if necessary.
+- **Edit Mode > Relationships > Ignore automatic parent association** removes an inherited avatar association. Parent placement never creates a required dependency.
+- Renaming a loose package independently can create a new group. Reassign saved package metadata from **Files** if necessary.
 - Start a merge on the product whose ID should remain primary. Pick one or more ungrouped listings. Choose the desired name, description, category and image, then save. The primary sidecar stores membership. Original records supply packages, compatible products, file locations, keys and purchases. Edit them through **Information**. Remove a member to restore its listing. Resolve an existing group before nesting it in another.
 - Splitting files creates an independent sidecar with a copy of the metadata and exclusive ownership of selected packages in the same directory. This action saves immediately. Review copied purchase and key associations. No source files move. For a separate, indexed variant folder use a merge. Additional folder references are Explorer shortcuts.
 - Click a filter to cycle through include, exclude and neutral. Exclusions win. Alternatives within a group match any by default. Separate groups all have to match. **Match all features** tightens feature, library and custom tag groups. Explicit compatibility filters switch scope to All. Performance thresholds apply to recorded avatar ranks on the selected platform. Price sorting compares raw amounts without currency conversion.
@@ -99,11 +240,27 @@ In **Edit Mode > Media**, add a tutorial, paste a YouTube URL or choose a local 
 
 ## Checking and updating
 
-**Check installation** reads all variants for the current product. GUIDs follow moved assets. Original paths and **Installation folders** can match copies whose GUIDs changed. Choose a specific product folder under the current project's Assets folder. That location is remembered per project and product location. Reset returns to automatic matching. Repeated ambiguous filenames cannot establish a match. Choose a more specific folder when needed.
+To review one product, open its page and click **Check installation**. To review the whole library, use **Library settings > Maintenance > Check all packages**. This can take time. Cancel stops the current job and the remaining queue. Completed checks and generated files are retained.
+
+A product check reads all variants. GUIDs follow moved assets. Original paths and **Installation folders** can match copies whose GUIDs changed. Choose a specific product folder under the current project's Assets folder. That location is remembered per project and product location. Reset returns to automatic matching. Repeated ambiguous filenames cannot establish a match. Choose a more specific folder when needed.
 
 Each report lists matched, different and relocated files. Expand **File comparison** for examples. A complete match with different content or metadata is **Installed but modified**. A release change or Unity reserialization can also produce differences. A shared file alone gives a partial result for a multi-file package. Unchecked cards display **Not installed** by default. Use the product page for verified status. Exact installations appear green.
 
 Import, Reinstall and Update always inspect the source again and compare it with the project before asking for confirmation. Mismatches, incomplete verification and conflicting copies trigger an overwrite warning. Back up local changes and review destinations in Unity's dialog. A comparison folder cannot redirect Unity's importer. If the package cannot be inspected, the Toolbox cancels the operation. No automatic installation or dependency update takes place.
+
+## Troubleshooting
+
+| What you see | What to try |
+| --- | --- |
+| No **Rycia > Toolbox** menu | Confirm **Rycia's Toolbox** is installed in this project, wait for Unity to finish resolving packages and check the Console for compilation errors. Check for a second copy in an older toolkit. |
+| No cards after a scan | Choose **Clear filters**, then change **Auto** to **All**. Check that the path is enabled, writable and recursive. Choose a local folder outside Unity projects. The scanner skips drive roots, links and junctions. |
+| Deeply nested files are missing or unreadable | Try a shorter library path such as `D:\Library`. Long paths can cause file errors in some Windows and Unity setups. Move each whole product folder with its sidecar, update the library path and refresh. |
+| One product has no import button | Check that you extracted the seller’s ZIP and kept the actual `.unitypackage`. Check **Exclude** patterns and click **Rescan**. |
+| Products are combined unexpectedly | Check **Main creator** and **Product**. For matching titles from the same creator, see [Grouping and paths](#grouping-and-paths). If several unrelated files share a product folder, use **Merge / split** or organize them in separate product folders. |
+| A known installation says **Not installed** | Unchecked cards start with this label. Run **Check installation**. For a moved copy, set **Installation folders** to its specific folder under this project’s `Assets` and check again. |
+| **Installed but modified** | Expand **File comparison**. Back up local work before reinstalling. A different release or Unity rewriting a file can also cause this result. |
+| A store lookup is unavailable | Check that **Kind** is set to **Product**, then verify the public URL and which account owns the listing. For a purchase from another seller, use **Enter source details**. If Windows cannot unlock your own credential, re-enter it in settings and save. |
+| The library looks empty after switching computers | Restore the products with their sidecars, add the new library paths, then refresh. Restore purchase attachments separately and re-enter any creator credentials. See [Data and privacy](#data-and-privacy). |
 
 ## Evidence and limits
 

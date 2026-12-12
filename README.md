@@ -27,13 +27,19 @@ Open **Rycia > Package Exporter** in Unity. [Make your first export](Packages/co
 
 ## Rycia's Toolbox
 
-Browse local Unity packages, track purchases and dependencies, preview media, and compare package contents with your project before importing. After installation, open **Rycia > Toolbox** and add a library folder in settings. Empty product folders stay hidden until they contain files.
+**Keep one searchable asset library across Unity projects.** Find a prefab by name or creator, compare the PC and Quest downloads, and open the setup video or license from the same product page. Your library stays on disk, so you can inspect a package before importing it into a project.
 
-Requires Windows and Unity 2022.3 or later. Unity Package Manager resolves Newtonsoft JSON and the built-in engine modules declared in the package. The VRChat SDK is optional.
+| When you want to… | Try this |
+| --- | --- |
+| Organize a growing downloads folder | Put versions together in `[Creator] Product name`. The Toolbox groups the files on one card and remembers your edits. |
+| Update a customized prefab | Run **Check installation** to find moved files and review possible local changes before reinstalling. |
+| Keep a record of a purchase | Save the store link, license details and receipts locally. Store API keys are optional and intended for creators looking up their own listings. |
 
-[User guide and data storage](Packages/com.rycia.toolbox/Documentation~/Toolbox.md) · [Release downloads](https://github.com/Rycia/vpm/releases) · [Report an issue](https://github.com/Rycia/vpm/issues)
+Install **Rycia's Toolbox** (`com.rycia.toolbox`) from the **Rycia** source, then open **Rycia > Toolbox** in Unity. Requires Windows and Unity 2022.3 or later. Local browsing works offline without the VRChat SDK.
 
-Keep product files, sidecars, purchase records and credentials private when submitting issues.
+[Set up your first prefab](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#first-run) · [Folder examples](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#prefab-folder-layouts) · [Store links](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#store-connections) · [API keys](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#creator-api-keys) · [Privacy](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#keeping-your-data-private) · [Full guide](Packages/com.rycia.toolbox/Documentation~/Toolbox.md)
+
+[Release downloads](https://github.com/Rycia/vpm/releases) · [Report an issue](https://github.com/Rycia/vpm/issues) — keep product files, purchase records and credentials private.
 
 ## Maintaining the listing
 
