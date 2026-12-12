@@ -1,0 +1,6 @@
+{
+  "name": "Rycia.PackageExporter.Editor",
+  "rootNamespace": "Rycia.PackageExporter",
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

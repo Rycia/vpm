@@ -4,6 +4,7 @@
 *.rycache
 *.unitypackage
 *.zip
+!docs/downloads/com.rycia.packageexporter-*.zip
 *.user
 *.tmp
 *.Purchases/

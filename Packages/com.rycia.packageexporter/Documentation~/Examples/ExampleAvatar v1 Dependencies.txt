@@ -1,0 +1,53 @@
+Package dependencies for ExampleAvatar v1.unitypackage
+Unity 6000.0.67f1
+Exported 2026-12-12 14:30:00 UTC-06:00 (Central Standard Time)
+
+BEFORE IMPORTING
+Install all required dependencies before importing any .unitypackage files.
+The versions listed below are the minimum required for each dependency. For detected
+packages, these are the versions used when exporting this package.
+
+Use the source listed for each dependency. Install VPM packages through VCC or ALCOM.
+Importing a VPM dependency as a .unitypackage file instead can break your package.
+
+PRERELEASE PACKAGES
+This list includes beta or other prerelease versions. Enable prerelease packages in your
+package manager. In ALCOM, open Manage Project > Select Packages > Show Prerelease Packages.
+
+REQUIRED DEPENDENCIES
+1. Poiyomi Pro 11.0.59 or Poiyomi Toon
+   com.poiyomi.pro or com.poiyomi.toon
+   Install one edition. Choose Pro if the materials use Pro-only features.
+   Author - Poiyomi
+   VPM listing - https://poiyomi.github.io/vpm/index.json
+2. VRCFury 1.1544.0
+   com.vrcfury.vrcfury
+   Author - VRCFury
+   VPM listing - https://vcc.vrcfury.com/
+3. VRChat SDK - Avatars 3.11.0-beta.3 (prerelease)
+   com.vrchat.avatars
+   Author - VRChat
+   VPM • built-in listing - https://vrchat.github.io/packages/index.json
+4. VRChat SDK - Base 3.11.0-beta.3 (prerelease)
+   com.vrchat.base
+   Author - VRChat
+   VPM • built-in listing - https://vrchat.github.io/packages/index.json
+
+OPTIONAL DEPENDENCIES
+1. Modular Avatar 1.19.5
+   nadena.dev.modular-avatar
+   Author - bd_
+   VPM listing - https://vpm.nadena.dev/vpm.json
+2. FinalIK
+   Source - Install from the Unity Asset Store if you use the FinalIK setup.
+
+ALCOM SETUP
+For VRChat content, we recommend ALCOM over VCC.
+https://vrc-get.anatawa12.com/en/alcom/
+1. In ALCOM, choose Import Repository List in Repositories and select
+   ExampleAvatar v1.alcomrepositories
+2. Review the sources and choose Add Repositories. Skip any you already have.
+3. Open Manage Project and install the required VPM packages.
+The repository file is for ALCOM only. It adds package sources. It does not install packages.
+
+Exported with Rycia's Package Exporter.

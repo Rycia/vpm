@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEngine;
+
+namespace Rycia.PackageExporter
+{
+    internal sealed class DependencyRow
+    {
+        public readonly PackageDetails package;
+        public readonly bool used, selected, prerelease, required;
+        public readonly DependencyOverride edit;
+        public readonly string method, url;
+        public readonly bool listing, invalid;
+        public bool IsPoiyomiPro
+        {
+            get
+            {
+                return string.Equals(package.id, "com.poiyomi.pro", StringComparison.OrdinalIgnoreCase) ||
+                    (string.IsNullOrEmpty(package.id) &&
+                    (string.Equals(package.name, "Poiyomi Pro", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(package.name, "com.poiyomi.pro", StringComparison.OrdinalIgnoreCase)));
+            }
+        }
+        public DependencyRow(PackageDetails package, bool used, DependencyOverride edit)
+        {
+            this.package = package;
+            this.used = used;
+            required = used;
+            this.edit = edit;
+            var choice = edit?.choice ?? DependencyChoice.Auto;
+            selected = choice == DependencyChoice.Auto ? used : choice == DependencyChoice.Include;
+            prerelease = IsPrerelease(package.version);
+            switch (edit?.link ?? DependencyLink.Auto)
+            {
+                case DependencyLink.VpmListing:
+                case DependencyLink.Website:
+                    listing = edit.link == DependencyLink.VpmListing;
+                    method = listing ? "VPM listing" : "Publisher";
+                    url = PackageSources.PublicUrl(edit.url);
+                    invalid = url == null;
+                    break;
+                case DependencyLink.None:
+                    method = "Contact the publisher for installation instructions";
+                    break;
+                default:
+                    method = package.method;
+                    listing = package.listing != null;
+                    url = package.listing ?? package.page;
+                    break;
+            }
+        }
+        public DependencyRow(ManualDependency item)
+        {
+            selected = item.enabled;
+            required = !item.optional;
+            package = new PackageDetails
+            {
+                name = (item.name ?? "").Trim(), version = (item.version ?? "").Trim(),
+                author = (item.author ?? "").Trim()
+            };
+            prerelease = IsPrerelease(package.version);
+            listing = item.vpmListing;
+            method = listing ? "VPM listing" : "Source";
+            url = listing ? PackageSources.PublicUrl(item.source) : (item.source ?? "").Trim();
+            invalid = package.name.Length == 0 || (listing && url == null);
+        }
+
+        private static bool IsPrerelease(string version)
+        {
+            return Regex.IsMatch(version, @"^[vV]?\d+\.\d+(?:\.\d+)?-[0-9a-zA-Z]");
+        }
+    }
+
+    // Keep manual guide entries out of the project's detected package inventory.
+    internal sealed class DependencyReport
+    {
+        public const string TextSuffix = " Dependencies.txt";
+        public const string RepoSuffix = ".alcomrepositories";
+        private const string Header = "Package dependencies for ";
+        public readonly List<DependencyRow> rows;
+        private readonly DependencyRow[] guideRows;
+        public readonly bool hasPoiyomiPro, offerToon;
+        public readonly string[] listings;
+        public readonly string title;
+        public string GuideName { get { return title + TextSuffix; } }
+        public string RepositoriesName { get { return title + RepoSuffix; } }
+        public bool Invalid { get { return guideRows.Any(r => r.invalid); } }
+
+        public DependencyReport(PackageConfiguration config, Evaluation evaluation, string filename)
+        {
+            title = Path.GetFileNameWithoutExtension(filename);
+            var used = new HashSet<string>(evaluation.packages.Select(p => p.id));
+            // Neither stale references nor saved overrides can create new rows.
+            rows = evaluation.projectPackages.Values.OrderBy(p => p.name, StringComparer.OrdinalIgnoreCase)
+                .Select(p => new DependencyRow(p, used.Contains(p.id),
+                config.dependencyOverrides.FirstOrDefault(o => o.id == p.id))).ToList();
+            guideRows = rows.Concat(config.manualDependencies.Select(item => new DependencyRow(item)))
+                .Where(r => r.selected).ToArray();
+            // An alternative in the instructions only. Never infer an installed Toon package or version.
+            hasPoiyomiPro = guideRows.Any(r => r.IsPoiyomiPro);
+            offerToon = hasPoiyomiPro && !config.poiyomiProOnly;
+            listings = guideRows.Where(r => r.listing && !r.invalid && !PackageSources.DefaultListing(r.url))
+                .Select(r => r.url).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+        }
+
+        public static bool IsGenerated(string path)
+        {
+            if (path.EndsWith(RepoSuffix, StringComparison.OrdinalIgnoreCase)) return true;
+            if (!path.EndsWith(TextSuffix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return false;
+            try
+            {
+                using (var reader = File.OpenText(path))
+                {
+                    var buffer = new char[Header.Length];
+                    return reader.ReadBlock(buffer, 0, buffer.Length) == buffer.Length && new string(buffer) == Header;
+                }
+            }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return true; }
+        }
+
+        public string Guide(DateTimeOffset when)
+        {
+            var timeZone = TimeZoneInfo.Local;
+            var zone = timeZone.IsDaylightSavingTime(when) ? timeZone.DaylightName : timeZone.StandardName;
+            var text = new StringBuilder();
+            text.AppendLine(Header + title + ".unitypackage");
+            text.AppendLine("Unity " + Application.unityVersion);
+            text.AppendLine("Exported " + when.ToString("yyyy-MM-dd HH:mm:ss 'UTC'zzz", CultureInfo.InvariantCulture) + " (" + zone + ")");
+            text.AppendLine();
+            text.AppendLine("BEFORE IMPORTING");
+            text.AppendLine("Install all required dependencies before importing any .unitypackage files.");
+            text.AppendLine("The versions listed below are the minimum required for each dependency. For detected");
+            text.AppendLine("packages, these are the versions used when exporting this package.");
+            text.AppendLine();
+            text.AppendLine("Use the source listed for each dependency. Install VPM packages through VCC or ALCOM.");
+            text.AppendLine("Importing a VPM dependency as a .unitypackage file instead can break your package.");
+            if (guideRows.Any(r => r.prerelease))
+            {
+                text.AppendLine();
+                text.AppendLine("PRERELEASE PACKAGES");
+                text.AppendLine("This list includes beta or other prerelease versions. Enable prerelease packages in your");
+                text.AppendLine("package manager. In ALCOM, open Manage Project > Select Packages > Show Prerelease Packages.");
+            }
+            Section(text, true);
+            if (guideRows.Any(r => !r.required)) Section(text, false);
+            text.AppendLine();
+            text.AppendLine("ALCOM SETUP");
+            text.AppendLine("For VRChat content, we recommend ALCOM over VCC.");
+            text.AppendLine("https://vrc-get.anatawa12.com/en/alcom/");
+            if (listings.Length > 0)
+            {
+                text.AppendLine("1. In ALCOM, choose Import Repository List in Repositories and select");
+                text.AppendLine("   " + RepositoriesName);
+                text.AppendLine("2. Review the sources and choose Add Repositories. Skip any you already have.");
+                text.AppendLine("3. Open Manage Project and install the required VPM packages.");
+            }
+            else text.AppendLine("No additional VPM listings are included. You can skip importing the repository file.");
+            text.AppendLine("The repository file is for ALCOM only. It adds package sources. It does not install packages.");
+            text.AppendLine();
+            text.AppendLine("Exported with Rycia's Package Exporter.");
+            return text.Replace('\u2014', '-').ToString();
+        }
+
+        private void Section(StringBuilder text, bool required)
+        {
+            text.AppendLine();
+            text.AppendLine(required ? "REQUIRED DEPENDENCIES" : "OPTIONAL DEPENDENCIES");
+            int number = 0;
+            foreach (var r in guideRows.Where(r => r.required == required))
+            {
+                var p = r.package;
+                var eitherEdition = offerToon && r.IsPoiyomiPro;
+                text.AppendLine((++number) + ". " + p.name + (string.IsNullOrEmpty(p.version) ? "" : " " + p.version) +
+                    (r.prerelease ? " (prerelease)" : "") + (eitherEdition ? " or Poiyomi Toon" : ""));
+                if (eitherEdition)
+                {
+                    text.AppendLine("   com.poiyomi.pro or com.poiyomi.toon");
+                    text.AppendLine("   Install one edition. Choose Pro if the materials use Pro-only features.");
+                }
+                else if (!string.IsNullOrEmpty(p.id)) text.AppendLine("   " + p.id);
+                if (!string.IsNullOrEmpty(p.author)) text.AppendLine("   Author - " + p.author);
+                if (!string.IsNullOrEmpty(r.url)) text.AppendLine("   " + r.method + " - " + r.url);
+                else if (!string.IsNullOrEmpty(p.id)) text.AppendLine("   " + r.method);
+            }
+            if (number == 0) text.AppendLine("None listed.");
+        }
+
+        public void CheckDestination(string directory)
+        {
+            if (Invalid) throw new InvalidOperationException("Check dependency names and source links in Dependency View before exporting.");
+            foreach (var name in new[] { GuideName, RepositoriesName })
+            {
+                var path = Path.Combine(directory, name);
+                if (File.Exists(path) || Directory.Exists(path))
+                    throw new IOException("Dependency output already exists. Nothing was overwritten at " + path);
+            }
+        }
+
+        public void Write(string staging)
+        {
+            var utf8 = new UTF8Encoding(false);
+            File.WriteAllText(Path.Combine(staging, GuideName), Guide(DateTimeOffset.Now), utf8);
+            File.WriteAllLines(Path.Combine(staging, RepositoriesName), listings, utf8);
+        }
+    }
+}

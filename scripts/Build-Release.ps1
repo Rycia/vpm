@@ -7,6 +7,7 @@ $source=Join-Path $root "Packages/$Id"
 # Define the files that can ship for each public package. Never enumerate sibling packages.
 $allowed=@{
     'com.rycia.toolbox'='^(package\.json(\.meta)?|Editor\.meta|Editor/[\w.]+\.(cs|asmdef)(\.meta)?|Documentation~/Toolbox\.md)$'
+    'com.rycia.packageexporter'='^(package\.json(\.meta)?|Editor(\/Rycia(\/PackageExporter)?)?\.meta|Editor/Rycia/PackageExporter/(ryPackage[A-Za-z]+\.cs|Rycia\.PackageExporter\.Editor\.asmdef)(\.meta)?|Documentation~/(Package Exporter\.md|Examples/ExampleAvatar v1( Dependencies\.txt|\.alcomrepositories)))$'
 }
 if (!$allowed.ContainsKey($Id)) {throw "No release rules defined for $Id"}
 $manifest=Get-Content -Raw -LiteralPath "$source/package.json" | ConvertFrom-Json -AsHashtable
@@ -37,7 +38,10 @@ try {
         } finally { $output.Dispose() }
     }
 } finally {$stream.Dispose()}
-$manifest.url="https://github.com/Rycia/vpm/releases/download/$tag/$tag.zip"
+$pages = $Id -eq 'com.rycia.packageexporter'
+$manifest.url = if ($pages) { "https://rycia.github.io/vpm/downloads/$tag.zip" } else {
+    "https://github.com/Rycia/vpm/releases/download/$tag/$tag.zip"
+}
 $manifest.zipSHA256=(Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash.ToLowerInvariant()
 if (!$listing.packages.Contains($Id)) {$listing.packages[$Id]=@{versions=@{}}}
 $versions=$listing.packages[$Id].versions
@@ -45,6 +49,13 @@ if ($versions.Contains($version) -and $versions[$version].zipSHA256 -ne $manifes
     throw "Release $tag has changed. Inspect $temp and bump the version before rebuilding."
 }
 [IO.File]::Move($temp,$zip,$true)
+if ($pages) {
+    [void][IO.Directory]::CreateDirectory("$root/docs/downloads")
+    $download = "$root/docs/downloads/$tag.zip"
+    if (Test-Path -LiteralPath $download) {
+        if ((Get-FileHash -LiteralPath $download).Hash -ne $manifest.zipSHA256) { throw "Published archive already exists with different bytes: $tag" }
+    } else { [IO.File]::Copy($zip, $download) }
+}
 $versions[$version]=$manifest
 [IO.File]::WriteAllText($index,($listing | ConvertTo-Json -Depth 50).Replace([string][char]13,'')+[char]10)
 Write-Output "$zip  $($manifest.zipSHA256)"

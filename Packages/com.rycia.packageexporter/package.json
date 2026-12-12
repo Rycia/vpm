@@ -1,0 +1,24 @@
+{
+  "name": "com.rycia.packageexporter",
+  "displayName": "Rycia's Package Exporter",
+  "version": "1.0.0",
+  "unity": "2022.3",
+  "description": "Create repeatable Unity package exports with ordered rules, dependency inspection, versioned filenames and optional installation guides.",
+  "author": {
+    "name": "Rycia",
+    "url": "https://rycia-soulblight.net/"
+  },
+  "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Rycia/vpm.git",
+    "directory": "Packages/com.rycia.packageexporter"
+  },
+  "keywords": ["unitypackage", "editor", "export", "dependencies", "vrchat"],
+  "dependencies": {
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0"
+  },
+  "vpmDependencies": {}
+}
