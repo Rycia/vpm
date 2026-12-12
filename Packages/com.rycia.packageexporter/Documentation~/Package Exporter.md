@@ -1,36 +1,158 @@
 # Rycia's Package Exporter
 
-Open **Rycia > Package Exporter**. The window can float or dock beside other Unity editor tabs. Supports Unity 2022.3 and Unity 6.
+**Set up your export rules once. Reuse them every time you release a `.unitypackage`.**
 
-## Configure a package
+Imagine you shipped an avatar last month. Since then you added a new outfit, edited its textures, and optimized materials for an upload. Which files belong in the next release? A saved configuration can pick up the new outfit, keep your working files out, flag locked materials and suggest the next filename. You review what changed before you ship.
 
-1. Press **+** in the top toolbar. New configurations have no rules or assets.
-2. Set the package filename and export location. The filename is also the configuration name. The header previews the next `.unitypackage` filename. An empty location uses `Assets`. Unavailable locations fall back to `Assets` with a warning. Relative locations start at the project root. Browse to an existing folder to use another drive or Downloads.
-3. Drag a folder from the Project window into **Tree View**, or add an **Include Folders** rule in **Rule View**.
-4. Add exclusions, then any inclusion exceptions. Rules run from top to bottom. The last matching enabled rule wins.
-5. Review the evaluated tree, dependency warnings and external package list, then export from the configuration header.
+[Get started](#your-first-export) · [Check dependencies](#check-what-will-ship) · [Review shaders](#check-for-locked-shaders) · [Version your releases](#version-your-releases) · [Troubleshooting](#troubleshooting)
 
-The configuration and rule **⋮** menus provide Duplicate, Move up, Move down and Delete. Deletion and other configuration edits support Unity Undo/Redo. Rules can be disabled without deleting them. Folder rules are recursive, including future files. Explicit references store GUIDs and survive Project-window moves and renames. Deleted GUID references remain marked missing until replaced or removed.
+## When to use it
 
-### Example folder rules
+| What you need | What helps |
+| --- | --- |
+| Send a few assets once | [Unity's built-in Export Package](https://docs.unity3d.com/2022.3/Documentation/Manual/AssetPackagesCreate.html) lets you select assets and include their dependencies. It's a good fit for a one-off handoff. |
+| Manage a UPM manifest or version files | [Varneon's Unitypackage Exporter](https://github.com/Varneon/Unitypackage-Exporter) documents saved configurations and automatic updates to those files. |
+| Ship the same avatar, prefab or asset collection repeatedly | Rycia's exporter saves ordered rules per project. It recalculates the file list, shows why each dependency is present, checks for generated shaders and numbers the output files. |
+| Release several editions | Save separate configurations for the base product and extras. Review them individually, then export them together. |
 
-1. Use **Include Folders** for `Assets/Avatars/ExampleAvatar`
-2. Exclude Folders by Name or Pattern with Contains `_SOURCE`, case sensitive off
-3. Use **Include Files** to restore a particular source file as an exception.
+The biggest time saver is that **the rules persist even as your files change**. Include a folder once and new files under it qualify automatically. Exclude `.spp` once and the next Substance Painter project in that scope stays out too. You can see the effect in Tree View before you write a package.
 
-Name rules match the filename including its extension, or each folder name for folder rules. Exact, Contains, Starts With, Ends With, Wildcard (`*`, `?`) and Regex matching are supported. Name matching defaults to case-insensitive. Extensions accept `png`, `.png` or `*.png`. Pattern rules can be restricted to a folder. An empty scope means Assets. Regex evaluation has a timeout and invalid patterns block export.
+## Your first export
 
-## One rule model, three views
+### Install and open
 
-Tree View shows inclusion matches, their dependencies, exclusions within that scope and necessary parent folders. Exclusions alone never add unrelated project files to the tree. The final asset set is calculated, never serialized as an independent selection list.
+1. In ALCOM or VRChat Creator Companion, add [Rycia's repository](https://rycia.github.io/vpm/) using `https://rycia.github.io/vpm/index.json`. Skip this step if you already use the Rycia source.
+2. Manage your Unity project and install **Rycia's Package Exporter** (`com.rycia.packageexporter`). If an older tool bundle already contains the exporter, update that bundle first to avoid duplicate assemblies.
+3. Open your project in Unity 2022.3 or Unity 6. After scripts finish compiling, choose **Rycia > Package Exporter**. No VRChat SDK is required.
 
-Selecting rows does not include/exclude them. Use Ctrl/Cmd or Shift for multi-selection, then Add Selected or Remove Selected. Checkboxes perform the same rule edits. Removing a folder creates a recursive folder exclusion. Removing several files creates one grouped file rule. Only the final compatible rule is combined with a later edit, preserving ordering.
+### Make a reusable package
 
-Mixed folder checkboxes mean some descendants are included. Exclusions are dimmed. Missing/conflicting assets are flagged. Search matches paths and status labels. Select a row to read the winning rule, matching rules, direct referrers and originating included assets in the explanation pane. Double-click locates an asset in the Project window.
+This example ships an avatar and its finished textures while keeping editable source files out. Substitute your own product folder and filename.
 
-Excluded dependencies stay excluded. Rechecking one appends an inclusion exception. Export requires review of unresolved conflicts. Invalid rules and empty configurations cannot export. **Packages** and **Copy detected packages** show packages whose files are referenced by included project assets, including assets discovered through other project assets. Package manifests and package internals cannot add rows on their own. Only files under Assets can enter the exported archive. Copying a dependency into Assets makes that copy eligible.
+1. Click **+** in the toolbar. Set **Package filename** to `ExampleAvatar <version>`. The header will show the actual filename, starting with `ExampleAvatar v1.unitypackage` in an empty destination.
+2. Beside **Export location**, click **Browse...** and choose an existing release folder outside your Unity project. Keep using that folder so the exporter can find previous versions.
+3. In **Tree View**, drag `Assets/Avatars/ExampleAvatar` from Unity's Project window into the tree. Alternatively, start with just a prefab if you only want that prefab and the files it needs.
+4. Switch to **Rule View**. The folder you dropped is already there. Use **+ Add Rule** to add the exclusions below. For a rule that targets a specific file or folder, click **+ File** or **+ Folder**, then drag the asset into the new field.
+5. Return to **Tree View**. Review dimmed files, conflicts and the **Material shaders** section. If recipients need to install other packages, [prepare a dependency guide](#give-recipients-installation-instructions).
+6. Save your Unity changes and click **Export** beside this package. Import the result into a clean test project with the listed prerequisites installed. Check the prefab, materials, animations and any custom UI before sharing.
 
-## Inspecting and replacing dependencies
+### Example rules in order
+
+| Order | Choose in Rule View | Enter or drag in | Result |
+| --- | --- | --- | --- |
+| 1 | **Include Folders (Recursive)** | `Assets/Avatars/ExampleAvatar` | Includes the folder's contents, including future additions. Skip this step if you already dragged the folder into Tree View. |
+| 2 | **Exclude Folders by Name or Pattern** | Match **Exact**, pattern `_SOURCE` | Excludes every folder with that name and everything below it. |
+| 3 | **Exclude Files by Extension** | `spp` | Excludes Painter projects even if you saved one outside `_SOURCE`. |
+| 4 | **Include Files** | Drag in `_SOURCE/License.txt` from your product folder | Restores just the license if you need to distribute it. |
+
+**The last enabled rule that matches a file wins.** Put broad rules first and exceptions last. In this example, a new `Outfit/Coat.png` is included, `Outfit/Coat.spp` is excluded, and `_SOURCE/License.txt` is included. Disable rule 4 and the license goes back to being excluded. Use the rule's **⋮** menu to move it up or down.
+
+- **Extension** accepts `spp`, `.spp` and `*.spp`. Use one extension per row.
+- **Name or Pattern** matches the filename including its extension, or a folder name. For example, choose **Wildcard** and enter `Body*.psd` to match `Body.psd` and `Body Blue.psd`. Choose **Contains** for `_SOURCE` if you also want to catch `_SOURCE_OLD`.
+- **Match type** also supports **Starts With**, **Ends With** and **Regex**. In a wildcard, `*` matches any number of characters and `?` matches one. Invalid or excessively slow regular expressions block export.
+- **Restrict to folder** limits a pattern to one folder and its descendants. Leave it empty to match across Assets. Name matching ignores case by default. Hover over a field for syntax examples.
+- **Include Files** and **Include Folders** follow Unity's asset IDs (GUIDs). Moving or renaming an asset in the Project window preserves its rule. Deleting and recreating it can change its ID, so replace any missing rule reference.
+
+## Check what will ship
+
+**Tree View** and **Rule View** edit the same saved rules. **Dependency View** controls the instructions that go alongside the package. Changing those instructions leaves the selected assets alone.
+
+In Tree View, select a row to read the matching rules and see what depends on it. Double-click to locate it in the Project window. Selecting a row alone doesn't change the export. Tick or untick its checkbox to change the rules. For several files, use Ctrl/Cmd or Shift, then **Add Selected** or **Remove Selected**. A mixed checkbox means only some files under that folder are included.
+
+| What you see | What to do |
+| --- | --- |
+| An unexpected file, even outside your product folder | Select it. **Directly required by** identifies the file that links to it. **Other originating assets** helps trace that link back to an included prefab or other starting asset. |
+| **Excluded • required dependency** | An included asset still references a file your rules exclude. Restore it if it should ship, replace the reference, or arrange for the recipient to install it separately. Exporting anyway keeps the exclusion. |
+| **External dependency** under **Packages** | An included asset uses a file in an installed package. The exporter leaves that file outside the archive. Review the package in Dependency View. |
+| A file is missing from the tree | Check the included folder and the last matching rule. Files outside that scope appear only if the scan finds a dependency. Add an explicit rule for files loaded dynamically. |
+
+**Example of a missing texture.** Suppose a material uses `_SOURCE/Body.png`. Your exclusion protects the source folder, but it would also leave the material without its texture. Select the flagged PNG to see which material uses it. If it's the finished texture, tick just that file to add an exception. If you have a finished copy elsewhere, right-click the PNG and choose **Replace dependency with...**. Review the affected files before confirming. This edits the material in your project. Check that the conflict clears.
+
+## Check for locked shaders
+
+> [!WARNING]
+> **Unlock materials before distributing an avatar base that uses Poiyomi Pro.** [Poiyomi's terms](https://www.poiyomi.com/10.0/terms-of-service) prohibit distributing avatar bases with locked Pro materials. Leaving out a generated shader does not unlock the material that references it. That material can import with a missing shader.
+
+The exporter helps prevent accidental redistribution in two ways. It hides and excludes recognized generated shader caches by default, even when you include a parent folder. It also flags detected locked materials and asks for review before export.
+
+1. Expand **Material shaders**. Check the locked material count, protected dependencies and any yellow cache overrides.
+2. Save pending changes. Click **Unlock** and review the confirmation. This changes supported, included material files in your project, including shared materials used by other prefabs. **Lock** is for local optimization.
+3. Wait for Unity to finish importing, then click **Refresh**. If materials are still locked, use the shader vendor's tools. The buttons require a compatible installed Thry optimizer and skip material variants.
+4. Remove unnecessary cache overrides in Rule View. If the export dialog still flags locked shaders, choose **Review materials** and investigate before sharing. List the original shader package in the dependency guide so recipients can install it.
+
+Recognized folders include `_OptimizedShaders` and `_LockedShaderCache`. Only a rule explicitly including the exact protected folder can override that folder's exclusion. Overrides appear in yellow. The exporter also checks for generated shaders outside known folders. Detection depends on recognizable names and optimizer support. Always check the publisher's distribution terms. **Export anyway** can bypass the review prompt.
+
+## Give recipients installation instructions
+
+If a prefab uses a shader or a tool from an external package, your customer needs to know where to get it. You can generate that list with each release.
+
+1. Open **Dependency View** and enable **Save dependency guide and ALCOM repository list**. It starts off for each configuration. You can use **Guide preview** and **Copy guide** without enabling file output.
+2. Review **Used packages**. Detected packages start checked and appear as required. Expand a row to verify the author, version and source. Untick a package to omit it from the guide. This does not remove the underlying reference.
+3. Check **Unused packages** for optional recommendations. These start unchecked. Both sections come from packages installed in your project's `Packages` folder with a readable `package.json`. A repository in your package manager alone doesn't create a row.
+4. Use **+ Add manual dependency** for something the scan cannot see, such as FinalIK or a stub. Enter its name, author, minimum version and source. Choose **Required** or **Optional**. Supply a public HTTPS **VPM listing** for a repository, or choose **Website / store / instructions** for a product page or setup note. Keep private links and credentials out of the guide.
+5. Read the preview. Detected versions come from the exporting project and are presented as minimums. Check compatibility yourself. If the materials rely on Pro features, turn off **Offer Poiyomi Toon as an alternative to Pro**. The option only changes the instructions.
+
+For the first example release, you'll have three files together in the export folder.
+
+| File | What the recipient does with it |
+| --- | --- |
+| [ExampleAvatar v1 Dependencies.txt](Examples/ExampleAvatar%20v1%20Dependencies.txt) | Read this first. Check Unity and package versions, required installs, and any prerelease instructions. The optional section appears only when it has entries. |
+| [ExampleAvatar v1.alcomrepositories](Examples/ExampleAvatar%20v1.alcomrepositories) | In ALCOM, choose **Repositories > Import Repository List**, select this file and review the sources. Then install the required packages in the project. Skip an empty list. VCC users can use the links in the text guide. |
+| `ExampleAvatar v1.unitypackage` | Import into Unity after installing the dependencies through their intended distribution channels. |
+
+The repository file only adds sources. It does not install packages. Each additional VPM listing appears once. Use **Reset** on a row to restore automatic detection or **Reset overrides** for the configuration.
+
+## Version your releases
+
+### Keep the next release separate from the last one
+
+Use `ExampleAvatar <version>` as the filename. The exporter looks in the configured export folder for matching filenames and adds one to the highest number. It supplies the `v` and the `.unitypackage` extension.
+
+| Files already in the release folder | Next filename |
+| --- | --- |
+| No matching releases | `ExampleAvatar v1.unitypackage` |
+| `ExampleAvatar v1.unitypackage` and `ExampleAvatar v3.unitypackage` | `ExampleAvatar v4.unitypackage` |
+| Only `ExampleAvatar Extras v8.unitypackage` | `ExampleAvatar v1.unitypackage` |
+
+Keep previous releases in that folder. Moving or deleting the highest one can cause its number to be reused. For dated builds, try `ExampleAvatar <version> - <yyyy/mm/dd>`. A release on January 9, 2026 could become `ExampleAvatar v4 - 2026-01-09.unitypackage`. Dates use your local clock. The same template keeps counting across dates.
+
+Other date formats include `<mm/dd/yyyy>`, `<dd/mm/yyyy>`, `<yy/mm/dd>` and `<yyyy>`. Month and day use two digits. Slashes, backslashes and colons in a date become hyphens.
+
+**For your next update**, open the saved configuration, save your Unity changes and click **Refresh**. Check newly included files, dependency conflicts and shader warnings. Verify the proposed filename in the header and click **Export**. The exporter evaluates the rules again before writing and refuses to overwrite an existing release.
+
+### Keep a history of the rules in Git
+
+The settings live in `ProjectSettings/RyciaPackageExporter.asset`. They survive closing the window, restarting Unity and updating the exporter. The settings file stays outside the customers' `.unitypackage`.
+
+- **Working alone?** Back up the settings file with your project. If the configuration is personal, you can ignore it in Git.
+- **Working with a team?** Commit the settings file alongside the assets and their `.meta` files. Use a project-relative output folder such as `Releases` and create it on each machine. Review paths and manual dependency links before sharing the file.
+- **Need to reproduce a release?** Commit the project state and tag that commit when you ship. Keep the actual archive separately. The filename counter doesn't create commits, update a package manifest or coordinate numbers across separate computers.
+
+### Export multiple editions
+
+Use **⋮ > Duplicate** beside a configuration, give the copy its own filename such as `ExampleAvatar Extras <version>`, then edit its rules. Each configuration has its own rules, destination and guide settings.
+
+- **Export** writes one configuration.
+- **Export All** writes each configuration to its own folder.
+- **Bulk Export To...** also copies each finished export and enabled companion files to one additional folder. It keeps the original destinations and uses the same filenames and bytes. The extra folder doesn't affect numbering.
+
+## Troubleshooting
+
+| Problem | Try this |
+| --- | --- |
+| I can't find the export | Look at **Export location** and the Unity Console. A blank destination uses `Assets`. If the configured folder is unavailable, the exporter warns and falls back to `Assets`. |
+| Export stopped | Check Rule View for invalid patterns or missing references, then confirm at least one file is included. Check both destinations for existing package and guide filenames. |
+| A dependency appears to be duplicated | Compare the full paths and check which file the prefab or controller references. Two identically named clips can have different GUIDs. See [Inspecting and replacing dependencies](#inspecting-and-replacing-dependencies). |
+| A dependency seems unnecessary | Look at the referring asset before excluding it. For example, a VRChat menu can have a saved `Parameters` link that the SDK populated separately from the visible controls. |
+| My UI is missing a font or image | Add the file explicitly and test again. The scanner recognizes common literal paths, but code that constructs paths at runtime can escape detection. |
+| The list looks stale | Save your edits and click **Refresh** to clear cached results. Automatic scans wait for the window to be visible and group related import events. |
+| I want to undo a rule change | Use Unity Undo. Confirmed file replacements and shader operations affect project assets. Back up your work before using them. |
+
+## Advanced reference
+
+The following sections cover changes to source files, estimates, dependency detection and validation for anyone who needs more detail.
+
+### Inspecting and replacing dependencies
 
 Right-click a Tree View row to select it in Project or highlight its direct dependencies or dependents. Folder actions collect the files under that row. The results use the current package graph. **Open first dependent controller** follows dependent blend trees to an Animator controller. For a clip it tries to select the first matching state, show its layer and open the clip in Animation. Framing the Animator graph depends on the editor version.
 
@@ -38,61 +160,19 @@ Right-click a Tree View row to select it in Project or highlight its direct depe
 
 Review the confirmation before writing. The actions update direct references in included, saved Unity text assets, including prefab components, controllers, blend trees, VRCFury GUID wrappers and unlocked materials. Scenes, locked materials, package sources, scripts and binary owners are skipped. Output is included through a final file rule. Changes are file edits outside Unity Undo. Originals and a list of new files are saved under `Library/RyciaPackageExporter/Backups`. Save any pending edits first.
 
-The exporter follows specific state machines and motions referenced inside another controller. When copying such a controller, it keeps the main controller and the linked object graphs with their original local IDs. Standalone blend trees with missing controller motions have a **Replace missing motion** action for selecting the intended local animation. File names alone never trigger a substitution. A VRChat menu's saved `Parameters` reference appears with a note because the SDK can fill it separately from its controls.
+The exporter follows specific state machines and motions referenced inside another controller. When copying such a controller, it keeps the main controller and the linked object graphs with their original local IDs. Standalone blend trees with missing controller motions have a **Replace missing motion** action for selecting the intended local animation. File names alone never trigger a substitution.
 
-## Size estimates
+### Size estimates
 
 The package header estimates compressed size from file and metadata sizes using approximate compression ratios by source type. Hover to see the raw size. Expand **Estimated VRAM** for all included material textures and a row per prefab. Selecting a prefab also shows its estimate in the details pane.
 
 The PC and mobile estimates use Standalone and Android texture settings, including size limits, formats, mipmaps and cubemap faces. Each texture counts once per estimate. For textures without a suitable importer the estimator uses current runtime memory. Prefabs add shared vertex and index buffers and include inactive renderers and possible material swaps. These figures exclude generated content, shader programs, blend shape buffers and runtime changes.
 
-## Dependency View
-
-Open this tab after setting up your rules. Enable **Save dependency guide and ALCOM repository list** for each configuration that needs installation instructions. It starts off. The preview and **Copy guide** also work while saving is off.
-
-Automatic detection reads only direct subfolders of the current project's `Packages` directory containing a readable `package.json` with a package ID. Unity built-ins, registry caches, VCC and ALCOM catalogs, and saved overrides cannot add packages. **Refresh** rescans the project folder.
-
-- **Used packages** have file references in the evaluated Tree View. They start checked and appear under Required. Untick one to omit it from the guide.
-- **Unused packages** are the remaining local packages. Tick one to recommend it under Optional. Review this group for tools, manual setup or code-only dependencies.
-- Expand a row to see its author, ID and source. Override the source with a public HTTPS listing or store page if needed. Use **Reset** to restore automatic behavior for that ID, or **Reset overrides** for the whole configuration. These choices affect the guide and repository list only.
-- Use **+ Add manual dependency** for entries such as FinalIK or a FinalIK stub. Enter a name and, if known, the author, minimum version and source. Choose **Required** or **Optional**. Untick an entry to omit it without deleting it. Manual entries stay with this configuration and never add assets to the export.
-- Choose **Website / store / instructions** for a link or a short installation note. Choose **VPM listing** for a public HTTPS repository URL that should also go into the ALCOM file. Listings shared by several dependencies appear once.
-
-When you include Poiyomi Pro, **Offer Poiyomi Toon as an alternative to Pro** is on by default. This also works for a manual entry named `Poiyomi Pro`. The guide lists the editions as a single choice, with the version attached to Pro only. Both editions share the same VPM listing. Turn off the option for a package that requires Pro features. The exporter does not convert materials or verify Toon compatibility. See [Poiyomi installation instructions](https://www.poiyomi.com/download).
-
-The guide treats each listed version as the minimum you require. For detected packages it uses the version installed at export. The exporter does not test compatibility with other versions.
-
-For `ExampleAvatar v1.unitypackage`, both output folders receive [ExampleAvatar v1 Dependencies.txt](Examples/ExampleAvatar%20v1%20Dependencies.txt) and [ExampleAvatar v1.alcomrepositories](Examples/ExampleAvatar%20v1.alcomrepositories) when bulk copying. The linked samples use an illustrative selection and timestamp. Each export resolves the installed package versions and local time afresh. Existing companion files prevent overwriting. A guide exported under Assets is skipped on future scans.
-
-The exporter reads names, authors and versions from each local manifest. A known public listing URL can fill in a missing link only after the exporter finds a matching local package ID. If the author is missing the guide says “Not listed.” Check automatic links before distribution. Never enter credentials or private download URLs.
-
-The [ALCOM repository file](https://vrc-get.anatawa12.com/en/alcom/releases/) contains one unique VPM listing per line. Built-in VRChat official and curated listings, websites and Unity registry pages stay in the text guide. With no additional listings, the file is empty and no import is necessary. Importing the list adds sources to ALCOM. Recipients still install the packages in their project.
-
-## Material shaders
-
-Use **Unlock** before distribution. **Lock** is for local optimization. Each operation asks for confirmation before using the installed Thry optimizer on compatible included material files, including dependencies. These are shared assets, and Thry can save pending asset changes. Material variants are skipped to avoid editing a parent outside the selection. Wait for imports to finish before exporting. Other optimizers may require their own tools.
-
-The exporter omits generated shader folders such as `OptimizedShaders` and `_LockedShaderCache`, including variations in case, punctuation and spelling. A folder above a cache, a pattern, an individual file or a material reference cannot opt into it. Only an enabled **Include Folders** rule targeting that exact cache can expose it. Overrides appear in yellow and require review before export. Locking never enables an override. Omitting a locked shader does not unlock its material.
-
-The [Poiyomi Pro terms](https://www.poiyomi.com/10.0/terms-of-service) prohibit distributing avatar bases with locked Pro materials. Check each vendor’s license before sharing. The cache filter uses naming conventions across vendors and cannot identify every proprietary format.
-
-## Filenames and exporting
-
-`<version>` is `v1` with no matching releases, otherwise one above the highest numeric version in the effective original destination. Gaps do not matter. Deleting the highest release makes that version available again. Other filename patterns and the bulk destination do not affect numbering.
-
-Supported date formats include `<yyyy/mm/dd>`, `<mm/dd/yyyy>`, `<dd/mm/yyyy>`, `<yy/mm/dd>`, `<yyyy>`, or `ExampleAvatar <version> - <yyyy/mm/dd>`. Dates use the local system date. Month/day output is always two digits. Date slashes, backslashes and colons become hyphens. Version matching spans different dates for the same template. Invalid filenames and unsupported placeholders show errors.
-
-**Export All** uses each configuration's own directory. **Bulk Export To...** exports each configuration once to its original directory, then copies those exact bytes and filename to the additional destination. Original settings are unchanged. Identical normalized paths produce one file. Existing originals or bulk files cause an error, never an overwrite. Adjust the filename/destination or move the old file. A copy failure reports that the original export succeeded. Console output includes per-export destinations and bulk success/failure/skipped counts.
-
-The preview updates after edits and exports, on focus, on Refresh and when the local date changes. Refresh also clears dependency caches. Automatic scans wait for the window to be visible, group import events and revisit affected configurations without a progress dialog. Export always reevaluates before writing.
-
-## Persistence and safety
-
-Configurations and per-configuration UI state are stored in `ProjectSettings/RyciaPackageExporter.asset`. This is local to the project, survives script reloads and package updates, and is outside exported Assets. Copy that file if you want a settings backup. Optionally ignore it in version control for personal configurations. Closing the window does not delete settings.
+### Archive verification
 
 The built-in Unity dialog has separate **Include all scripts** and **Include dependencies** options. This tool supplies the resolved files under Assets to `AssetDatabase.ExportPackage` with `ExportPackageOptions.Default`. Unity receives no request to expand dependencies, recurse into folders or include Library assets. Before publishing, a streaming archive check verifies every expected pathname, GUID and metadata entry. Unexpected entries left by Unity/importers are filtered out. Missing entries, duplicates, corruption or GUID mismatches block publication. Unity's asset and metadata payloads are preserved, and the result remains compatible with its normal importer. Export leaves source files intact. Editing dependencies is a separate, confirmed action. Export staging is under project `Temp`. Final copies are published without replacing existing files. `.unitypackage` files are always excluded from exports.
 
-## Dependency coverage and limits
+### Dependency coverage and limits
 
 The script scan recognizes literal project paths, script-relative filenames in `Path.Combine`, common literal `Resources.Load` calls, GUID lookups and probable helper types with a unique matching source file. It skips comments. Review inferred helper matches and use explicit rules for dynamically constructed paths.
 
@@ -104,10 +184,10 @@ Code-only helper classes, dynamic `Resources.Load`/Addressables/AssetBundle look
 
 Unity's [dependency API](https://docs.unity3d.com/2022.3/Documentation/ScriptReference/AssetDatabase.GetDependencies.html), [export options](https://docs.unity3d.com/2022.3/Documentation/ScriptReference/ExportPackageOptions.html), and [package export manual](https://docs.unity3d.com/2022.3/Documentation/Manual/AssetPackagesCreate.html) describe the underlying behavior and script dependency limitations.
 
-## Development and validation
+### Development and validation
 
 Implementation is split into configuration/persistence, compiled rules/evaluation, dependency and external package inspection, filename resolution, export execution, archive verification, asset-change notifications, the native TreeView and the editor window. The editor-only assembly is `Rycia.PackageExporter.Editor`.
 
-Reproducible fixtures and validation scripts are in `Tests~/PackageExporter` (Unity ignores this folder during normal import). Run `Run-Validation.ps1` with an installed Unity editor path. It uses new disposable projects under the source project's Logs directory, checks rule toggles and multiple selections using the native TreeView, tests filenames, exports and Undo, restarts to test persistence, verifies archive contents/GUIDs, then imports into a clean project with a fixture external package installed. Python 3 is required for archive inspection. Tests do not create a production exporter configuration.
+The [source repository](https://github.com/Rycia/vpm/tree/main/Packages/com.rycia.packageexporter/Tests~/PackageExporter) includes validation scripts that are omitted from the installation ZIP. Run `Run-Validation.ps1` with an installed Unity editor path. It uses disposable projects to test rules, selections, filenames, exports, Undo and persistence across restarts. It verifies archive contents and GUIDs before importing into a clean project with an external test package installed. Python 3 is required for archive inspection.
 
 `PackageExporterIntegration.cs` is a separate integration check for projects with the real VRChat SDK and VRCFury installed. Temporarily compile it alongside the exporter and execute `Rycia.PackageExporter.PackageExporterIntegration.Run`. It creates a uniquely named scratch asset folder, verifies the actual descriptor and VRCFury controller references and package metadata, deletes its scratch assets, and writes `Logs/PackageExporterValidation/integration.json`. Remove the temporary compiled test file afterwards. Integration does not edit avatar prefabs or exporter configurations.

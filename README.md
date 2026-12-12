@@ -10,11 +10,20 @@ Add this URL once in ALCOM or VRChat Creator Companion. Manage a project, enable
 
 ## Rycia's Package Exporter
 
-Open **Rycia > Package Exporter** to build repeatable Unity packages, inspect dependencies, set inclusion and exclusion rules, and export versioned files. You can also generate a dependency guide and ALCOM repository list for recipients.
+**A persistent, rule-based exporter for Unity creators who ship updates.** Set up each product once, then reopen the same configuration for the next release. New assets in an included folder are picked up automatically. Your exclusions and exceptions stay in place.
+
+For example, include your avatar folder, exclude `_SOURCE` and `.spp` files, then add a final exception for the license. When you add an outfit, you can review the new files without rebuilding the selection by hand.
+
+| Before you ship | How the exporter helps |
+| --- | --- |
+| Catch missing or unwanted dependencies | Trace a texture or clip back to the material, controller or prefab using it. Review conflicts when a rule excludes a required file. |
+| Avoid shipping locked paid shaders | Recognized shader caches are excluded by default. Review flagged materials and unlock supported ones before sharing. [Poiyomi Pro's terms](https://www.poiyomi.com/10.0/terms-of-service) prohibit distributing avatar bases with locked Pro materials. |
+| Keep releases distinct | Use `ExampleAvatar <version>` for numbered filenames. Keep the saved rules in Git with your project to track changes between releases. |
+| Help customers install the package | Optionally generate a dependency guide with versions and sources, plus a repository list for ALCOM. |
 
 Requires Unity 2022.3 or later. No VRChat SDK installation is required. If you previously installed a bundled copy, update or remove that copy first to avoid duplicate editor assemblies. Your project settings stay in place.
 
-[Package Exporter guide](Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md)
+Open **Rycia > Package Exporter** in Unity. [Make your first export](Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md#your-first-export) · [Compare workflows](Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md#when-to-use-it) · [Check locked shaders](Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md#check-for-locked-shaders) · [Version your releases](Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md#version-your-releases)
 
 ## Rycia's Toolbox
 
