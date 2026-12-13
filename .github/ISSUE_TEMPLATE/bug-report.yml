@@ -1,0 +1,65 @@
+name: Bug report
+description: Report a reproducible problem with a package or the VPM listing.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. [Report security issues privately](https://github.com/Rycia/vpm/security/advisories/new).
+        For a wrong package match, use [Database correction](https://github.com/Rycia/vpm/issues/new?template=database-correction.yml).
+  - type: dropdown
+    id: package
+    attributes:
+      label: Which package is this about?
+      options:
+        - "Rycia's Toolbox"
+        - "Rycia's Package Exporter"
+        - "Both packages"
+        - "VPM website or repository"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Package version
+      description: Check the installed version in ALCOM or VCC. For a website issue, enter the page URL instead.
+      placeholder: "1.9.1"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include your OS and Unity version, or your browser for a website issue. Include ALCOM or VCC if relevant.
+      placeholder: "Windows 11, Unity 2022.3.22f1, ALCOM"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Start with the window or page you opened. Include the last button you clicked.
+      placeholder: |
+        1. Open …
+        2. Select …
+        3. Click …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Mention whether it happens every time or only under certain conditions.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Error excerpt or screenshot
+      description: Share only the relevant lines or a cropped screenshot. Remove personal paths, keys and purchase details. Keep asset files and full logs private.

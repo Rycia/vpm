@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest an improvement to a package or the VPM listing.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Search existing requests](https://github.com/Rycia/vpm/issues?q=is%3Aissue%20%5BFeature%5D) first. A concrete example helps us understand your workflow.
+  - type: dropdown
+    id: package
+    attributes:
+      label: Which package is this about?
+      options:
+        - "Rycia's Toolbox"
+        - "Rycia's Package Exporter"
+        - "Both packages"
+        - "VPM website or repository"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe where your current workflow gets difficult.
+    validations:
+      required: true
+  - type: textarea
+    id: improvement
+    attributes:
+      label: How should it work?
+      description: Walk us through what you would do and what you would expect to see.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Workarounds or examples
+      description: Include any alternatives you tried or an example that illustrates your idea. Remove private details from screenshots.

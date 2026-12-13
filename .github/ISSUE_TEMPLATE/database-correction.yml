@@ -1,0 +1,42 @@
+name: Database correction
+description: Fix a wrong product match, broken URL or version group, or request removal of a published hash.
+title: "[Database correction] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for an [existing public record](https://github.com/Rycia/vpm/tree/main/database).
+        To submit new hashes, use [Database Update Request](https://github.com/Rycia/vpm/issues/new?template=database-update-request.md).
+
+        This issue will be public. Never attach packages, receipts, account details, keys or private links.
+        [Report exposure of sensitive data privately](https://github.com/Rycia/vpm/security/advisories/new).
+  - type: dropdown
+    id: correction
+    attributes:
+      label: What needs to change?
+      options:
+        - Wrong product or creator
+        - Missing, broken or outdated link
+        - Incorrectly linked versions
+        - Remove a published hash
+    validations:
+      required: true
+  - type: input
+    id: record
+    attributes:
+      label: Existing database record
+      description: Paste the GitHub link to the published JSON file or its 64-character SHA-256 filename.
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: What is wrong with this record?
+      description: Explain the mismatch or reason for removal. For version corrections, identify the affected public records.
+    validations:
+      required: true
+  - type: textarea
+    id: replacement
+    attributes:
+      label: Correct public product pages
+      description: Include only the exact product and edition. Leave blank for a removal or if you are unsure.
