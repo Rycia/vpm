@@ -39,6 +39,8 @@ namespace Rycia.Toolbox
         public void Validate()
         {
             if (roots.Any(r => r == null) || limits == null || creatorAliases.Any(r=>r==null)) throw new InvalidDataException();
+            tags=Words.TagList(tags);
+            foreach (var root in roots) root.tags=Words.TagList(root.tags);
             limits.Clamp();
             refreshMinutes = Math.Clamp(refreshMinutes, 0, 1440);
             cardSize = Math.Clamp(cardSize, 160, 360);
@@ -132,6 +134,9 @@ namespace Rycia.Toolbox
                 storeBindings == null || storeFacts.Any(f => f.origins == null || f.origins.Contains(null)) ||
                 versionRules==null || versionRules.Any(r=>r==null || r.removed==null || r.added==null || r.added.Contains(null)) ||
                 packages.Any(v => v.dependencies == null || v.dependencies.Contains(null) || v.ignoredDetections==null)) throw new InvalidDataException();
+            tags=Words.TagList(tags);
+            suppressed=Words.TagList(suppressed);
+            foreach (var package in packages) package.platform=Words.Tag(package.platform);
             Titles.Unique(relations);
         }
     }
@@ -220,6 +225,45 @@ namespace Rycia.Toolbox
     {
         public const string Wearables="Clothing & Accessories";
         public static string Label(string value)=>System.Text.RegularExpressions.Regex.Replace(value??"", @"\band\b","&",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        // Match complete tag labels only. Keep creator text, product names, variant
+        // identifiers and actual filenames intact.
+        static readonly Dictionary<string,string> Aliases=BuildAliases();
+        static Dictionary<string,string> BuildAliases()
+        {
+            var names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            void Add(string tag,params string[] aliases)
+            {
+                names.Add(tag,tag);
+                foreach (string alias in aliases) names.Add(alias,tag);
+            }
+            Add("Android","Quest","Meta Quest","Oculus Quest","Android / Quest","Quest / Android",
+                "Android/Quest","Quest/Android","Android & Quest","Quest & Android");
+            Add("PC","PCVR","PC VR");
+            Add("iOS");
+            Add("Cross-platform","Cross Platform","CrossPlatform");
+            Add("PhysBones","PhysBone","Phys Bones","VRCPhysBone","VRCPhysBones");
+            Add("Contacts","VRCContact","VRC Contacts","VRCContacts");
+            Add("Constraints","Constraint");
+            Add("Face Tracking","FaceTracking","Facial Tracking");
+            Add("Full Body Tracking","Full-Body Tracking","FullBodyTracking","FBT");
+            Add("Modular Avatar","ModularAvatar");
+            Add("VRCFury","VRC Fury");
+            Add("AudioLink","Audio Link");
+            Add("FinalIK","Final IK");
+            Add("Built-in Render Pipeline","Built-In RP","BiRP");
+            Add("URP","Universal Render Pipeline");
+            Add("HDRP","High Definition Render Pipeline");
+            return names;
+        }
+        public static string Tag(string value)
+        {
+            string text=Label(value).Trim();
+            return Aliases.TryGetValue(text,out var canonical) ? canonical : text;
+        }
+        public static string TagList(string text)=>string.IsNullOrWhiteSpace(text) ? "" :
+            string.Join(", ",Split(text).Select(Tag).Distinct(CI));
+        public static IEnumerable<string> SearchAliases(HashSet<string> tags)=>
+            Aliases.Where(pair=>pair.Key!=pair.Value && !pair.Key.Contains("&") && tags.Contains(pair.Value)).Select(pair=>pair.Key);
         public const string Surfaces="Materials & Textures";
         public static string Category(string category)
         {

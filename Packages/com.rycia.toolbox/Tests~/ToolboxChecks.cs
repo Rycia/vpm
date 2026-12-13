@@ -378,14 +378,14 @@ namespace Rycia.Toolbox
             Expect(groups["Custom"].SequenceEqual(new[]{"Handmade","Stitched"}) && groups["Features"].SequenceEqual(new[]{"PhysBones"}) &&
                 groups["License type"].SequenceEqual(new[]{"MIT"}) && groups["Commercial use"].Length==0,
                 "Sidebar respects custom, inherited, suppressed and license tags");
-            Expect(groups["Performance"].SequenceEqual(new[]{"Good or better","Medium or better","Poor or better"}),
-                "Sidebar uses matching performance thresholds");
+            Expect(groups["Performance"].SequenceEqual(new[]{"PC · Good or better","PC · Medium or better","PC · Poor or better","Android · Very Poor"}) &&
+                groups["Platforms"].SequenceEqual(new[]{"PC","Android"}),"Sidebar shows independent performance tags only for represented platforms");
             product.favorite=true;
             product.purchases.Add(new Purchase {platform="Jinxxy"});
-            filter.platform="Android / Quest";
+            product.tags+=", iOS";
             groups=Options();
             Expect(groups["Acquired from"].SequenceEqual(new[]{"Acquired · Jinxxy"}) && groups["Library"].Contains("Favorites") &&
-                groups["Performance"].SequenceEqual(new[]{"Very Poor"}),"Sidebar updates when purchases, favorites and platform change");
+                groups["Performance"].Contains("iOS · Unknown"),"Sidebar updates when purchases, favorites and platform change");
             product.purchases.Clear();
             product.favorite=false;
             groups=Options();
@@ -397,6 +397,59 @@ namespace Rycia.Toolbox
                 groups["Product type"].Length==0,"Sidebar can reveal a hidden product without exposing its private tags");
             filter.Cycle(Filter.Content,"Suggestive");
             Expect(Options()["Custom"].SequenceEqual(new[]{"Stitched"}),"Sidebar restores allowed product tags");
+        }
+
+        static void CheckPlatformTags(string dir)
+        {
+            var settings=new Settings {tags="Quest, Android / Quest, PCVR, ModularAvatar, PhysBone, Embroidery"};
+            settings.Validate();
+            Expect(settings.tags=="Android, PC, Modular Avatar, PhysBones, Embroidery" &&
+                Filter.Groups(settings)["Custom"].SequenceEqual(new[]{"Embroidery"}),"Aliases appear once under built-in groups");
+            var scan=new Scan();
+            var catalog=new Catalog();
+            var a=new Product {file=Path.Combine(dir,"rank-a.assetinfo"),name="A",category="Avatars",rankPC="Good",rankAndroid="Poor",
+                tags="Quest, Android, FBT, VRC Fury, FaceTracking, Full Body Tracking",suppressed="PhysBone"};
+            var b=new Product {file=Path.Combine(dir,"rank-b.assetinfo"),name="B",category="Avatars",rankPC="Poor",rankAndroid="Good"};
+            var c=new Product {file=Path.Combine(dir,"rank-c.assetinfo"),name="C",category="Prefabs",tags="Quest Log,Mobile"};
+            var variant=new Variant {platform="android / QUEST",variant="Quest",path="Quest.unitypackage"};
+            a.packages.Add(variant);
+            a.Validate();
+            Expect(variant.platform=="Android" && variant.variant=="Quest" && variant.path=="Quest.unitypackage" &&
+                a.tags=="Android, Full Body Tracking, VRCFury, Face Tracking" && a.suppressed=="PhysBones",
+                "Normalize platform tags without rewriting variant identifiers or file names");
+            var part=new Part {data=a,defaults="Oculus Quest, Phys Bones"};
+            scan.parts.Add(part);
+            scan.parts.Add(new Part {data=b});
+            scan.parts.Add(new Part {data=c});
+            catalog.Build(scan);
+            var tags=catalog.Find(a.id).tags;
+            Expect(tags.Contains("Android") && !tags.Contains("Quest") && !tags.Contains("Platform Unknown") && !tags.Contains("PhysBones"),
+                "Inherited and suppressed aliases use the same canonical tags");
+            Expect(!catalog.Find(c.id).tags.Contains("Android") && catalog.Find(c.id).tags.Contains("Quest Log"),"Preserve ambiguous Mobile and partial aliases");
+            var filter=new Filter {scope="All"};
+            string Matches()=>string.Concat(filter.Results(catalog,new Dictionary<string,long>()).Select(i=>i.Data.name).OrderBy(name=>name));
+            filter.Cycle("Platforms","Quest");
+            Expect(Matches()=="AB" && filter.states.ContainsKey("Platforms|Android"),"Quest filter maps to Android");
+            filter.query="Quest";
+            Expect(Matches()=="AB","Quest searches also find Android tags");
+            filter.query="";
+            filter.Cycle("Performance","PC · Good or better");
+            Expect(Matches()=="A","PC rank uses only the recorded PC value");
+            filter.Cycle("Performance","Android · Good or better");
+            Expect(Matches()=="","PC and Android performance tags require both ranks");
+            filter.Cycle("Performance","PC · Poor or better");
+            Expect(Matches()=="B" && filter.states.Count==3,"Replacing a rank keeps other platform filters");
+            filter.Cycle("Performance","Android · Good or better");
+            Expect(Matches()=="A","Platform-specific rank exclusions stay independent");
+            filter=Store.Parse<Filter>(Store.Json(new {platform="Android / Quest",states=new Dictionary<string,int>{
+                ["Performance|Good or better"]=1,["Custom|Quest"]=1,["Platforms|Android / Quest"]=-1}}));
+            filter.Restore(false);
+            Expect(filter.states.Count==2 && filter.states["Performance|Android · Good or better"]==1 && filter.states["Platforms|Android"]==-1,
+                "Legacy performance and Quest filters migrate with exclusion priority");
+            filter.Remove("Platforms|Android");
+            filter=Store.Parse<Filter>(Store.Json(filter));
+            filter.Restore(false);
+            Expect(Matches()=="B","Migrated platform rank survives another reload");
         }
 
         static void CheckGrouping(string dir)
@@ -605,6 +658,9 @@ namespace Rycia.Toolbox
             single.data.packages.Add(earlier);
             var inherited=PackageRequirements.Resolve(single,next.info,single.data);
             Expect(inherited.prior==earlier && inherited.dependencies.Single().package=="com.example.test","Inherit previous manual file dependencies");
+            earlier.platform="Quest";
+            next.info.platform="Android";
+            Expect(PackageRequirements.Resolve(single,next.info,single.data).prior==earlier,"Platform aliases inherit dependencies across releases");
             next.info.variant="Quest";
             Expect(PackageRequirements.Resolve(single,next.info,single.data).prior==null,"Keep unrelated package variants separate");
         }
@@ -863,6 +919,9 @@ namespace Rycia.Toolbox
             Expect(addon.packages.Count==2,"Two package variants before filtering");
             var hidden=addon.packages.Single(p=>p.info.path=="privateedition.unitypackage");
             hidden.info.nsfw=true; hidden.status="Installed";
+            hidden.info.platform="iOS";
+            var regular=addon.packages.Single(p=>p!=hidden);
+            regular.info.variant="Quest";
             addon.data.packages.Add(hidden.info);
             var pending=scan.placeholders.Single();
             addon.data.relations.Add(new Relation {kind="Edit For",id=pending.data.id});
@@ -874,6 +933,11 @@ namespace Rycia.Toolbox
             Expect(new Filter().SidebarGroups(catalog,settings)[Filter.Content].SequenceEqual(new[]{"NSFW"}),
                 "Sidebar offers NSFW for mixed listings with hidden packages");
             Expect(item.HasRestricted && !item.Sensitive && item.packages.Count==1 && !item.Present && !item.search.Contains("privateedition"),"Hidden NSFW variant leaves safe listing, search and installation independent");
+            Expect(item.tags.Contains("Android") && !item.tags.Contains("iOS") && regular.info.variant=="Quest",
+                "A Quest package variant supplies Android without leaking hidden platform tags");
+            regular.info.platform="PC";
+            item.Index(catalog);
+            Expect(item.tags.Contains("PC") && !item.tags.Contains("Android"),"Explicit platform overrides shorthand variant");
             Expect(item.gallery.Count==1 && File.Exists(Path.Combine(coat,"2.png")),"Duplicate local images collapse without deleting either file");
             Expect(avatar.incoming.Single()==item && item.relations.Single(r=>r.id==avatar.Data.id).kind=="Compatible With","Nested add-on has automatic base relationship");
             Expect(Titles.Matches(avatar.pickerSearch,Titles.Tokens("rusk komado")) && Titles.Matches(item.pickerSearch,Titles.Tokens("winterpaw canine straps & collar")) &&
@@ -934,6 +998,7 @@ namespace Rycia.Toolbox
             CheckStores(dir);
             CheckPurchaseFiles(dir);
             CheckSidebar(dir);
+            CheckPlatformTags(dir);
             CheckGrouping(dir);
             if (args.Length>2) CheckRealVariants(args.Skip(2).ToArray());
             string library=Directory.CreateDirectory(Path.Combine(dir,"Products")).FullName;

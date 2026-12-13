@@ -306,7 +306,7 @@ Expand **Information > Acquisition History** to preview images, open supported f
 - To separate a base, face tracking package and outfit, open **Files & Listings > Package Versions & Files**. Click **Split…** beside the face tracking archive, name the new product and choose **Split 1 into a new listing…**. Confirm, return to the base and repeat for the outfit. You can select multiple versions of one add-on together. Nested files can stay in their existing subfolders. Keep at least one package with the original listing.
 - Splitting saves edits and creates a separate `.assetinfo` record beside the original. The new listing gets credits, selected package settings and its own identity. Original store pages, receipts, keys and media stay with the base. An avatar split inherits **Compatible With**. You can explicitly select the parent in the picker, even when already suggested by its enclosing folder.
 - To show independent listings on one card again, expand **Merge Listings & Automatic Grouping**, choose **Choose listing to merge…**, search by title or creator, and save. The underlying records remain separate.
-- Click a filter to cycle through include, exclude and neutral. Exclusions win. Alternatives within a group match any by default. Separate groups all have to match. **Match all features** tightens feature, library and custom tag groups. Explicit compatibility filters switch scope to All. Performance thresholds apply to recorded avatar ranks on the selected platform. Price sorting compares raw amounts without currency conversion.
+- Click a filter to cycle through include, exclude and neutral. Exclusions win. Alternatives within a group match any by default. Separate groups all have to match. **Match all features** tightens feature, library and custom tag groups. Explicit compatibility filters switch scope to All. Price sorting compares raw amounts without currency conversion.
 
 ## Browser and product pages
 
@@ -321,6 +321,10 @@ The footer shows progress between the product count and project mode. Hover over
 - Hover a card to animate its first eligible gallery image. Hover an individual gallery thumbnail to animate that image. Leaving returns to the still. GIF and animated WebP playback is bounded to 300 frames, up to 512 pixels per edge and a memory budget. Long animations can loop an excerpt.
 
 ## Filters, credits and content warnings
+
+Use **Platforms** to find PC, Android or iOS products. Under **Performance**, select a rank tag for each platform you care about. For example, selecting **PC · Good or better** and **Android · Medium or better** finds avatars meeting both limits. Changing the PC limit keeps the Android limit. An avatar needs a platform tag to appear under that platform’s **Unknown** rank. Record measured ranks under **Edit Mode → Basic Information → Performance**.
+
+**Quest** and **Android / Quest** become **Android** automatically. Searching for Quest still finds Android products. A recorded rank or a package variant named for a platform adds its tag. An explicit package platform takes priority over the variant name. Filenames and variant names stay unchanged. Other aliases include PCVR → PC, PhysBone → PhysBones, FBT → Full Body Tracking and VRC Fury → VRCFury. Mobile stays separate because it could refer to Android or iOS.
 
 The sidebar shows categories and tags used in your library. **Acquired From** shows stores recorded in purchases, while **Available From** uses product sources. Empty sections disappear. Saving a product or rescanning updates the choices. Searching or selecting a category keeps the other choices available. Hidden listings contribute only their content warnings until you allow them. Edit Mode still offers the full set of tags.
 

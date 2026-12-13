@@ -115,7 +115,7 @@ namespace Rycia.Toolbox
             var confirmed=packages.Where(p=>p.exact).ToList();
             installed=confirmed.Select(p=>p.info.version).Where(s=>s!="").Distinct().Count()==1 ? confirmed.First(p=>p.info.version!="").info.version : "";
             update=installed!="" && confirmed.Any(a=>packages.Any(b=>!b.exact && Versions.Newer(b.info.version,a.info.version) &&
-                CI.Equals(a.info.variant,b.info.variant) && CI.Equals(a.info.platform,b.info.platform) && CI.Equals(a.info.avatar,b.info.avatar)));
+                CI.Equals(a.info.variant,b.info.variant) && CI.Equals(Tag(a.info.platform),Tag(b.info.platform)) && CI.Equals(a.info.avatar,b.info.avatar)));
             status=packages.Any(p=>p.status=="Installed") ? "Installed" :
                 packages.Any(p=>p.status==InstallReport.Modified) ? InstallReport.Modified :
                 packages.Any(p=>p.status=="Partially installed") ? "Partially installed" :
@@ -133,8 +133,8 @@ namespace Rycia.Toolbox
             bool source=false;
             foreach (var p in parts)
             {
-                var localTags=Split(p.data.tags).Select(Label).ToList();
-                tags.UnionWith(Split(p.defaults).Select(Label).Except(Split(p.data.suppressed).Select(Label),CI));
+                var localTags=Split(p.data.tags).Select(Tag).ToList();
+                tags.UnionWith(Split(p.defaults).Select(Tag).Except(Split(p.data.suppressed).Select(Tag),CI));
                 tags.UnionWith(Split(p.data.licenseLabels).Concat(Split(RyciaShop.LicenseName(p.data))).Select(Label));
                 if (p.data.publicUploads!="") tags.Add(p.data.publicUploads);
                 if (p.data.commercialUse!="") tags.Add(p.data.commercialUse);
@@ -147,7 +147,7 @@ namespace Rycia.Toolbox
                 if (p!=main) tags.UnionWith(localTags);
                 foreach (var package in p.packages.Where(pkg=>catalog.allowAdult || !pkg.info.nsfw))
                 {
-                    if (package.inspection!=null) tags.UnionWith(package.inspection.features);
+                    if (package.inspection!=null) tags.UnionWith(package.inspection.features.Select(Tag));
                     foreach (var hit in ArchiveDependencies.Detected(package,p.Category))
                     {
                         if (package.info.ignoredDetections.Any(key=>KnownAssets.Equivalent(key,hit.package))) continue;
@@ -155,16 +155,24 @@ namespace Rycia.Toolbox
                         if (hit.package==KnownAssets.Pro && package.inspection.detected.ContainsKey(KnownAssets.Toon))
                             tags.Add(KnownAssets.Names[KnownAssets.Toon]);
                     }
-                    if (package.info.platform!="") tags.Add(package.info.platform);
+                    if (package.info.platform!="") tags.Add(Tag(package.info.platform));
+                    else if (package.info.variant!="")
+                    {
+                        string target=Tag(package.info.variant);
+                        if (Filter.Targets.Contains(target)) tags.Add(target);
+                    }
                 }
             }
             if (!source) tags.Add("Unknown Source");
             if (main.Category!="Avatars") tags.Add("Performance unavailable");
-            tags.ExceptWith(Split(Data.suppressed).Select(Label));
-            tags.UnionWith(Split(Data.tags).Select(Label));
+            else foreach (string target in Filter.Targets)
+                if (Filter.Measured(Data,target)) tags.Add(target);
+            tags.ExceptWith(Split(Data.suppressed).Select(Tag));
+            tags.UnionWith(Split(Data.tags).Select(Tag));
             tags.UnionWith(warnings);
             if (catalog.allowAdult && HasRestricted) tags.Add(Filter.Adult);
-            if (!tags.Overlaps(new[]{"PC","Android / Quest","iOS","Cross-platform"})) tags.Add("Platform Unknown");
+            if (tags.Overlaps(Filter.Targets) || tags.Contains("Cross-platform")) tags.Remove("Platform Unknown");
+            else tags.Add("Platform Unknown");
             if (!tags.Overlaps(new[]{"Built-in Render Pipeline","URP","HDRP"})) tags.Add("Rendering Compatibility Unknown");
             license=Data.license!="Auto" ? Data.license :
                 parts.Any(p=>p.data.keys.Any(k=>!string.IsNullOrWhiteSpace(k.value)) || p.data.license=="Licensed") ? "Licensed" : "License Status Unknown";
@@ -203,7 +211,7 @@ namespace Rycia.Toolbox
             tags.Add(dependency);
             var keywords = parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.sortTitle,p.data.creators,p.data.description,p.data.notes,p.Category,p.data.sources})
                 .Concat(parts.SelectMany(p=>p.data.contributors.SelectMany(c=>new[]{c.name,c.role})))
-                .Concat(creators).Concat(tags).Concat(packages.SelectMany(p=>new[]{Path.GetFileName(p.path),p.info.avatar,p.info.variant}))
+                .Concat(creators).Concat(tags).Concat(SearchAliases(tags)).Concat(packages.SelectMany(p=>new[]{Path.GetFileName(p.path),p.info.avatar,p.info.variant}))
                 .Concat(relations.Select(r=>catalog.Find(r.id)).Where(i=>i!=null && i.warnings.Length==0).Select(i=>i.Data.name));
             search=Titles.Search(string.Join("\n",keywords));
         }
@@ -410,27 +418,38 @@ namespace Rycia.Toolbox
         public static readonly string[] Compatibility={"Avatars only","Worlds only","Universal","Unknown"};
         public static readonly string[] Licenses={"Licensed","License Missing","License Not Required","License Status Unknown"};
         public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,Patreon,GitHub,Unity Asset Store,Other";
-        public static Dictionary<string,string[]> Groups(Settings settings) => new()
+        public static readonly string[] Targets={"PC","Android","iOS"};
+        static readonly string[] Thresholds=Ranks.Select((r,i)=>i<4 ? r+" or better" : r).ToArray();
+        static readonly Dictionary<string,(string target,string threshold)> Performance=Targets
+            .SelectMany(target=>Thresholds.Select(threshold=>(target,threshold)))
+            .ToDictionary(pair=>pair.target+" · "+pair.threshold);
+        public static Dictionary<string,string[]> Groups(Settings settings)
         {
-            ["Compatibility"]=Compatibility, ["Product type"]=settings.Categories,
-            ["Available from"]=Split(Platforms+",Unknown Source").ToArray(),
-            ["Acquired from"]=Split(Platforms).Select(s=>"Acquired · "+s).ToArray(),
-            [Content]=Warnings,
-            ["Licensing"]=Licenses, ["License type"]=LicenseTypes, ["Usage terms"]=Rights,
-            ["Commercial use"]=Commercial, ["Public uploads"]=Uploads,
-            ["Features"]=Split("AudioLink,Particles,VRCFury,Modular Avatar,FinalIK,d4rkAvatarOptimizer,Poiyomi Toon,Poiyomi Pro,lilToon,Mochie,PhysBones,Contacts,Constraints,Face Tracking,Full Body Tracking,Editor Tool,Custom Scripts,Custom Shaders").ToArray(),
-            ["Platforms"]=Split("PC,Android / Quest,iOS,Cross-platform,Platform Unknown").ToArray(),
-            ["Rendering"]=Split("Built-in Render Pipeline,URP,HDRP,Rendering Compatibility Unknown").ToArray(),
-            ["Performance"]=Ranks.Select((r,i)=>i<4 ? r+" or better" : r).ToArray(),
-            ["Installation"]=Split("In Project,Not In Project,Installed but modified,Partially installed,Installation unknown").ToArray(),
-            ["Versions"]=Split("Update Available,Installed Version Unknown").ToArray(),
-            ["Dependencies"]=Split("Dependencies Met,Dependencies Missing,Dependencies Unknown").ToArray(),
-            ["Library"]=Split("Free,Paid,Favorites,Recently Added,Source Files Included,Documentation Included,Archived,Deprecated,Missing Files,Requires Setup").ToArray(),
-            ["Custom"]=Split(settings.tags+","+string.Join(",",settings.roots.Select(x=>x.tags))).Select(Label).Where(t=>!Warnings.Contains(t,CI)).Distinct(CI).ToArray()
-        };
+            var groups=new Dictionary<string,string[]> {
+                ["Compatibility"]=Compatibility, ["Product type"]=settings.Categories,
+                ["Available from"]=Split(Platforms+",Unknown Source").ToArray(),
+                ["Acquired from"]=Split(Platforms).Select(s=>"Acquired · "+s).ToArray(),
+                [Content]=Warnings,
+                ["Licensing"]=Licenses, ["License type"]=LicenseTypes, ["Usage terms"]=Rights,
+                ["Commercial use"]=Commercial, ["Public uploads"]=Uploads,
+                ["Features"]=Split("AudioLink,Particles,VRCFury,Modular Avatar,FinalIK,d4rkAvatarOptimizer,Poiyomi Toon,Poiyomi Pro,lilToon,Mochie,PhysBones,Contacts,Constraints,Face Tracking,Full Body Tracking,Editor Tool,Custom Scripts,Custom Shaders").ToArray(),
+                ["Platforms"]=Targets.Concat(new[]{"Cross-platform","Platform Unknown"}).ToArray(),
+                ["Rendering"]=Split("Built-in Render Pipeline,URP,HDRP,Rendering Compatibility Unknown").ToArray(),
+                ["Performance"]=Performance.Keys.ToArray(),
+                ["Installation"]=Split("In Project,Not In Project,Installed but modified,Partially installed,Installation unknown").ToArray(),
+                ["Versions"]=Split("Update Available,Installed Version Unknown").ToArray(),
+                ["Dependencies"]=Split("Dependencies Met,Dependencies Missing,Dependencies Unknown").ToArray(),
+                ["Library"]=Split("Free,Paid,Favorites,Recently Added,Source Files Included,Documentation Included,Archived,Deprecated,Missing Files,Requires Setup").ToArray(),
+            };
+            groups["Custom"]=Split(settings.tags+","+string.Join(",",settings.roots.Select(x=>x.tags)))
+                .Select(Tag).Except(groups.Values.SelectMany(values=>values),CI).ToArray();
+            return groups;
+        }
         private static readonly HashSet<string> Exclusive=new(){"Licensing","Commercial use","Public uploads","Performance","Installation","Dependencies"};
         public Dictionary<string,int> states=new();
-        public string query="", category="", scope="Auto", platform="PC", sort="Newest first";
+        public string query="", category="", scope="Auto", sort="Newest first";
+        [Newtonsoft.Json.JsonProperty("platform")] string LegacyPlatform { set=>legacyTarget=Tag(value); }
+        string legacyTarget="PC";
         public bool all, adultOnly;
         [Newtonsoft.Json.JsonIgnore] public bool adultConfirmed;
         // Missing values use the profile defaults. A stored 0 explicitly allows a
@@ -479,14 +498,26 @@ namespace Rycia.Toolbox
             adultOnly=false;
             if (!confirmed) warningStates.Remove(Adult);
             category=Category(category);
-            foreach (var pair in states.ToList())
+            var previousStates=states;
+            states=new Dictionary<string,int>();
+            var builtins=Groups(new Settings());
+            foreach (var pair in previousStates)
             {
-                const string prefix="Product type|";
-                string key=pair.Key.StartsWith(prefix,StringComparison.Ordinal)
-                    ? prefix+Category(pair.Key.Substring(prefix.Length)) : Label(pair.Key);
-                if (key==pair.Key) continue;
-                states.Remove(pair.Key);
-                // A saved exclusion wins when two legacy categories collapse into one.
+                var parts=pair.Key.Split(new[]{'|'},2);
+                if (parts.Length!=2) continue;
+                string group=parts[0],tag=parts[1];
+                if (group=="Performance" && Thresholds.Contains(tag))
+                    tag=(Targets.Contains(legacyTarget)?legacyTarget:"PC")+" · "+tag;
+                else if (group=="Product type") tag=Category(tag);
+                else if (group is "Custom" or "Platforms" or "Features" or "Rendering")
+                {
+                    tag=Tag(tag);
+                    if (group=="Custom")
+                        foreach (string candidate in new[]{"Platforms","Features","Rendering","Library"})
+                            if (builtins[candidate].Contains(tag,CI)) { group=candidate; break; }
+                }
+                string key=group+"|"+Label(tag);
+                // Preserve exclusions when multiple legacy names collapse into one.
                 if (!states.ContainsKey(key) || pair.Value<0) states[key]=pair.Value;
             }
         }
@@ -501,16 +532,27 @@ namespace Rycia.Toolbox
                 return;
             }
             if (group=="Product type") tag=Category(tag);
+            if (group is "Platforms" or "Features" or "Rendering" or "Custom") tag=Tag(tag);
             var key=group+"|"+tag;
             int state=states.TryGetValue(key,out int n) ? n : 0;
             if (state==-1) { Remove(key); return; }
             if (state==0 && Exclusive.Contains(group))
-                foreach (var k in states.Where(x=>x.Key.StartsWith(group+"|") && (x.Value==1 || group=="Performance")).Select(x=>x.Key).ToArray()) states.Remove(k);
+            {
+                string prefix=group+"|";
+                if (group=="Performance" && Performance.TryGetValue(tag,out var choice)) prefix+=choice.target+" · ";
+                foreach (var k in states.Where(x=>x.Key.StartsWith(prefix,StringComparison.Ordinal) &&
+                    (x.Value==1 || group=="Performance")).Select(x=>x.Key).ToArray()) states.Remove(k);
+            }
             if (group=="Compatibility") scope="All";
             if (group=="Product type") category="";
             states[key]=state==0 ? 1 : -1;
         }
-        string Rank(Listing item)=>platform=="PC" ? item.Data.rankPC : platform=="iOS" ? item.Data.rankIOS : item.Data.rankAndroid;
+        static string Rank(Product product,string target)=>target=="PC" ? product.rankPC : target=="iOS" ? product.rankIOS : product.rankAndroid;
+        public static bool Measured(Product product,string target)
+        {
+            int rank=Array.IndexOf(Ranks,Rank(product,target));
+            return rank>=0 && rank<Ranks.Length-1;
+        }
         static bool MatchesRank(string rank,string tag)
         {
             int i=Array.IndexOf(Ranks,rank);
@@ -529,7 +571,7 @@ namespace Rycia.Toolbox
             var compatibility=new HashSet<string>();
             var licenses=new HashSet<string>();
             var dependencies=new HashSet<string>();
-            var ranks=new HashSet<string>();
+            var ranks=Targets.ToDictionary(target=>target,target=>new HashSet<string>());
             foreach (var item in catalog.items)
             {
                 // Keep controls to reveal hidden content, including restricted variants.
@@ -542,9 +584,11 @@ namespace Rycia.Toolbox
                 compatibility.Add(item.main.Compatibility);
                 licenses.Add(item.license);
                 dependencies.Add(item.dependency);
-                if (category=="Avatars") ranks.Add(Rank(item));
+                if (category=="Avatars")
+                    foreach (string target in Targets)
+                        if (item.tags.Contains(target)) ranks[target].Add(Rank(item.Data,target));
                 foreach (var part in item.parts)
-                    if (!string.IsNullOrWhiteSpace(part.data.tags)) manual.UnionWith(Split(part.data.tags).Select(Label));
+                    if (!string.IsNullOrWhiteSpace(part.data.tags)) manual.UnionWith(Split(part.data.tags).Select(Tag));
             }
             manual.ExceptWith(groups.Values.SelectMany(g=>g));
             groups["Custom"]=groups["Custom"].Concat(manual.OrderBy(t=>t,CI)).ToArray();
@@ -557,7 +601,7 @@ namespace Rycia.Toolbox
                     "Licensing"=>licenses, "Dependencies"=>dependencies, Content=>warnings, _=>tags
                 };
                 groups[key]=key=="Performance"
-                    ? groups[key].Where(t=>ranks.Any(rank=>MatchesRank(rank,t))).ToArray()
+                    ? groups[key].Where(t=>ranks[Performance[t].target].Any(rank=>MatchesRank(rank,Performance[t].threshold))).ToArray()
                     : groups[key].Where(present.Contains).ToArray();
             }
             return groups;
@@ -571,8 +615,8 @@ namespace Rycia.Toolbox
             if (group=="Product type") return item.main.Category==tag;
             if (group=="Performance")
             {
-                if (item.main.Category!="Avatars") return tag=="Unknown";
-                return MatchesRank(Rank(item),tag);
+                return Performance.TryGetValue(tag,out var choice) && item.main.Category=="Avatars" &&
+                    item.tags.Contains(choice.target) && MatchesRank(Rank(item.Data,choice.target),choice.threshold);
             }
             return item.tags.Contains(tag);
         }
@@ -580,7 +624,9 @@ namespace Rycia.Toolbox
         {
             var target=scope=="Auto" ? catalog.project : scope;
             var included=Warnings.Where(tag=>WarningState(tag)>0).ToArray();
-            var groups=states.Select(x=>(key:x.Key.Split(new[]{'|'},2),state:x.Value)).Where(x=>x.key.Length==2).GroupBy(x=>x.key[0]).ToArray();
+            // Each performance target is independent. Two positive targets require both ranks.
+            var groups=states.Select(x=>(key:x.Key.Split(new[]{'|'},2),state:x.Value)).Where(x=>x.key.Length==2)
+                .GroupBy(x=>(name:x.key[0],target:x.key[0]=="Performance" && Performance.TryGetValue(x.key[1],out var rule) ? rule.target : "")).ToArray();
             var tokens=Titles.Tokens(query);
             bool Matches(Listing item)
             {
@@ -595,11 +641,11 @@ namespace Rycia.Toolbox
                     int yes=0,hits=0;
                     foreach (var term in group)
                     {
-                        bool hit=Has(item,group.Key,term.key[1]);
+                        bool hit=Has(item,group.Key.name,term.key[1]);
                         if (term.state<0) { if (hit) return false; }
                         else { yes++; if (hit) hits++; }
                     }
-                    if (yes>0 && (hits==0 || (all && (group.Key is "Custom" or "Features" or "Library") && hits!=yes))) return false;
+                    if (yes>0 && (hits==0 || (all && (group.Key.name is "Custom" or "Features" or "Library") && hits!=yes))) return false;
                 }
                 return Titles.Matches(item.search,tokens);
             }

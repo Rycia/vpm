@@ -29,7 +29,7 @@ namespace Rycia.Toolbox
             "Performance metrics"=>"Measured costs such as triangle count and texture memory. Leave blank if unknown.",
             "Documentation"=>"Additional instructions shown with detected documents.",
             "Version"=>"Recorded release number. Example 1.12.0. Leave unknown releases blank.",
-            "Variant"=>"Identifies this package option. Examples Quest, PC, Sombre or Lite.",
+            "Variant"=>"Identifies this package option. Examples Android, PC, Sombre or Lite.",
             "Avatar"=>"Avatar base for this package. Add a relationship separately to list it on the base’s page.",
             "Platform"=>"Target platform or store for this record. Use the same spelling as the filter.",
             "Package notes"=>"Record setup steps, patches or requirements specific to this version.",
@@ -45,7 +45,7 @@ namespace Rycia.Toolbox
             "URL" or "Source URL"=>"Web address to open on demand, such as https://example.com/product",
             "Title"=>"Label shown for the tutorial in the product gallery.",
             "Display name"=>"Name to show alongside this dependency and its installation state.",
-            "PC rank" or "Quest rank" or "iOS rank"=>"Actual measured rank for this platform. Use Unknown until verified.",
+            "PC rank" or "Android rank" or "iOS rank"=>"Actual measured rank for this platform. Use Unknown until verified.",
             _=>"Edit "+field.ToLowerInvariant()+" for this record."
         };
 

@@ -425,7 +425,7 @@ namespace Rycia.Toolbox
                 }
                 Text(string.Join("  ·  ",new[]{d.release==""?"":"Released "+d.release,d.updated==""?"":"Updated "+d.updated,d.added==""?"":"Added "+d.added,d.version==""?"":"v"+d.version}.Where(v=>v!="")));
                 Text(d.metrics);
-                if (part.Category=="Avatars") Text($"PC {d.rankPC}  ·  Quest {d.rankAndroid}  ·  iOS {d.rankIOS}");
+                if (part.Category=="Avatars") Text($"PC {d.rankPC}  ·  Android {d.rankAndroid}  ·  iOS {d.rankIOS}");
                 Text(d.sources);
                 if (d.storeFacts.Count>0 && Fold("stores"+d.id,"Compare Store Information"))
                     foreach (string field in Fields(d)) Compare(d,field,false);

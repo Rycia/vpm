@@ -475,10 +475,12 @@ namespace Rycia.Toolbox
             }
             GUILayout.Space(5);
             bool licenseOpen=false;
+            string tagSearch=Words.Tag(tagQuery);
             foreach (var group in groups)
             {
                 if (group.Value.Length==0 || (group.Key=="Product type" && tagQuery=="")) continue;
-                var matches=group.Value.Where(t=>Words.Caption(t).IndexOf(tagQuery,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+                var matches=group.Value.Where(t=>Words.Caption(t).IndexOf(tagQuery,StringComparison.OrdinalIgnoreCase)>=0 ||
+                    Words.Caption(t).IndexOf(tagSearch,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
                 bool subLicense=group.Key is "License type" or "Usage terms" or "Commercial use" or "Public uploads";
                 string heading=group.Key=="Library"?"Attributes":Words.Caption(group.Key);
                 if (tagQuery=="")
@@ -493,11 +495,6 @@ namespace Rycia.Toolbox
                 }
                 else if (matches.Length==0) continue;
                 else Heading(heading);
-                if (group.Key=="Performance")
-                {
-                    var next=Choice(filter.platform,new[]{"PC","Android / Quest","iOS"});
-                    if (next!=filter.platform) { filter.platform=next; Results(); }
-                }
                 foreach (var tag in matches)
                 {
                     bool warning=group.Key==Filter.Content;
@@ -505,6 +502,7 @@ namespace Rycia.Toolbox
                     if (warning) value=filter.WarningState(tag);
                     string tip=warning
                         ? Filter.WarningText(tag)+"\n− Hide   · Show alongside other results   + Match this warning"
+                        : group.Key=="Performance" ? tag+"\nSelect one rank per platform. Different platforms must all match."
                         : Words.Caption(tag)+"  ·  Include → Exclude → Neutral";
                     var old=GUI.backgroundColor;
                     if (value!=0) GUI.backgroundColor=value>0 ? new Color(.48f,.9f,.73f) : new Color(1f,.55f,.44f);

@@ -291,7 +291,7 @@ namespace Rycia.Toolbox
                     Pair(()=>Field("Version",ref d.version),()=>d.favorite=EditorGUILayout.Toggle(Tip("Favorite","Show this product in Favorites across projects."),d.favorite));
                     EditDescription(ref d.description,"local");
                     Heading("Tags");
-                    Field("Manual tags",ref d.tags,"Comma separated, e.g. PC, VRCFury, Paid");
+                    Field("Manual tags",ref d.tags,"Separate tags with commas. Quest saves as Android. Duplicate tags are combined.");
                     Field("Suppress tags",ref d.suppressed,"Hide inherited or detected tags, e.g. AudioLink, PC");
                     Heading(Filter.Content);
                     foreach (string warning in Filter.Warnings)
@@ -301,7 +301,7 @@ namespace Rycia.Toolbox
                         foreach (var group in Filter.Groups(settings).Where(g=>g.Key is "Custom" or "Features" or "Platforms" or "Rendering" or "Library"))
                             foreach (string tag in group.Value)
                             {
-                                var tags=Split(d.tags).ToList();
+                                var tags=Split(d.tags).Select(Tag).Distinct(CI).ToList();
                                 bool has=tags.Contains(tag,CI);
                                 if (EditorGUILayout.ToggleLeft(Caption(tag),has)!=has)
                                 { if (has) tags.RemoveAll(t=>CI.Equals(t,tag)); else tags.Add(tag); d.tags=string.Join(", ",tags); }
@@ -317,7 +317,7 @@ namespace Rycia.Toolbox
                         if (First(d.category,editingPart.category)=="Avatars")
                         {
                             Pick("PC rank",ref d.rankPC,Filter.Ranks);
-                            Pick("Quest rank",ref d.rankAndroid,Filter.Ranks);
+                            Pick("Android rank",ref d.rankAndroid,Filter.Ranks);
                             Pick("iOS rank",ref d.rankIOS,Filter.Ranks);
                         }
                         Area("Performance metrics",ref d.metrics);

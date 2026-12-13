@@ -288,7 +288,7 @@ namespace Rycia.Toolbox
                 v.nsfw=EditorGUILayout.ToggleLeft(Tip("NSFW package","Hide this file until NSFW products are enabled. Takes effect on Save."),v.nsfw);
                 Field("Version",ref v.version); Field("Variant",ref v.variant);
                 DateField("Release date",ref v.date); Field("Avatar",ref v.avatar);
-                Pick("Platform",ref v.platform,new[]{"","PC","Android / Quest","iOS","Cross-platform"});
+                Pick("Platform",ref v.platform,new[]{""}.Concat(Filter.Targets).Append("Cross-platform"));
                 Area("Package notes",ref v.notes);
                 if (Button(edit.preferred==v.path ? "Clear preference" : "Use as preferred package"))
                 { edit.preferred=edit.preferred==v.path ? "" : v.path; Changed(); }
