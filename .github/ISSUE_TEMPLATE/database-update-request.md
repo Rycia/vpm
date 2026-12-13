@@ -21,4 +21,4 @@ title: "[Database] "
 List any hashes you know are releases of the same package. Include direct public product pages and brief evidence for unusual names or versions. Files sold together can be different products.
 
 - [ ] I checked that every submitted hash belongs to the exact product linked.
-- [ ] I removed private files, links and information and agree to publish the submitted hashes and URLs.
+- [ ] I agree to not upload the hashes of illegally obtained or otherwise pirated files

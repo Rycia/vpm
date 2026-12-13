@@ -41,9 +41,17 @@ Install **Rycia's Toolbox** (`com.rycia.toolbox`) from the **Rycia** source, the
 
 [Release downloads](https://github.com/Rycia/vpm/releases) · [Report an issue](https://github.com/Rycia/vpm/issues) — keep product files, purchase records and credentials private.
 
+## Package references
+
+[Browse the database](database/) · [Submit a database update](https://github.com/Rycia/vpm/issues/new?template=database-update-request.md) · [Contribution instructions](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#contribute-hash-based-metadata)
+
+Each file in `database/` is named after the SHA-256 of one Unity package. Only submit hashes of legally obtained files. Include public pages for the exact product. Keep package files, credentials and receipts private.
+
+The public site lives in `site/`. Run `python scripts/Build-Site.py dist/preview` with Python 3.10+ and an unused output directory to check the listing and generate a preview. The build serves the records at `/package-links/` and generates the prefix list and legacy lookup automatically. The database ships separately from the Unity packages.
+
 ## Maintaining the listing
 
 1. Work in the package’s folder under `Packages/`. Run the [validation checks](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#automated-checks) and increment the version in `package.json`.
-2. Run `./scripts/Build-Release.ps1 -Id com.rycia.toolbox` with PowerShell 7.2 or later. This builds a ZIP in `dist/` and updates `docs/index.json` with its SHA-256 digest. Each package needs its own explicit release file rules in the script.
-3. For Toolbox, create a GitHub release tagged `<package-id>-<version>` and upload the matching ZIP unchanged before publishing the index. For Package Exporter, run the same script with `-Id com.rycia.packageexporter`. Commit the source, generated `docs/downloads/` ZIP and index together so Pages publishes them in a single deployment.
-4. GitHub Pages serves `docs/`. Check the public listing and compare the hash of the downloaded ZIP with the listing. Retain prior releases for projects pinned to earlier versions.
+2. Run `./scripts/Build-Release.ps1 -Id com.rycia.toolbox` with PowerShell 7.2 or later. This builds a ZIP in `dist/` and updates `site/index.json` with its SHA-256 digest. Each package needs its own explicit release file rules in the script.
+3. For Toolbox, create a GitHub release tagged `<package-id>-<version>` and upload the matching ZIP unchanged before publishing the index. For Package Exporter, run the same script with `-Id com.rycia.packageexporter`. Commit the source, generated `site/downloads/` ZIP and index together so Pages publishes them in a single deployment.
+4. The [Pages workflow](.github/workflows/pages.yml) validates the site and database on pull requests and publishes a clean artifact on main. Check the public listing and compare the hash of the downloaded ZIP with the listing. Retain prior releases for projects pinned to earlier versions.

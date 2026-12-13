@@ -8,7 +8,7 @@ Append public product pages. Use -LinkVersions only for releases of the same pro
 ./scripts/Add-PackageLinks.ps1 -Package 'D:\Item-v2.unitypackage' -LinkVersions -LinkedHash $previousHash
 .DESCRIPTION
 Use the original distributable file. Exclude personalized copies and private links.
-Review git diff -- docs/package-links before publishing. No package rebuild is needed.
+Review git diff -- database before publishing. No package rebuild is needed.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -18,7 +18,7 @@ param(
     [string[]]$LinkedHash = @()
 )
 $ErrorActionPreference = 'Stop'
-$directory = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../docs/package-links')).Path
+$directory = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../database')).Path
 if ($LinkedHash.Count -and !$LinkVersions) { throw 'Use -LinkVersions with -LinkedHash.' }
 $patterns = @(
     'www\.vrcarena\.com/assets/[\w.-]+',
@@ -74,10 +74,9 @@ foreach ($hash in $hashes) {
 if (!$changed.Count) { Write-Output 'No changes.'; return }
 $prefixes = @($rows.Keys | ForEach-Object { $_.Substring(0,12) } | Sort-Object -Unique)
 if ($prefixes.Count * 13 -gt 1MB) { throw 'Index exceeds the Toolbox limit.' }
-if ($PSCmdlet.ShouldProcess($directory,"Write $($changed.Count) records and refresh the prefix list")) {
+if ($PSCmdlet.ShouldProcess($directory,"Write $($changed.Count) records")) {
     foreach ($key in $changed.Keys) {
         [IO.File]::WriteAllText((Join-Path $directory "$key.json"),$changed[$key]+[char]10)
     }
-    [IO.File]::WriteAllText((Join-Path $directory 'prefixes.txt'),($prefixes -join [char]10)+[char]10)
-    Write-Output "Saved $($changed.Count) records. Review docs/package-links before publishing."
+    Write-Output "Saved $($changed.Count) records. Review database before publishing."
 }

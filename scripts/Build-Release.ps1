@@ -14,7 +14,7 @@ $manifest=Get-Content -Raw -LiteralPath "$source/package.json" | ConvertFrom-Jso
 if ($manifest.name -cne $Id -or $manifest.version -notmatch '^\d+\.\d+\.\d+$') {throw 'Check the package name and version'}
 $version=$manifest.version
 $tag="$Id-$version"
-$index=Join-Path $root 'docs/index.json'
+$index=Join-Path $root 'site/index.json'
 $listing=if (Test-Path -LiteralPath $index) {Get-Content -Raw -LiteralPath $index | ConvertFrom-Json -AsHashtable} else {
     [ordered]@{name='Rycia';id='com.rycia.vpm';url='https://vpm.rycia-soulblight.net/index.json';author='Rycia';packages=@{}}
 }
@@ -50,8 +50,8 @@ if ($versions.Contains($version) -and $versions[$version].zipSHA256 -ne $manifes
 }
 [IO.File]::Move($temp,$zip,$true)
 if ($pages) {
-    [void][IO.Directory]::CreateDirectory("$root/docs/downloads")
-    $download = "$root/docs/downloads/$tag.zip"
+    [void][IO.Directory]::CreateDirectory("$root/site/downloads")
+    $download = "$root/site/downloads/$tag.zip"
     if (Test-Path -LiteralPath $download) {
         if ((Get-FileHash -LiteralPath $download).Hash -ne $manifest.zipSHA256) { throw "Published archive already exists with different bytes: $tag" }
     } else { [IO.File]::Copy($zip, $download) }

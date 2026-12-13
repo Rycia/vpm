@@ -30,8 +30,13 @@ $logic = 'ryToolboxItch','ryToolboxZip','ryLibraryScanner','ryPackageInspection'
 $logic += @("$src\ryExportGuide.cs","$src\ryGalleryDownload.cs","$src\ryKnownAssets.cs","$src\ryArchiveDependencies.cs")
 & $dotnet @common /target:exe /nowarn:0649 "/out:$check\Checks.exe" @logic "$PSScriptRoot\ToolboxChecks.cs"
 if ($LASTEXITCODE) { throw 'Fixture compilation failed.' }
-$directoryFile = Join-Path $PSScriptRoot '..\..\..\docs\package-links'
-if (Test-Path -LiteralPath $directoryFile) { Copy-Item -LiteralPath $directoryFile -Destination $check -Recurse }
+$directoryFile = Join-Path $PSScriptRoot '..\..\..\database'
+if (Test-Path -LiteralPath $directoryFile) {
+    $site = Join-Path $check 'site'
+    & python -B (Join-Path $PSScriptRoot '../../../scripts/Build-Site.py') $site
+    if ($LASTEXITCODE) { throw 'Site or database validation failed.' }
+    Copy-Item -LiteralPath "$site/package-links" -Destination $check -Recurse
+}
 $arguments = @("$check\Checks.exe")
 $examples=Join-Path $PSScriptRoot '..\..\com.rycia.packageexporter\Documentation~\Examples'
 if (Test-Path -LiteralPath $examples) { Copy-Item -LiteralPath $examples -Destination "$check\Examples" -Recurse }

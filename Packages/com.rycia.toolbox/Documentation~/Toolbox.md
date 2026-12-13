@@ -152,7 +152,7 @@ The cards below these tabs group related products by what they do. For example, 
 
 ### Find a product by package
 
-If you already have a `.unitypackage`, open **Edit Mode > References > Fetch store links**. This compares the visible packages in the selected location with the latest [public directory](https://github.com/Rycia/vpm/tree/main/docs/package-links) and appends missing purchase pages to your draft. Review them, optionally **Refresh store info** for descriptions and images, then **Save**. A purchase page is a hint about the file’s source. Always verify the creator and your license.
+If you already have a `.unitypackage`, open **Edit Mode > References > Fetch store links**. This compares the visible packages in the selected location with the latest [public directory](https://github.com/Rycia/vpm/tree/main/database) and appends missing purchase pages to your draft. Review them, optionally **Refresh store info** for descriptions and images, then **Save**. A purchase page is a hint about the file’s source. Always verify the creator and your license.
 
 Under **Settings > Browsing & Scanning** both options start enabled.
 
@@ -184,7 +184,7 @@ A SHA-256 identifies the exact archive bytes. A filename alone cannot identify a
 
 ### Maintaining the public directory
 
-In a checkout of [Rycia/vpm](https://github.com/Rycia/vpm), use PowerShell 7 to add a verified direct listing. Each record in `docs/package-links/` is named after the SHA-256 of the exact archive. Only associate storefronts selling the same product. Exclude personalized copies, unrelated bundles, dependencies and separate add-ons.
+In a checkout of [Rycia/vpm](https://github.com/Rycia/vpm), use PowerShell 7 to add a verified direct listing. Each record in `database/` is named after the SHA-256 of the exact archive. Only associate storefronts selling the same product. Exclude illegally obtained or otherwise pirated files, personalized copies, unrelated bundles, dependencies and separate add-ons.
 
 ```powershell
 ./scripts/Add-PackageLinks.ps1 -Package 'D:\Downloads\Item-v1.unitypackage' -Url 'https://jinxxy.com/Shop/Item'
@@ -192,7 +192,7 @@ $previous = (Get-FileHash -LiteralPath 'D:\Downloads\Item-v1.unitypackage').Hash
 ./scripts/Add-PackageLinks.ps1 -Package 'D:\Downloads\Item-v2.unitypackage' -LinkVersions -LinkedHash $previous
 ```
 
-**LinkVersions** is explicit. It synchronizes verified purchase links and reciprocal version references across that group. Leave it off for independent packages. Review the changed JSON files and `prefixes.txt` together before publishing to GitHub Pages. The VPM package needs no rebuild for directory-only edits. The legacy `package-links.json` exists for 1.5 clients only.
+**LinkVersions** is explicit. It synchronizes verified purchase links and reciprocal version references across that group. Leave it off for independent packages. Review the changed JSON records before publishing. The Pages workflow checks the records and generates the prefix index. The VPM package needs no rebuild for directory-only edits. The build also generates `package-links.json` for legacy readers. If the directory is unavailable on version 1.9.0 or earlier, upgrade to 1.9.1 or later to connect directly to the new domain.
 
 ### Descriptions and Markdown
 
@@ -428,7 +428,7 @@ Import, Reinstall and Update always inspect the source again and compare it with
 
 ## Automated checks
 
-From a source checkout of [Rycia/vpm](https://github.com/Rycia/vpm), run the following in PowerShell with the paths to your Unity executable and a Unity project that has resolved Newtonsoft JSON. The tests are omitted from release ZIPs. The optional sample should be a trusted, standard-layout local package with a supported first model. The runner uses Unity's bundled compiler and Mono without launching the editor. It writes only temporary test output, including an isolated fixture library. The player synchronization checks require localhost access and make no external requests. The optional SampleIcon argument checks that an ICO path is excluded from the gallery.
+From a source checkout of [Rycia/vpm](https://github.com/Rycia/vpm), run the following in PowerShell with the paths to your Unity executable and a Unity project that has resolved Newtonsoft JSON. The tests are omitted from release ZIPs. The optional sample should be a trusted, standard-layout local package with a supported first model. Repository checks also require Python 3.10 or later on your PATH. The runner uses Unity's bundled compiler and Mono without launching the editor. It writes only temporary test output, including an isolated fixture library. The player synchronization checks require localhost access and make no external requests. The optional SampleIcon argument checks that an ICO path is excluded from the gallery.
 
 ```powershell
 & '.\Packages\com.rycia.toolbox\Tests~\Run-Validation.ps1' -UnityEditorPath $unityExe -ProjectPath $projectRoot
