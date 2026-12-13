@@ -104,7 +104,7 @@ namespace Rycia.Toolbox
         public bool adult;
         public void Add(string field,string value)
         {
-            if (!string.IsNullOrWhiteSpace(value)) values[field]=value.Trim();
+            if (!string.IsNullOrWhiteSpace(value)) values[field]=field==Metadata.Description?value:value.Trim();
         }
     }
 
@@ -132,7 +132,12 @@ namespace Rycia.Toolbox
             r.Add("Name",Str(item["name"]));
             r.Add("Product ID",Str(item["id"]));
             r.Add("Creator",creator);
-            r.Add(Metadata.Description,Metadata.Plain(Str(item["description"])));
+            if (link.platform=="Gumroad" || link.platform=="Jinxxy")
+            {
+                string raw=Words.First(item["description_markdown"]?.Value<string>(),item["markdown_description"]?.Value<string>());
+                r.Add(Metadata.Description,raw!=""?raw:StoreMarkdown.FromStore(item["description"]?.Value<string>()));
+            }
+            else r.Add(Metadata.Description,Metadata.Plain(Str(item["description"])));
             r.Add("Tags",List(item["tags"]));
             r.Add("Category",Str(item["category"]));
             r.Add("Updated",Date(item["updated_at"]));

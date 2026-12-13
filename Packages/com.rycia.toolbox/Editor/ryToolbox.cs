@@ -301,6 +301,7 @@ namespace Rycia.Toolbox
             }
             if (Editing)
             {
+                if (edit!=null) using (new EditorGUI.DisabledScope(Busy)) EditTabs();
                 scroll=EditorGUILayout.BeginScrollView(scroll);
                 EditorGUI.BeginChangeCheck();
                 using (new EditorGUI.DisabledScope(Busy))
@@ -361,7 +362,7 @@ namespace Rycia.Toolbox
         void Navigate(Listing destination)
         {
             if (destination!=null && !filter.Allowed(destination)) return;
-            viewer.Dispose(); previewMessage=""; tree=null; branches=null; revealed.Clear(); documents.Clear(); versionFilter="All versions"; mediaStart=photo=tab=0; scroll=Vector2.zero;
+            viewer.Dispose(); previewMessage=""; tree=null; branches=null; revealed.Clear(); documents.Clear(); versionFilter="All versions"; tagsExpanded=false; mediaStart=photo=tab=0; scroll=Vector2.zero;
             reading.Clear(); selectedId=destination?.Data.id; page=destination;
             if (page!=null)
             {

@@ -171,6 +171,37 @@ namespace Rycia.Toolbox
             result=Fetch(g);
             Expect(result.values["Product ID"]=="def" && result.values["Price"]=="12.00 USD" && result.values["Variants"].Contains("Large"),"Gumroad custom slug resolves only for the matching seller");
             Metadata.Record(d,g.platform,g.url,result.values);
+            Expect(d.description=="One **two** three." && Metadata.Preferred(d,"Description").origins.Any(o=>o.markdown=="One two THREE!"),"Markdown keeps the preferred formatting and the other source");
+            const string md="    literal\n\n# Title\n\n- **Example**  \n  [Link](https://example.com)  \n";
+            var local=new Product();
+            Metadata.Record(local,"Jinxxy",j.url,new Dictionary<string,string>{{"Description",md}},true);
+            Expect(local.description==md && StoreMarkdown.FromStore(md)==md,"Markdown preserves indentation, links and hard breaks");
+            Expect(StoreMarkdown.FromStore("<blockquote><p>Tip<br>Two</p></blockquote>")=="> Tip  \n> Two" &&
+                StoreMarkdown.FromStore("Try <code>this</code>")=="Try `this`","Markdown preserves quotes, line breaks and inline code");
+            Metadata.Select(local,"Description",Metadata.Preferred(local,"Description"));
+            Metadata.Record(local,"Jinxxy",j.url,new Dictionary<string,string>{{"Description",md.Replace("Title","**Title**")}},true);
+            Expect(local.description==md,"Pinned Markdown survives a formatting-only change");
+            Metadata.Select(local,"Description",null);
+            Expect(local.description.Contains("**Title**"),"Auto restores the latest Markdown");
+            var variants=new Product();
+            Metadata.Record(variants,"Gumroad",g.url,new Dictionary<string,string>{{"Description","*Sample*"}});
+            Metadata.Record(variants,"Jinxxy",j.url,new Dictionary<string,string>{{"Description","**Sample**"}},true);
+            Metadata.Record(variants,"Jinxxy",j.url,new Dictionary<string,string>{{"Description","Revised"}},true);
+            Expect(Metadata.Choices(variants,"Description").Last().value=="*Sample*","Changed store wording restores the remaining source formatting");
+            string html=StoreMarkdown.FromStore("<h2>Intro</h2><ul><li><b>Bold</b> &amp; <em>italic</em></li></ul><a href='https://example.com/a(b)'>Site</a><br><img src='cover.png' alt='Cover'>");
+            Expect(html=="## Intro\n\n- **Bold** & *italic*\n\n[Site](https://example.com/a%28b%29)  \n![Cover](cover.png)","Gumroad rich text converts to Markdown");
+            Expect(!StoreMarkdown.Preview("**Hi** <size=500>test</size>").Contains("<size=500>") && StoreMarkdown.Preview("**Hi**")=="<b>Hi</b>","Markdown preview only permits generated formatting");
+            Expect(ProductLayout.Relationship("Compatible With",true)=="For this asset" && ProductLayout.Relationship("Compatible With",false)=="Compatible with","Relationship labels follow the direction of the link");
+            foreach (int width in new[]{320,500,740,1210,1800})
+            {
+                var sizes=Enumerable.Range(1,50).Select(i=>i%9==0?540f:55+i*2f).ToArray();
+                var compact=ProductLayout.Tags(sizes,width,false,out bool more);
+                var full=ProductLayout.Tags(sizes,width,true,out bool less);
+                Expect(more && less && compact.Last().line==1 && full.Count==sizes.Length &&
+                    full.All(p=>p.x+p.width<=width-(p.line==1?100:0)) && full.Take(compact.Count).SequenceEqual(compact),
+                    "Tag packing and right-side toggle at width "+width);
+            }
+            Expect(ProductLayout.Tags(new[]{120f,135f,145f},320,false,out bool excess).Count==3 && !excess,"Exactly two tag lines need no toggle");
             Expect(d.storeFacts.Single(f=>f.field=="Description").origins.Count==2 && Metadata.Preferred(d,"Price").Best.platform=="Gumroad","Ignore markup, punctuation and case while preserving both sources");
             stub.send=req=>{
                 if (req.RequestUri.Host!="api.creators.jinxxy.com" || req.Headers.GetValues("x-api-key").Single()!=secret || req.Headers.Authorization!=null) return null;
@@ -193,7 +224,7 @@ namespace Rycia.Toolbox
             Expect(d.description=="One three two" && Metadata.Choices(d,"Description").Count()==2,"Jinxxy text takes priority and word order matters");
             Metadata.Select(d,"Description",Metadata.Choices(d,"Description").Last());
             Describe(j,"A newer text");
-            Expect(d.description=="One two THREE!" && Metadata.Choices(d,"Description").Count()==3,"Pinned alternative survives refresh with history");
+            Expect(d.description=="One **two** three." && Metadata.Choices(d,"Description").Count()==3,"Pinned alternative survives refresh with history");
             Metadata.Select(d,"Description",null);
             Expect(d.description=="A newer text","Restore default priority");
             d.description="Private revision";

@@ -90,7 +90,8 @@ namespace Rycia.Toolbox
             var urls=(guide?.repos??new List<string>()).Concat(list?.listedRepos??new List<string>()).Distinct().ToList();
             if (urls.Count>0)
             {
-                Heading("VCC / ALCOM repositories");
+                int configured=urls.Count(url=>scan.repositories.Describe(url)=="Configured");
+                if (!Fold("repos"+guide?.guide+list?.list+target,$"VCC / ALCOM repositories   ·   {configured} of {urls.Count} configured")) return;
                 Text("Source configuration is separate from package installation. Refresh the library after changing repositories.");
                 foreach (string url in urls)
                 {

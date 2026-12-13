@@ -12,16 +12,8 @@ namespace Rycia.Toolbox
         readonly Dictionary<string,StoreResult> fetchReports=new();
         readonly Dictionary<string,StoreFact> reading=new();
         Link manualLink;
-        string manualValue="", storePaste="";
-        bool ApplyStorePaste(Product d)
-        {
-            if (string.IsNullOrWhiteSpace(storePaste)) return true;
-            if (!StoreLink.AddProducts(d,storePaste)) { Info("Check the product addresses. Separate links with spaces or new lines."); return false; }
-            storePaste="";
-            GUI.FocusControl(null);
-            Changed();
-            return true;
-        }
+        string manualValue="";
+        readonly HashSet<Link> openLinks=new();
         int manualField;
 
         void StoreSettings(Settings s)
@@ -29,7 +21,7 @@ namespace Rycia.Toolbox
             if (!Fold("storeKeys","Store connections  ·  API credentials")) return;
             Text("Only Refresh store info contacts stores. Credentials are encrypted for this Windows account in the local config shown above. Leave a field blank to keep the saved key.");
             Heading("Jinxxy  ·  your own store");
-            Text("Open your creator dashboard, create an API key with products_read only, and paste it below. Jinxxy currently omits descriptions. Add your own text under Stores.");
+            Text("Open your creator dashboard, create an API key with products_read only, and paste it below. Paste your description as Markdown under Links.");
             if (Button("Jinxxy setup guide")) Application.OpenURL("https://support.jinxxy.com/hc/en-us/articles/28052364650637-How-can-I-access-the-Creator-API");
             Credential("Jinxxy API key",ref jinxxyInput,ref s.jinxxyProtected);
             Heading("Gumroad  ·  your own store");
@@ -68,98 +60,153 @@ namespace Rycia.Toolbox
             catch { Info("Could not protect the credential. Check the token and Windows account. Settings were not saved."); return false; }
         }
 
-        void StorePanel(Product d)
+        void LinkSection(Product d,string kind,string title)
         {
-            Heading("Store information");
-            if (manualLink!=null && !d.links.Contains(manualLink)) { manualLink=null; manualValue=""; }
-            GUILayout.Label(Tip("Product links","Paste one or more store pages separated by spaces, commas or new lines. Example: jinxxy.com/Rycia/sombre rycia-soulblight.net/shop/sombre/"));
-            storePaste=EditorGUILayout.TextArea(storePaste,GUILayout.MinHeight(36));
-            using (new EditorGUILayout.HorizontalScope())
+            var links=d.links.Where(l=>l.type==kind).ToArray();
+            GUILayout.Space(4);
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(storePaste)))
-                    if (Button("+ Add links","Create a separate editable entry for each product link.") && ApplyStorePaste(d))
-                        GUIUtility.ExitGUI();
-                if (Button("Refresh store info","Check linked stores and review the draft before saving. No license keys, purchases or files are sent.") && ApplyStorePaste(d))
-                    RefreshStores();
-            }
-            if (RyciaShop.Eligible(d))
-            {
-                foreach (var report in fetchReports.Where(p=>p.Key.StartsWith(RyciaShop.Catalog,StringComparison.Ordinal) && p.Value.error!=""))
-                    Text(report.Value.error);
-            }
-            Field("Other stores",ref d.sources,"Optional extra platform labels without a product link. Separate names with commas.");
-            Rows(d.links,"Store & documentation links",l=>{
-                using (new EditorGUI.DisabledScope(manualLink==l))
-                    Pick("Kind",ref l.type,new[]{"Product","Creator","Documentation","License","Other"});
-                using (new EditorGUI.DisabledScope(manualLink==l))
-                    Field("URL",ref l.url,"Example: booth.pm/en/items/12345, jinxxy.com/Shop/Item or shop.gumroad.com/l/item");
-                var source=StoreLink.Read(l);
-                if (source==null)
+                GUILayout.Label(title+"   "+links.Length,EditorStyles.miniBoldLabel,GUILayout.MinWidth(65));
+                GUILayout.FlexibleSpace();
+                if (kind=="Product")
                 {
-                    Field("Platform",ref l.platform);
-                    if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad and Rycia product pages.");
-                    return;
-                }
-                if (source.platform==RyciaShop.Platform && !RyciaShop.Eligible(d))
-                { Text("Rycia shop refresh requires a Rycia creator or contributor credit."); return; }
-                l.platform=source.platform=="BOOTH"?"Booth":source.platform;
-                Text(source.platform);
-                fetchReports.TryGetValue(source.url,out var report);
-                if (report!=null) Text(report.error==""?"Refreshed in this draft.":report.error);
-                if (source.platform=="Jinxxy")
-                {
-                    Text("The Jinxxy API omits descriptions. Use Enter source details for text you have permission to keep.");
-                    Field("Jinxxy product ID",ref l.jinxxyId,"Optional on first refresh. Choose from your authorized products if the link uses a custom slug.");
-                    if (report!=null && report.choices.Count>0)
+                    if (GUILayout.Button(Tip("Paste links","Paste one or more store URLs from the clipboard. Separate with spaces, commas or new lines."),EditorStyles.toolbarButton))
                     {
-                        var labels=report.choices.Select(x=>x.name+"  ·  "+x.id).Prepend("Choose your product…").ToArray();
-                        int chosen=EditorGUILayout.Popup("My products",report.choices.FindIndex(x=>x.id==l.jinxxyId)+1,labels);
-                        if (chosen>0) l.jinxxyId=report.choices[chosen-1].id;
+                        int count=d.links.Count;
+                        if (!StoreLink.AddProducts(d,EditorGUIUtility.systemCopyBuffer)) Info("Copy one or more store URLs first.");
+                        else if (count==d.links.Count) Info("These store links are already listed.");
+                        else { Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI(); }
+                    }
+                    if (GUILayout.Button(Tip(position.width<430?"Refresh":"Refresh store info","Check linked stores and review the draft before saving."),EditorStyles.toolbarButton))
+                        RefreshStores();
+                }
+                if (GUILayout.Button(Tip("+","Add to "+title),EditorStyles.toolbarButton,W(28)))
+                {
+                    var link=new Link { type=kind };
+                    d.links.Add(link); openLinks.Add(link); Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI();
+                }
+            }
+            foreach (var l in links)
+            {
+                using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                bool expanded=openLinks.Contains(l);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    var source=StoreLink.Read(l);
+                    string name=Words.First(source?.platform,l.platform);
+                    string address=Words.First(l.url,"New link");
+                    string summary=(string.IsNullOrEmpty(name)?"":name+"   ·   ")+address;
+                    var rect=GUILayoutUtility.GetRect(0,10000,20,20,GUILayout.ExpandWidth(true));
+                    bool changed=GUI.changed;
+                    bool next=EditorGUI.Foldout(rect,expanded,Tip(summary,address),true,new GUIStyle(EditorStyles.foldout){clipping=TextClipping.Clip});
+                    GUI.changed=changed;
+                    if (next!=expanded)
+                    {
+                        if (next) openLinks.Add(l); else openLinks.Remove(l);
+                        GUI.FocusControl(null); GUIUtility.ExitGUI();
+                    }
+                    if (Button("−","Remove this link from the draft. Saved source history stays available.",27))
+                    {
+                        openLinks.Remove(l); d.links.Remove(l);
+                        if (manualLink==l) { manualLink=null; manualValue=""; }
+                        Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI();
                     }
                 }
-                if (manualLink!=l)
+                if (expanded) LinkFields(d,l);
+            }
+        }
+
+        void LinkFields(Product d,Link l)
+        {
+            using (new EditorGUI.DisabledScope(manualLink==l))
+                Field("URL",ref l.url,l.type=="Product"?"Example: booth.pm/en/items/12345, jinxxy.com/Shop/Item or shop.gumroad.com/l/item":"Paste the web address for this link.");
+            var source=StoreLink.Read(l);
+            if (source==null)
+            {
+                Field(l.type=="Product"?"Platform":"Label",ref l.platform,"Optional display name for this link.");
+                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad and Rycia product pages.");
+                return;
+            }
+            if (source.platform==RyciaShop.Platform && !RyciaShop.Eligible(d))
+            { Text("Rycia shop refresh requires a Rycia creator or contributor credit."); return; }
+            l.platform=source.platform=="BOOTH"?"Booth":source.platform;
+            fetchReports.TryGetValue(source.url,out var report);
+            if (report!=null) Text(report.error==""?"Refreshed in this draft.":report.error);
+            if (source.platform=="Jinxxy")
+            {
+                Text("Copy the product ID from your Jinxxy creator dashboard to refresh listing details. For the description, paste Markdown below.");
+                Field("Jinxxy product ID",ref l.jinxxyId,"Optional on first refresh. Choose from your authorized products if the link uses a custom slug.");
+                if (report!=null && report.choices.Count>0)
                 {
-                    if (manualLink==null && Button("+  Enter source details","Record information you are allowed to use, even without creator access."))
-                    { manualLink=l; manualField=0; manualValue=""; }
+                    var labels=report.choices.Select(x=>x.name+"  ·  "+x.id).Prepend("Choose your product…").ToArray();
+                    int chosen=EditorGUILayout.Popup("My products",report.choices.FindIndex(x=>x.id==l.jinxxyId)+1,labels);
+                    if (chosen>0) l.jinxxyId=report.choices[chosen-1].id;
                 }
-                else
+            }
+            if (manualLink!=l)
+            {
+                using var row=new EditorGUILayout.HorizontalScope();
+                using var disabled=new EditorGUI.DisabledScope(manualLink!=null);
+                if (Button("Paste Markdown","Paste the description from the clipboard for review."))
                 {
-                    Text("Use only information you have permission to save. Dates use YYYY-MM-DD.");
-                    manualField=EditorGUILayout.Popup("Source field",manualField,Metadata.Editable);
-                    manualValue=EditorGUILayout.TextArea(manualValue,EditorStyles.textArea,GUILayout.MinHeight(65));
-                    using var row=new EditorGUILayout.HorizontalScope();
-                    using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(manualValue)))
-                        if (Button("Add to draft"))
+                    manualLink=l; manualField=Array.IndexOf(Metadata.Editable,Metadata.Description);
+                    folds.Remove("previewTextsource"); manualValue=EditorGUIUtility.systemCopyBuffer??""; Changed();
+                    GUIUtility.ExitGUI();
+                }
+                if (Button("Enter source details","Record information manually, even without creator access."))
+                { folds.Remove("previewTextsource"); manualLink=l; manualField=0; manualValue=""; GUIUtility.ExitGUI(); }
+            }
+            else
+            {
+                Text("Use only information you have permission to save. Dates use YYYY-MM-DD.");
+                manualField=EditorGUILayout.Popup("Source field",manualField,Metadata.Editable);
+                if (Metadata.Editable[manualField]==Metadata.Description) EditDescription(ref manualValue,"source");
+                else manualValue=EditorGUILayout.TextArea(manualValue,EditorStyles.textArea,GUILayout.MinHeight(65));
+                using var row=new EditorGUILayout.HorizontalScope();
+                using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(manualValue)))
+                    if (Button("Add to draft"))
+                    {
+                        string field=Metadata.Editable[manualField];
+                        try
                         {
-                            string field=Metadata.Editable[manualField];
-                            try
-                            {
-                                if ((field=="Released" || field=="Updated") && !DateTime.TryParseExact(manualValue.Trim(),"yyyy-MM-dd",
-                                    System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _))
-                                    throw new ArgumentException();
-                                Metadata.Record(d,source.platform,source.url,new Dictionary<string,string>{{field,manualValue}},true);
-                                manualValue=""; manualLink=null; reading.Remove(d.id+field); Changed();
-                                Info("Added to the store comparison. Save to keep changes.");
-                            }
-                            catch { Info("Check the source text and try again."); }
-                            GUIUtility.ExitGUI();
+                            if ((field=="Released" || field=="Updated") && !DateTime.TryParseExact(manualValue.Trim(),"yyyy-MM-dd",
+                                System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _))
+                                throw new ArgumentException();
+                            Metadata.Record(d,source.platform,source.url,new Dictionary<string,string>{{field,manualValue}},true);
+                            manualValue=""; manualLink=null; reading.Remove(d.id+field); Changed();
+                            Info("Added to the store comparison. Save to keep changes.");
                         }
-                    if (Button("Close")) { manualLink=null; manualValue=""; }
-                }
-            });
-            if (d.storeFacts.Count>0)
+                        catch { Info("Check the source text and try again."); }
+                        GUIUtility.ExitGUI();
+                    }
+                if (Button("Discard entry")) { manualLink=null; manualValue=""; GUIUtility.ExitGUI(); }
+            }
+        }
+
+        void StorePanel(Product d)
+        {
+            LinkSection(d,"Product","Store links");
+            foreach (var report in fetchReports.Where(p=>p.Key.StartsWith(RyciaShop.Catalog,StringComparison.Ordinal) && p.Value.error!=""))
+                Text(report.Value.error);
+            if (Fold("extraStores","Stores without a link"+(d.sources==""?"":"  ·  "+d.sources)))
+                Field("Store names",ref d.sources,"Optional platform names separated by commas.");
+            LinkSection(d,"Documentation","Documentation links");
+            LinkSection(d,"Creator","Creator links");
+            LinkSection(d,"License","License links");
+            LinkSection(d,"Other","Other links");
+            if (d.storeFacts.Count>0 && Fold("storeHistory","Compare store information",true))
             {
                 Text("Default order   Jinxxy  ›  Gumroad  ›  BOOTH  ›  Rycia. Use a version to keep it selected across refreshes. Auto restores store priority.");
                 foreach (string field in Fields(d))
                 {
                     var count=d.storeFacts.Count(f=>f.field==field && f.origins.Count>0);
-                    if (field!=Metadata.Description && !Fold("compare"+d.id+field,field+"   ·   "+(count==1?"1 value":count+" versions")+"   ·   "+Attribution(Metadata.Preferred(d,field)))) continue;
+                    if (!Fold("compare"+d.id+field,field+"   ·   "+(count==1?"1 value":count+" versions")+"   ·   "+Attribution(Metadata.Preferred(d,field)),field==Metadata.Description)) continue;
                     using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
                     var selected=Compare(d,field,true);
                     var preferred=Metadata.Preferred(d,field);
                     string local=Metadata.LocalValue(d,field);
                     bool different=Metadata.Maps(field) && local!=selected.value;
-                    if (different) Text("Current product value   ·   "+(local==""?"Blank":local));
+                    if (different) Text(field==Metadata.Description?"The product description differs from this version.":"Current product value   ·   "+(local==""?"Blank":local));
                     using var row=new EditorGUILayout.HorizontalScope();
                     if (Button("Use this version",Metadata.Maps(field)?"Replace the draft product field and pin this version.":"Pin this value in Information."))
                     {
@@ -178,6 +225,51 @@ namespace Rycia.Toolbox
         static string Attribution(StoreFact fact)=>string.Join(" + ",fact.origins.OrderBy(o=>o.Rank)
             .Select(o=>o.platform+(o.manual?" (manual)":"")+(o.current?"":" (previous)")).Distinct());
 
+        readonly Dictionary<string,string> markdownCache=new();
+        void Markdown(string source)
+        {
+            if (string.IsNullOrEmpty(source)) return;
+            if (!markdownCache.TryGetValue(source,out var rich))
+            {
+                if (markdownCache.Count>=8) markdownCache.Clear();
+                markdownCache[source]=rich=StoreMarkdown.Preview(source);
+            }
+            GUILayout.Label(rich,new GUIStyle(EditorStyles.wordWrappedLabel){richText=true});
+        }
+        void EditDescription(ref string value,string id)
+        {
+            bool preview=folds.Contains("previewText"+id);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Label("Description",EditorStyles.miniBoldLabel);
+                GUILayout.FlexibleSpace();
+                if (Button(preview?"Edit text":"Preview","Switch between Markdown source and formatted preview.",75))
+                {
+                    if (preview) folds.Remove("previewText"+id); else folds.Add("previewText"+id);
+                    GUI.FocusControl(null); GUIUtility.ExitGUI();
+                }
+                if (Button("Copy Markdown","Copy the complete description with its original formatting.",110)) EditorGUIUtility.systemCopyBuffer=value;
+            }
+            if (preview) Markdown(value);
+            else value=EditorGUILayout.TextArea(value??"",new GUIStyle(EditorStyles.textArea){wordWrap=true,richText=false},GUILayout.MinHeight(68));
+        }
+        void DescriptionView(string value,string id)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            bool full=value.Length<=550 || folds.Contains("full"+id);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (value.Length>550 && Button(full?"Show less…":"Full description…","Toggle the full description.",122))
+                {
+                    if (full) folds.Remove("full"+id); else folds.Add("full"+id);
+                    GUIUtility.ExitGUI();
+                }
+                GUILayout.FlexibleSpace();
+                if (Button("Copy Markdown","Copy the full source, including links and formatting.",110)) EditorGUIUtility.systemCopyBuffer=value;
+            }
+            Markdown(full?value:value.Substring(0,550)+"…");
+        }
+
         StoreFact Compare(Product d,string field,bool editing)
         {
             string key=d.id+field;
@@ -188,17 +280,27 @@ namespace Rycia.Toolbox
             if (options.Count>1)
             {
                 var labels=options.Select((f,i)=>(i+1)+"   "+Label(f)).ToArray();
-                int index=EditorGUILayout.Popup(field,options.IndexOf(selected),labels);
+                bool changed=GUI.changed;
+                int index=EditorGUILayout.Popup(editing || field==Metadata.Description?"Source":field,options.IndexOf(selected),labels);
+                GUI.changed=changed;
                 selected=reading[key]=options[index];
             }
-            else GUILayout.Label(field+"   ·   "+Label(selected),EditorStyles.miniBoldLabel);
-            if (!editing && field==Metadata.Description && selected.value.Length>650 &&
-                !Fold("fullDescription"+d.id,"Full description"))
-                Text(selected.value.Substring(0,650)+"…");
-            else Text(selected.value);
-            if (editing && Button("Copy value","Copy the selected store value as plain text.")) EditorGUIUtility.systemCopyBuffer=selected.value;
-            if (editing || field!=Metadata.Description)
-                foreach (var src in selected.origins) Text(src.url+"   "+src.seen.Split('T')[0]);
+            else if (!editing) GUILayout.Label((field==Metadata.Description?"":field+"   ·   ")+Label(selected),EditorStyles.miniBoldLabel);
+            if (field==Metadata.Description) DescriptionView(selected.value,key);
+            else
+            {
+                Text(selected.value);
+                if (editing && Button("Copy value","Copy the selected store value as plain text.",90)) EditorGUIUtility.systemCopyBuffer=selected.value;
+            }
+            if (editing || field!=Metadata.Description || selected.origins.Any(o=>!string.IsNullOrEmpty(o.markdown)))
+                foreach (var src in selected.origins)
+                {
+                    using var row=new EditorGUILayout.HorizontalScope();
+                    Text(src.url+"   "+src.seen.Split('T')[0]);
+                    if (!string.IsNullOrEmpty(src.markdown) && src.markdown!=selected.value &&
+                        Button("Copy "+src.platform,"Same words, original source formatting.",110))
+                        EditorGUIUtility.systemCopyBuffer=src.markdown;
+                }
             return selected;
         }
 
@@ -229,6 +331,8 @@ namespace Rycia.Toolbox
                     foreach (var (source,result) in reports)
                     {
                         fetchReports[source.url]=result;
+                        if (result.error!="" || result.choices.Count>0)
+                            foreach (var link in draft.links.Where(l=>StoreLink.Read(l)?.url==source.url)) openLinks.Add(link);
                         if (result.values.Count==0) continue;
                         if (result.adult)
                         {

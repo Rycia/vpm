@@ -44,8 +44,9 @@ namespace Rycia.Toolbox
         void EndEdit()
         {
             hasUnsavedChanges=dirty=false;
-            jinxxyInput=gumroadInput=manualValue=storePaste=imageAddress="";
+            jinxxyInput=gumroadInput=manualValue=imageAddress="";
             ClearDownloads();
+            openLinks.Clear(); folds.Remove("previewTextsource"); folds.Remove("previewTextlocal"); markdownCache.Clear();
             manualLink=null; fetchReports.Clear(); reading.Clear();
             preferences=null; edit=null; editingPart=null;
             revealed.Clear(); split.Clear(); scroll=Vector2.zero;
@@ -71,6 +72,14 @@ namespace Rycia.Toolbox
             scroll=Vector2.zero; editTab=0; lookup="";
             revealed.Clear();
         }
+        bool PrepareLinks(Product draft)
+        {
+            if (manualLink!=null && draft.links.Contains(manualLink) && !string.IsNullOrWhiteSpace(manualValue))
+            { openLinks.Add(manualLink); Info("In Links, choose Add to draft or Discard entry for the source text before saving."); return false; }
+            draft.links.RemoveAll(l=>string.IsNullOrWhiteSpace(l.url) && string.IsNullOrWhiteSpace(l.platform) && string.IsNullOrWhiteSpace(l.jinxxyId));
+            foreach (var link in draft.links) StoreLink.Normalize(link);
+            return true;
+        }
         bool Commit()
         {
             if (preferences!=null)
@@ -93,14 +102,11 @@ namespace Rycia.Toolbox
                 EndEdit(); Refresh(); return true;
             }
             if (edit==null) return true;
-            if (manualLink!=null && edit.links.Contains(manualLink) && !string.IsNullOrWhiteSpace(manualValue))
-            { Info("In Stores, add your source text to the draft or close the entry before saving."); return false; }
+            if (!PrepareLinks(edit)) return false;
             if (edit.tutorials.Any(t=>!Media.Video(t.url) && Media.YouTube(t.url)==null))
             { Info("Enter a YouTube video URL or choose a local video for each tutorial."); return false; }
             if (string.IsNullOrWhiteSpace(edit.name)) { Info("Enter a product name."); return false; }
             edit.contributors.RemoveAll(c=>string.IsNullOrWhiteSpace(c.name));
-            if (!ApplyStorePaste(edit)) return false;
-            foreach (var link in edit.links) StoreLink.Normalize(link);
             if (!SaveWithImages()) return false;
             editingPart.data=edit;
             foreach (var path in pendingImages.Keys.Where(Motion.Candidate)) editingPart.moving.Add(editingPart.Resolve(path));
@@ -156,41 +162,67 @@ namespace Rycia.Toolbox
         }
         void Rows<T>(List<T> list,string title,Action<T> fields) where T:class,new()
         {
-            Heading(title);
+            GUILayout.Space(4);
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                GUILayout.Label(title+"   "+list.Count,EditorStyles.miniBoldLabel);
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(Tip("+","Add to "+title),EditorStyles.toolbarButton,W(28)))
+                { list.Add(new T()); Changed(); GUIUtility.ExitGUI(); }
+            }
             foreach (var entry in list.ToArray())
             {
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
-                fields(entry);
-                if (Button("Remove entry")) { list.Remove(entry); Changed(); GUIUtility.ExitGUI(); }
+                using var line=new EditorGUILayout.HorizontalScope();
+                using (new EditorGUILayout.VerticalScope()) fields(entry);
+                if (Button("−","Remove from "+title,27)) { list.Remove(entry); Changed(); GUIUtility.ExitGUI(); }
             }
-            if (Button("+  Add entry","Add to "+title)) { list.Add(new T()); Changed(); }
+        }
+        void EditTabs()
+        {
+            string[] sections={"Product","Media","Licensing","Links","Files","Relationships","Dependencies","Merge / split","Purchases"};
+            int next=GUILayout.SelectionGrid(editTab,sections,position.width>=930?sections.Length:3,EditorStyles.miniButton);
+            if (next!=editTab)
+            {
+                editTab=next; scroll=Vector2.zero; revealed.Clear(); GUI.FocusControl(null); GUIUtility.ExitGUI();
+            }
+        }
+        void Pair(Action left,Action right)
+        {
+            if (position.width<740) { left(); right(); return; }
+            float previous=EditorGUIUtility.labelWidth;
+            try
+            {
+                EditorGUIUtility.labelWidth=112;
+                using var row=new EditorGUILayout.HorizontalScope();
+                using (new EditorGUILayout.VerticalScope(W((position.width-44)*.5f))) left();
+                GUILayout.Space(8);
+                using (new EditorGUILayout.VerticalScope()) right();
+            }
+            finally { EditorGUIUtility.labelWidth=previous; }
         }
         void EditGUI()
         {
-            string[] sections={"Product","Media","Licensing","Stores","Files","Relationships","Dependencies","Merge / split"};
-            int next=GUILayout.SelectionGrid(editTab,sections,position.width>740?8:4);
-            if (next!=editTab) { editTab=next; scroll=Vector2.zero; revealed.Clear(); }
             var d=edit;
             switch (editTab)
             {
                 case 0:
-                    Heading("Product information");
-                    Field("Product",ref d.name); Field("Main creator",ref d.creators,"Primary credit used to match listings. Add collaborators separately below.");
+                    GUILayout.Space(5);
+                    Pair(()=>Field("Product",ref d.name),()=>Field("Main creator",ref d.creators,"Primary credit used to match listings. Add collaborators separately below."));
                     if (Fold("credits","Additional creators & contributors  ("+d.contributors.Count+")"))
                         Rows(d.contributors,"Credits",credit=>{
                             Field("Name",ref credit.name,"Searchable contributor or co-creator name. Leave blank to omit.");
                             Field("Role",ref credit.role,"Optional credit, for example Creator, Textures, Rigging or Port.");
                         });
-                    Area("Description",ref d.description);
-                    Pick("Category",ref d.category,new[]{""}.Concat(settings.Categories));
-                    Pick("Compatibility",ref d.compatibility,new[]{""}.Concat(Filter.Compatibility));
-                    Text("Blank fields follow library defaults. Current defaults are "+editingPart.category+" · "+editingPart.compatibility);
-                    d.favorite=EditorGUILayout.Toggle(Tip("Favorite","Show this product in Favorites across projects."),d.favorite);
-                    Field("Version",ref d.version); DateField("Released",ref d.release); DateField("Updated",ref d.updated); DateField("Added",ref d.added);
+                    Pair(()=>Pick("Category",ref d.category,new[]{""}.Concat(settings.Categories)),
+                         ()=>Pick("Compatibility",ref d.compatibility,new[]{""}.Concat(Filter.Compatibility)));
+                    if (d.category=="" || d.compatibility=="") Text("Library defaults   ·   "+editingPart.category+"   ·   "+SDK(editingPart.compatibility));
+                    Pair(()=>Field("Version",ref d.version),()=>d.favorite=EditorGUILayout.Toggle(Tip("Favorite","Show this product in Favorites across projects."),d.favorite));
+                    EditDescription(ref d.description,"local");
+                    Heading("Tags");
                     Field("Manual tags",ref d.tags,"Comma separated, e.g. PC, VRCFury, Paid");
                     Field("Suppress tags",ref d.suppressed,"Hide inherited or detected tags, e.g. AudioLink, PC");
                     ToggleTag(ref d.tags,Filter.Adult,"Suggestive content. Hidden until the viewer confirms they are at least 18. Applies to the whole merged listing.");
-                    Text("Effective tags before edits  ·  "+string.Join(", ",page.tags));
                     if (Fold("tagpicker","Choose manual tags"))
                     {
                         foreach (var group in Filter.Groups(settings).Where(g=>g.Key is "Custom" or "Features" or "Platforms" or "Rendering" or "Library"))
@@ -202,15 +234,23 @@ namespace Rycia.Toolbox
                                 { if (has) tags.RemoveAll(t=>CI.Equals(t,tag)); else tags.Add(tag); d.tags=string.Join(", ",tags); }
                             }
                     }
-                    if (First(d.category,editingPart.category)=="Avatars")
+                    if (Fold("dates","Release dates"))
                     {
-                        Pick("PC rank",ref d.rankPC,Filter.Ranks);
-                        Pick("Quest rank",ref d.rankAndroid,Filter.Ranks);
-                        Pick("iOS rank",ref d.rankIOS,Filter.Ranks);
+                        Pair(()=>DateField("Released",ref d.release),()=>DateField("Updated",ref d.updated));
+                        DateField("Added",ref d.added);
                     }
-                    Area("Performance metrics",ref d.metrics);
-                    Area("Documentation",ref d.documentation);
-                    Area("Private notes",ref d.notes);
+                    if (Fold("ranks","Performance"))
+                    {
+                        if (First(d.category,editingPart.category)=="Avatars")
+                        {
+                            Pick("PC rank",ref d.rankPC,Filter.Ranks);
+                            Pick("Quest rank",ref d.rankAndroid,Filter.Ranks);
+                            Pick("iOS rank",ref d.rankIOS,Filter.Ranks);
+                        }
+                        Area("Performance metrics",ref d.metrics);
+                    }
+                    if (Fold("notes","Documentation & private notes"))
+                        Pair(()=>Area("Documentation",ref d.documentation),()=>Area("Private notes",ref d.notes));
                     break;
                 case 1: EditMedia(); break;
                 case 2:
@@ -236,14 +276,16 @@ namespace Rycia.Toolbox
                     });
                     break;
                 case 3:
-                    StorePanel(d);
+                    StorePanel(d); break;
+                case 8:
                     Text("Order attachments are copied locally on Save. Detaching keeps the saved file. No files are sent to stores.");
                     Rows(d.purchases,"Purchase records",p=>{
-                        Field("Acquired from",ref p.platform); DateField("Purchased",ref p.date);
+                        Pair(()=>Field("Acquired from",ref p.platform),()=>DateField("Purchased",ref p.date));
                         p.gift=EditorGUILayout.Toggle(Tip("Received as a gift","Includes items a client purchased for a commission."),p.gift);
                         Pick("Purchase license",ref p.tier,new[]{"","Personal","Commercial"});
                         Area("Purchase note",ref p.note);
-                        Field("Price",ref p.price,"Decimal amount, e.g. 12.50"); Field("Currency",ref p.currency); Field("Reference",ref p.reference);
+                        Pair(()=>Field("Price",ref p.price,"Decimal amount, e.g. 12.50"),()=>Field("Currency",ref p.currency));
+                        Field("Reference",ref p.reference);
                         PurchaseFiles(p,true);
                     });
                     break;

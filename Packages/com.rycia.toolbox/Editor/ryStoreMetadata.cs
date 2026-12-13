@@ -10,6 +10,9 @@ namespace Rycia.Toolbox
     internal sealed class StoreOrigin
     {
         public string platform="", url="", seen="";
+        // Store only variants that differ from the shared wording's preferred Markdown.
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string markdown;
         public bool manual, current=true;
         [Newtonsoft.Json.JsonIgnore] public int Rank => platform switch { "Jinxxy"=>0, "Gumroad"=>1, "BOOTH"=>2, RyciaShop.Platform=>3, _=>4 };
     }
@@ -41,7 +44,9 @@ namespace Rycia.Toolbox
         {
             if (field!=Description && field!="Summary" && field!="Terms") return value.Trim();
             var prose=Links.Replace(Plain(value),"$1").Normalize(NormalizationForm.FormKC);
-            return string.Join(" ",Tokens.Matches(prose).Cast<Match>().Select(m=>m.Value.ToUpperInvariant()));
+            prose=Regex.Replace(prose,@"(?m)^[ \t]*\d+[.)][ \t]+","");
+            string signature=string.Join(" ",Tokens.Matches(prose).Cast<Match>().Select(m=>m.Value.ToUpperInvariant()));
+            return signature=="" && field==Description?value:signature;
         }
         public static IEnumerable<StoreFact> Choices(Product d,string field) =>
             d.storeFacts.Where(f=>f.field==field && f.origins.Count!=0)
@@ -60,7 +65,7 @@ namespace Rycia.Toolbox
             foreach (var pair in values)
             {
                 if (string.IsNullOrWhiteSpace(pair.Value)) continue;
-                string field=pair.Key, value=pair.Value.Trim(), key=Signature(field,value);
+                string field=pair.Key, value=field==Description?pair.Value:pair.Value.Trim(), key=Signature(field,value);
                 if (key.Length==0) { if (manual) throw new ArgumentException(); continue; }
                 StoreFact match=null;
                 foreach (var fact in d.storeFacts.Where(f=>f.field==field))
@@ -74,9 +79,25 @@ namespace Rycia.Toolbox
                     d.storeFacts.Add(match);
                 }
                 match.origins.RemoveAll(o=>o.url==url && o.platform==platform && o.manual==manual);
-                match.origins.Add(new StoreOrigin { platform=platform,url=url,manual=manual,seen=now });
+                match.origins.Add(new StoreOrigin { platform=platform,url=url,manual=manual,seen=now,markdown=field==Description && value!=match.value?value:null });
+                if (field==Description) UpdateMarkdown(d);
             }
             foreach (var field in values.Keys.Where(Maps)) Apply(d,field,false);
+        }
+
+        static void UpdateMarkdown(Product d)
+        {
+            foreach (var fact in Choices(d,Description).Where(f=>!f.pinned))
+            {
+                var preferred=fact.Best.markdown;
+                if (string.IsNullOrEmpty(preferred)) continue;
+                foreach (var source in fact.origins)
+                {
+                    var original=source.markdown??fact.value;
+                    source.markdown=original==preferred?null:original;
+                }
+                fact.value=preferred;
+            }
         }
 
         public static bool Maps(string field)=>field is Description or "Name" or "Creator" or "Released" or "Updated" or "Version";
@@ -87,6 +108,7 @@ namespace Rycia.Toolbox
         public static void Select(Product d,string field,StoreFact choice)
         {
             foreach (var fact in Choices(d,field)) fact.pinned=fact==choice;
+            if (field==Description) UpdateMarkdown(d);
             if (Maps(field)) Apply(d,field,true);
         }
         static void Apply(Product d,string field,bool explicitChoice)

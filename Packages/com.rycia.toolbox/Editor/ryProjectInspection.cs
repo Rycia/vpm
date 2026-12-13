@@ -41,7 +41,6 @@ namespace Rycia.Toolbox
         {
             if (page.packages.Count==0) return;
             using var disabled=new EditorGUI.DisabledScope(Busy);
-            if (Button("Check installation","Inspect package data, locate moved files, compare content and .meta hashes")) Queue(page.packages,true);
             if (Fold("where"+page.Data.id,"Installation folders"))
             {
                 Text("Optional per-project search folders for moved or reimported copies. Unity controls the actual import destination.");

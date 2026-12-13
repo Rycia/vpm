@@ -105,6 +105,14 @@ Add **Prefabs** and **Avatars** as separate library paths with their matching de
 - **Mixed libraries** can use multiple paths. The deepest enabled path supplies the defaults. **Inherit parent tags** can keep broader tags. Disabling a nested path lets the parent scan that folder again.
 - **Default tags** accept comma-separated values such as `Lighting, Props`. **Exclude** accepts patterns such as `*.tmp, Backup*, Sources/*.png`. Keep the existing exclusions you still need. Patterns with a slash match paths relative to the library folder.
 
+## Product view and editing
+
+The header shows credits, installation status and up to two rows of tags. **Show more…** reveals the remaining tags and **Show less…** folds them away. Below the header, **Packages**, **Dependencies**, **Information** and **3D** use the full window width. Open a dependency row for the installed version, alternatives and source. Expand **VCC / ALCOM repositories** to check individual listings.
+
+The cards below these tabs group related products by what they do. For example, link a jacket to an avatar with **Edit Mode > Relationships > +** and choose **Add-on For**. The jacket appears under **For this asset** on the avatar, and the avatar appears under **Add-on for** on the jacket. Click a card to open it or use the star to favorite it.
+
+In **Edit Mode**, the tabs stay visible as you scroll. **Product** holds the description, tags, dates, performance and notes. **Links** holds web addresses and source comparisons, **Licensing** holds terms and keys, and **Purchases** holds receipts, gifts and order notes. Changes stay in the draft across tabs until you choose **Save** or **Cancel**.
+
 ## Store connections
 
 **If you bought an asset, start here.** You can save the public product link, enter details and [attach a receipt](#purchase-attachments) without setting up a developer account. A product license key belongs under **Edit Mode > Licensing**. It cannot connect a store.
@@ -118,13 +126,21 @@ Add **Prefabs** and **Avatars** as separate library paths with their matching de
 
 ### Add a link and save product details
 
-1. Open the product and click **Store information…**, or open **Edit Mode > Stores**. For a grouped listing, choose the location you want to update. Each location keeps its own links.
-2. Paste one or several addresses into **Product links** and click **+ Add links**. Separate them with spaces, commas or new lines, or paste a JSON array of strings. For example, paste `jinxxy.com/Rycia/sombre rycia-soulblight.net/shop/sombre/` to create two editable rows. The Toolbox supplies the secure prefix and skips duplicate product links. You can also use **Store & documentation links > + Add entry** for individual links. Avoid order pages, private downloads and login links.
-3. Check that the store name appears below the URL. Use **+ Enter source details** to add information manually. Choose **Source field**, type text you have permission to save and click **Add to draft**. Use `YYYY-MM-DD` for dates.
+1. Open the product and click **Edit links…**, or open **Edit Mode > Links**. For a grouped listing, choose the location you want to update. Each location keeps its own links.
+2. Click **+** beside **Store links** and paste the product address. Click a row to expand or collapse it, or **−** to remove it. Documentation, creator, license and other links each have a separate section. Only store links participate in listing lookups.
+3. For several storefronts for the same listing, copy their addresses and click **Paste links**. Use spaces, commas, new lines or a JSON array of strings. For example, copy `jinxxy.com/Rycia/sombre rycia-soulblight.net/shop/sombre/` to create two rows. The Toolbox supplies the secure prefix and skips duplicates. Avoid order pages, private downloads and login links.
 4. For public or authorized lookups, click **Refresh store info**. Review the result under each link. This action contacts stores. The circular refresh arrow in the main browser only rescans your local library.
 5. Compare the returned values, then click **Save** to keep the draft or **Cancel** to discard it. A failed lookup leaves previous values available. You can reopen **Information > Compare store information** to read alternatives later.
 
-Use the public page address. These examples show the expected shapes.
+### Descriptions and Markdown
+
+Expand a supported store link. Copy the description as Markdown, click **Paste Markdown**, check **Preview**, then choose **Add to draft** and **Save**. For other fields, choose **Enter source details** and select a field. Dates use `YYYY-MM-DD`. Only save text you have permission to keep.
+
+**Product > Description** also accepts Markdown directly. **Copy Markdown** copies the complete source even when the preview is shortened. The Unity preview shows common formatting such as headings, emphasis and lists. It displays link labels and image placeholders without loading remote files. For complex tables or nested formatting, check the source in **Edit text**. Gumroad rich text is converted to Markdown on refresh. Refresh older listings to retrieve formatting that earlier versions discarded.
+
+When two stores use identical wording with different formatting, expand **Compare store information > Description**. Use **Copy Markdown** for the preferred source or the store-specific copy button for an alternate format.
+
+### Example public links
 
 | Store | Example URL |
 | --- | --- |
@@ -154,7 +170,7 @@ In **Rycia > Toolbox**, click the gear and expand **Store connections · API cre
 2. Select the product read permission (`products_read`). Leave unrelated permissions off.
 3. Copy the key into **Jinxxy API key** in the Toolbox and click **Save**.
 4. [Add one of your product links](#add-a-link-and-save-product-details) and click **Refresh store info**. If the URL ends with a custom name, select the matching entry under **My products** and refresh again. You can also enter **Jinxxy product ID** directly.
-5. Verify that the product matches and save the draft. The picker searches up to 10 pages of 50 products. This integration does not import Jinxxy descriptions. Use **Enter source details** for your own text.
+5. Verify that the product matches and save the draft. The picker searches up to 10 pages of 50 products. The [Jinxxy creator API](https://api.creators.jinxxy.com/v1/openapi.json) returns listing details for that ID. Copy your description separately from the creator dashboard and use **Paste Markdown**.
 
 ### Gumroad
 
@@ -202,7 +218,7 @@ Choose **Received as a gift** if someone supplied the asset. Record the purchase
 
 An attached Rycia shop product link defaults the license to **Rycia's License** with the [latest personal terms](https://rycia-soulblight.net/license/latest/terms-of-use-personal/). Set your own **License type** or **Terms URL** in **Edit Mode > Licensing** when a different agreement applies. Verify the terms of your purchase, especially for commercial use.
 
-Under **Edit Mode > Stores > Purchase records**, add a purchase or edit an existing one. Click **Attach files** or drag one or more local files from Explorer onto the drop area. **Save** copies the files into the private purchases directory. The original stays in place. **Cancel** discards pending attachments.
+Under **Edit Mode > Purchases > Purchase records**, add a purchase or edit an existing one. Click **Attach files** or drag one or more local files from Explorer onto the drop area. **Save** copies the files into the private purchases directory. The original stays in place. **Cancel** discards pending attachments.
 
 Expand **Information > Acquisition history** to preview images, open supported files or reveal them in Explorer. **Detach** removes the reference when saved and leaves any saved copy on disk. Use Reveal before detaching if you want to manage that copy. Files are stored unencrypted. Keep both the sidecars and the purchases folder private. The Toolbox excludes this directory from scanning and keeps attachment previews out of the disk thumbnail cache.
 

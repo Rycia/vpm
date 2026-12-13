@@ -251,7 +251,7 @@ namespace Rycia.Toolbox
             using (new EditorGUI.DisabledScope(split.Count==0 || edit.selection.Count>0))
                 if (Button("Split selected packages…") && EditorUtility.DisplayDialog(Title,"Save edits and create an independent listing for the selected files?","Save and split","Cancel"))
                 {
-                    if (!ApplyStorePaste(edit)) return;
+                    if (!PrepareLinks(edit)) return;
                     if (pendingImages.Count>0 || edit.purchases.Any(p=>p.attachments.Any(f=>f.pending!="")))
                     {
                         if (!SaveWithImages()) return;

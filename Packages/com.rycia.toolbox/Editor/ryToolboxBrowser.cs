@@ -472,10 +472,10 @@ namespace Rycia.Toolbox
             }
         }
         static Color InstalledGreen => EditorGUIUtility.isProSkin ? new Color(.39f,.91f,.57f) : new Color(.05f,.42f,.18f);
-        void Card(Listing item,Rect rect,bool overGrid)
+        void Card(Listing item,Rect rect,bool overGrid,bool forceGrid=false)
         {
             var data=item.Data;
-            bool compact=settings.list;
+            bool compact=settings.list && !forceGrid;
             var e=Event.current;
             var star=new Rect(rect.xMax-28,rect.y+5,23,22);
             if (rect.Contains(e.mousePosition) && e.type==EventType.ContextClick)
