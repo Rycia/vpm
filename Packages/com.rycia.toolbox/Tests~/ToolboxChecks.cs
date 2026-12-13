@@ -388,30 +388,53 @@ namespace Rycia.Toolbox
             var f=new Filter {query="Robin"};
             int Results()=>f.Results(catalog,new Dictionary<string,long>()).Count();
             Expect(Results()==0 && !f.Allowed(catalog.Find(one.data.id)),"one flagged variant hides the entire group");
-            f.Cycle("Content","NSFW");
-            Expect(!f.ShowAdult && Results()==0,"unconfirmed content cannot be enabled");
-            f.Restore(true); f.Cycle("Content","NSFW");
-            Expect(f.ShowAdult && Results()==1,"confirmed content visible after opt-in");
+            Expect(Filter.Warnings.Select(f.WarningState).SequenceEqual(new[]{-1,0,-1,0,-1}),
+                "NSFW, Suggestive and Violent default to negative, Epileptic and Horror to neutral");
+            f.Cycle(Filter.Content,Filter.Adult);
+            f.Remove(Filter.AdultKey);
+            Expect(!f.ShowAdult && Results()==0,"Unconfirmed NSFW cannot be enabled by cycling or removing a chip");
+            f.Restore(true); f.Cycle(Filter.Content,Filter.Adult);
+            f.query="";
+            Expect(f.ShowAdult && f.WarningState(Filter.Adult)==0 && Results()==catalog.items.Count,
+                "Neutral NSFW shows ordinary and flagged listings together");
+            f.Cycle(Filter.Content,Filter.Adult);
+            Expect(f.WarningState(Filter.Adult)==1 && Results()==1,"Positive NSFW shows only matching listings");
             var restored=Store.Parse<Filter>(Store.Json(f));
             restored.Restore(false);
-            Expect(!restored.ShowAdult && !restored.states.ContainsKey(Filter.AdultKey),"new session resets sensitive filter");
+            Expect(!restored.ShowAdult && restored.WarningState(Filter.Adult)==-1,"New session resets positive NSFW");
             f.Remove(Filter.AdultKey);
-            Expect(Results()==0 && f.adultConfirmed,"removing content chip hides product and keeps session confirmation");
+            Expect(Results()==catalog.items.Count && f.adultConfirmed,"Removing positive warning chip restores neutral");
+            var sameSession=Store.Parse<Filter>(Store.Json(f));
+            sameSession.Restore(true);
+            Expect(sameSession.ShowAdult && sameSession.WarningState(Filter.Adult)==0,"Neutral NSFW survives reload within a confirmed session");
+            sameSession.Restore(false);
+            Expect(!sameSession.ShowAdult,"Neutral NSFW resets for a new session");
             var warnings=Filter.Groups(new Settings {tags="epileptic, Horror, Violent, Suggestive, NSFW, Handmade"});
             Expect(warnings[Filter.Content].Length==5 && warnings["Custom"].SequenceEqual(new[]{"Handmade"}),
                 "Content warnings appear once outside custom tags");
             var saved=new Filter {adultOnly=true};
             saved.states["Content|NSFW"]=1;
             saved.Restore(true);
-            Expect(saved.ShowAdult && saved.states.ContainsKey("Only|NSFW"),"Legacy NSFW opt-in and Only migrate together");
+            Expect(saved.WarningState(Filter.Adult)==1 && saved.states.Count==0,"Legacy NSFW opt-in and Only migrate together");
             saved.Restore(false);
             Expect(!saved.ShowAdult && saved.states.Count==0,"New session clears migrated NSFW state");
+            var previous=new Filter();
+            previous.states[Filter.AdultKey]=1;
+            previous.states["Only|Horror"]=1;
+            previous.states["Content Warnings|Suggestive"]=1;
+            previous.states["Content Warnings|Epileptic"]=-1;
+            previous.Restore(true);
+            Expect(previous.states.Count==0 && Filter.Warnings.Select(previous.WarningState).SequenceEqual(new[]{0,-1,0,1,-1}),
+                "Migrates old visibility and Only buttons to independent warning states");
+            f=new Filter {query="Robin"};
             two.data.tags="horror, Epileptic";
             catalog.Build(scan);
             var flagged=catalog.Find(one.data.id);
             Expect(Results()==1 && flagged.Flashing && !flagged.Sensitive && flagged.Obscure(new Settings()),
                 "Horror and flashing warnings show by default with blur and static previews");
             Expect(!flagged.Obscure(new Settings {blurWarnings=false}),"Other warning blur has an independent switch");
+            f.Cycle(Filter.Content,"Horror");
+            Expect(Results()==1 && f.WarningState("Horror")==1,"Neutral warning cycles to positive");
             f.Cycle(Filter.Content,"Horror");
             Expect(Results()==0 && !f.Allowed(flagged),"Disabling a visible warning hides the entire merged listing");
             f.Remove(Filter.Content+"|Horror");
@@ -423,11 +446,19 @@ namespace Rycia.Toolbox
             Expect(Results()==0,"An inherited warning still blocks an otherwise enabled product");
             f.Cycle(Filter.Content,"Violent");
             Expect(Results()==1 && !f.ShowAdult,"Enabling both warnings does not unlock 18+ products");
-            f.states["Only|Horror"]=1;
-            f.query="";
-            Expect(Results()==1 && f.Allowed(catalog.Find(a.data.id)),"Only warning filter narrows results without blocking navigation");
             f.Cycle(Filter.Content,"Horror");
-            Expect(!f.states.ContainsKey("Only|Horror"),"Hiding a warning also clears Only");
+            f.query="";
+            Expect(Results()==1 && f.Allowed(catalog.Find(a.data.id)),"Positive warning filters results without blocking navigation");
+            other.data.tags="Epileptic";
+            catalog.Build(scan);
+            f.Cycle(Filter.Content,Filter.Flashing);
+            Expect(Results()==2,"Multiple positive warnings match either warning");
+            f.Cycle(Filter.Content,"Horror");
+            f.Cycle(Filter.Content,"Suggestive");
+            Expect(Results()==1,"Negative warnings override positive matches");
+            f.Cycle(Filter.Content,"Horror");
+            Expect(Results()==2 && f.WarningState("Horror")==0,"Negative warning returns to neutral");
+            other.data.tags="";
             one.data.suppressed="violent";
             catalog.Build(scan);
             Expect(!catalog.Find(one.data.id).warnings.Contains("Violent"),"Inherited warnings respect local suppression");
@@ -802,6 +833,11 @@ namespace Rycia.Toolbox
             Expect(catalog.items.Count==2 && catalog.Find(pending.data.id)==null && addon.data.relations.Count==1 && Directory.GetFiles(future).Length==0,"Empty folder relationship stays off shelf and duplicate links collapse");
             catalog.Build(scan,settings,true);
             Expect(catalog.Find(addon.data.id).packages.Count==2 && catalog.Find(addon.data.id).Present,"Opting in restores restricted package and installation");
+            var restrictedFilter=new Filter {adultConfirmed=true};
+            restrictedFilter.Cycle(Filter.Content,Filter.Adult);
+            restrictedFilter.Cycle(Filter.Content,Filter.Adult);
+            Expect(restrictedFilter.Results(catalog,new Dictionary<string,long>()).Single()==catalog.Find(addon.data.id),
+                "Positive NSFW includes listings with a restricted variant");
             File.WriteAllText(Path.Combine(future,"new.unitypackage"),"sample");
             catalog.Build(Read());
             Expect(catalog.Find(pending.data.id).incoming.Single().Data.id==addon.data.id,"Placeholder relationship activates when files arrive");

@@ -1,7 +1,7 @@
 {
   "name": "com.rycia.toolbox",
   "displayName": "Rycia's Toolbox",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "unity": "2022.3",
   "description": "Browse, organize and inspect local Unity packages, track purchases and check installations in the Windows Unity Editor.",
   "author": {

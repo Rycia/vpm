@@ -433,38 +433,51 @@ namespace Rycia.Toolbox
         public string query="", category="", scope="Auto", platform="PC", sort="Newest first";
         public bool all, adultOnly;
         [Newtonsoft.Json.JsonIgnore] public bool adultConfirmed;
-        public bool ShowAdult=>adultConfirmed && states.TryGetValue(AdultKey,out int n) && n==1;
-        public bool VisibleWarning(string tag)
+        // Missing values use the profile defaults. A stored 0 explicitly allows a
+        // normally hidden warning alongside ordinary products.
+        public Dictionary<string,int> warningStates=new();
+        public int WarningState(string tag)
         {
-            if (tag==Adult) return ShowAdult;
-            return states.TryGetValue(Content+"|"+tag,out int n) ? n==1 : DefaultVisible(tag);
+            if (tag==Adult && !adultConfirmed) return -1;
+            return warningStates.TryGetValue(tag,out int value) ? value : DefaultVisible(tag)?0:-1;
         }
+        public bool ShowAdult=>WarningState(Adult)>=0;
         public bool Allowed(Listing item)
         {
             if (item==null) return false;
             foreach (string tag in item.warnings)
-                if (!VisibleWarning(tag)) return false;
+                if (WarningState(tag)<0) return false;
             return true;
         }
         public void Remove(string key)
         {
-            states.Remove(key);
             if (key.StartsWith(Content+"|",StringComparison.Ordinal))
-                states.Remove("Only|"+key.Substring(Content.Length+1));
+            {
+                var tag=key.Substring(Content.Length+1);
+                if (tag!=Adult || adultConfirmed) warningStates[tag]=0;
+            }
+            else states.Remove(key);
         }
         public void Restore(bool confirmed)
         {
             adultConfirmed=confirmed;
+            // Migrate the original Content filter and the separate 1.9.2 Only buttons.
             if (states.TryGetValue("Content|NSFW",out int previous))
             {
                 states.Remove("Content|NSFW");
-                if (previous==1) states[AdultKey]=1;
+                states[AdultKey]=previous;
             }
-            if (adultOnly && ShowAdult) states["Only|NSFW"]=1;
+            foreach (string tag in Warnings)
+            {
+                string key=Content+"|"+tag, only="Only|"+tag;
+                if (states.TryGetValue(key,out int old)) warningStates[tag]=old>0?0:-1;
+                if (WarningState(tag)>=0 && (states.ContainsKey(only) || (tag==Adult && adultOnly)))
+                    warningStates[tag]=1;
+                states.Remove(key);
+                states.Remove(only);
+            }
             adultOnly=false;
-            if (!confirmed) Remove(AdultKey);
-            foreach (string warning in Warnings)
-                if (!VisibleWarning(warning)) states.Remove("Only|"+warning);
+            if (!confirmed) warningStates.Remove(Adult);
             category=Category(category);
             foreach (var pair in states.ToList())
             {
@@ -483,10 +496,8 @@ namespace Rycia.Toolbox
             if (group==Content)
             {
                 if (tag==Adult && !adultConfirmed) return;
-                string warningKey=Content+"|"+tag;
-                bool show=!VisibleWarning(tag);
-                Remove(warningKey);
-                if (show!=DefaultVisible(tag)) states[warningKey]=show?1:-1;
+                int current=WarningState(tag);
+                warningStates[tag]=current==1?-1:current+1;
                 return;
             }
             if (group=="Product type") tag=Category(tag);
@@ -517,11 +528,15 @@ namespace Rycia.Toolbox
         public IEnumerable<Listing> Results(Catalog catalog,Dictionary<string,long> viewed)
         {
             var target=scope=="Auto" ? catalog.project : scope;
-            var groups=states.Where(x=>!x.Key.StartsWith(Content+"|",StringComparison.Ordinal)).Select(x=>(key:x.Key.Split(new[]{'|'},2),state:x.Value)).Where(x=>x.key.Length==2).GroupBy(x=>x.key[0]).ToArray();
+            var included=Warnings.Where(tag=>WarningState(tag)>0).ToArray();
+            var groups=states.Select(x=>(key:x.Key.Split(new[]{'|'},2),state:x.Value)).Where(x=>x.key.Length==2).GroupBy(x=>x.key[0]).ToArray();
             var tokens=Titles.Tokens(query);
             bool Matches(Listing item)
             {
                 if (!Allowed(item)) return false;
+                // A mixed product can match +NSFW without hiding its safe version under −NSFW.
+                if (included.Length>0 && !included.Any(tag=>tag==Adult
+                    ? item.Sensitive || item.HasRestricted : Array.IndexOf(item.warnings,tag)>=0)) return false;
                 if ((target=="Avatars" || target=="Worlds") && item.main.Compatibility!="Universal" && item.main.Compatibility!=target+" only") return false;
                 if (category=="Favorites" ? !item.tags.Contains("Favorites") : category!="" && category!=item.main.Category) return false;
                 foreach (var group in groups)

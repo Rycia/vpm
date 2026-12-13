@@ -199,18 +199,20 @@ namespace Rycia.Toolbox
         double slideTime;
         string tagQuery="";
         GUIStyle cardName, muted, sidebarButton;
+        bool ConfirmAdult()
+        {
+            if (!SessionState.GetBool(AgeKey,false))
+            {
+                if (!EditorUtility.DisplayDialog(Title,"These products may contain suggestive imagery. Are you 18 or older?",
+                    "Yes, I’m 18 or older","No")) return false;
+                SessionState.SetBool(AgeKey,true);
+            }
+            filter.adultConfirmed=true;
+            return true;
+        }
         void CycleTag(string group,string tag)
         {
-            if (group==Filter.Content && tag==Filter.Adult && !filter.ShowAdult)
-            {
-                if (!SessionState.GetBool(AgeKey,false))
-                {
-                    if (!EditorUtility.DisplayDialog(Title,"These products may contain suggestive imagery. Are you 18 or older?",
-                        "Yes, I’m 18 or older","No")) return;
-                    SessionState.SetBool(AgeKey,true);
-                }
-                filter.adultConfirmed=true;
-            }
+            if (group==Filter.Content && tag==Filter.Adult && !filter.ShowAdult && !ConfirmAdult()) return;
             filter.Cycle(group,tag);
             Results();
         }
@@ -222,7 +224,12 @@ namespace Rycia.Toolbox
             var labels=new List<(string key,string title)>();
             if (filter.category!="") labels.Add((null,filter.category));
             foreach (var kv in filter.states)
-                labels.Add((kv.Key,(kv.Key.StartsWith("Only|",StringComparison.Ordinal)?"Only ":kv.Value>0?"+ ":"− ")+Words.Caption(kv.Key.Substring(kv.Key.IndexOf('|')+1))));
+                labels.Add((kv.Key,(kv.Value>0?"+ ":"− ")+Words.Caption(kv.Key.Substring(kv.Key.IndexOf('|')+1))));
+            foreach (string tag in Filter.Warnings)
+            {
+                int value=filter.WarningState(tag);
+                if (value!=0) labels.Add((Filter.Content+"|"+tag,(value>0?"+ ":"− ")+tag));
+            }
             if (labels.Count==0)
             {
                 GUI.Label(row,"All Assets",EditorStyles.centeredGreyMiniLabel);
@@ -230,6 +237,7 @@ namespace Rycia.Toolbox
             }
             void ClearOne(string key)
             {
+                if (key==Filter.AdultKey && !filter.ShowAdult && !ConfirmAdult()) return;
                 if (key==null) filter.category="";
                 else filter.Remove(key);
                 Results();
@@ -317,7 +325,7 @@ namespace Rycia.Toolbox
                     if (size!=settings.cardSize) { settings.cardSize=size; sizeChanged=true; }
                 }
                 if (!oneRow) GUILayout.FlexibleSpace();
-                if (Button("Clear filters","Reset search, filters and automatic project scope",oneRow?clearFilters:85))
+                if (Button("Clear filters","Reset search, project scope and filters, including the default content warnings.",oneRow?clearFilters:85))
                 { filter=new Filter {sort=filter.sort,adultConfirmed=SessionState.GetBool(AgeKey,false)}; GUI.FocusControl(null); GUI.changed=true; }
             }
             if (sizeChanged && Event.current.rawType==EventType.MouseUp) { TrySave(settings); sizeChanged=false; }
@@ -487,28 +495,15 @@ namespace Rycia.Toolbox
                 }
                 foreach (var tag in matches)
                 {
-                    if (group.Key==Filter.Content)
-                    {
-                        bool show=filter.VisibleWarning(tag);
-                        string key="Only|"+tag;
-                        bool only=filter.states.ContainsKey(key);
-                        using var row=new EditorGUILayout.HorizontalScope();
-                        string tip=Filter.WarningText(tag)+(Filter.DefaultVisible(tag)?" Shown by default.":" Hidden by default.");
-                        if (EditorGUILayout.ToggleLeft(Tip(tag,tip),show,W(width-92))!=show) CycleTag(group.Key,tag);
-                        using (new EditorGUI.DisabledScope(!filter.VisibleWarning(tag)))
-                        {
-                            if (GUILayout.Toggle(only,Tip("Only","Limit results to the selected warning types. Other hidden warnings still apply."),EditorStyles.miniButton,W(53))!=only)
-                            {
-                                if (only) filter.Remove(key); else filter.states[key]=1;
-                                Results();
-                            }
-                        }
-                        continue;
-                    }
+                    bool warning=group.Key==Filter.Content;
                     filter.states.TryGetValue(group.Key+"|"+tag,out int value);
+                    if (warning) value=filter.WarningState(tag);
+                    string tip=warning
+                        ? Filter.WarningText(tag)+"\n− Hide   · Show alongside other results   + Match this warning"
+                        : Words.Caption(tag)+"  ·  Include → Exclude → Neutral";
                     var old=GUI.backgroundColor;
                     if (value!=0) GUI.backgroundColor=value>0 ? new Color(.48f,.9f,.73f) : new Color(1f,.55f,.44f);
-                    if (GUILayout.Button(Tip((value==1 ? "+  " : value<0 ? "−  " : "·  ")+Words.Caption(tag),Words.Caption(tag)+"  ·  Include → Exclude → Neutral"),button,W(width-33)))
+                    if (GUILayout.Button(Tip((value==1 ? "+  " : value<0 ? "−  " : "·  ")+Words.Caption(tag),tip),button,W(width-33)))
                     { CycleTag(group.Key,tag); }
                     GUI.backgroundColor=old;
                 }

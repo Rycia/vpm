@@ -326,21 +326,29 @@ The strip below the sort controls keeps a fixed height. Click any active categor
 
 In **Edit Mode > Basic Information**, set the main creator, then expand **Additional Creators & Contributors** to add named collaborators and optional roles. Existing comma-separated credits remain searchable. Saving in the editor converts the additional names into credit rows. The main creator determines automatic matches.
 
-**Mixed packages.** In **Edit Mode > Files & Listings**, expand a package and check **NSFW package**. After saving, the regular listing remains visible with a notice. The restricted archive stays hidden until you include **Content Warnings > NSFW**. Enable that filter to edit or unmark the archive later. Keep shared covers and descriptions safe for the regular listing. The package flag applies to the archive, and does not classify a shared gallery or hide files in Windows Explorer.
+**Mixed packages.** In **Edit Mode > Files & Listings**, expand a package and check **NSFW package**. After saving, the regular listing remains visible with a notice. Set **Content Warnings → NSFW** to neutral or positive to see, edit or unmark the restricted archive. A positive NSFW filter also finds products with a restricted variant. Keep shared covers and descriptions safe for the regular listing. The package flag applies to the archive, and does not classify a shared gallery or hide files in Windows Explorer.
 
 ### Content warnings
 
 In **Edit Mode → Basic Information → Content Warnings**, check every warning that applies to your product, then save. You can also put a warning in a library folder’s default tags. A warning on any location applies to the merged listing.
 
-In the sidebar, open **Content Warnings**. Check a warning to allow those products alongside regular results. Choose **Only** to narrow the results to one or more selected warning types. Products stay hidden until you allow every warning they carry. **Clear filters** restores the defaults.
+Open **Content Warnings** in the sidebar. Click a warning to cycle through three states.
 
-| Warning | Default visibility | Preview behavior |
+| State | What you see |
+| --- | --- |
+| **− Negative** | Hide products carrying this warning. |
+| **· Neutral** | Show these products alongside ordinary results. |
+| **+ Positive** | Show only products carrying this warning. |
+
+Multiple positive warnings match **any** of the selected warnings. A negative warning always wins. For example, **+ Horror** and **− Violent** finds horror products that are not marked violent. Click a filter chip above the results to return that warning to neutral. **Clear filters** restores the defaults below.
+
+| Warning | Default | Behavior |
 | --- | --- | --- |
-| NSFW | Hidden | The first opt-in asks whether you are at least 18. You can retry after declining. Confirmation lasts for the current Unity session. |
-| Epileptic | Shown | Hover reveals a still image. Animated previews stay paused because the content may include flashing lights or rapid patterns. |
-| Suggestive | Hidden | Enable to show products marked for suggestive imagery or themes. |
-| Horror | Shown | Disable to hide products marked for frightening imagery. |
-| Violent | Hidden | Enable to show products marked for violence or injury. |
+| NSFW | − Negative | Moving out of negative asks you to confirm you are 18 or older once per Unity session. Declining keeps it negative. You can retry. |
+| Epileptic | · Neutral | Hover reveals a still image. Animated previews stay paused because the content may include flashing lights or rapid patterns. |
+| Suggestive | − Negative | Use neutral to include suggestive themes or imagery. |
+| Horror | · Neutral | Use negative to hide frightening imagery. |
+| Violent | − Negative | Use neutral to include depictions of violence or injury. |
 
 Visible products with warnings have a badge and a blurred thumbnail. Hover to reveal the preview gradually. In **Settings**, **Blur NSFW thumbnails until hovered** and **Blur other content warnings until hovered** work independently. When a product has both types of warning, either applicable switch keeps the thumbnail blurred.
 

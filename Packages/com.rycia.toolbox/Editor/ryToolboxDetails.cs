@@ -135,7 +135,7 @@ namespace Rycia.Toolbox
             if (wide) EditorGUILayout.EndHorizontal();
             if (!media || !wide) TagChips(position.width-40);
             if (page.HasRestricted && !filter.ShowAdult)
-                EditorGUILayout.HelpBox("An NSFW package is available. Enable NSFW products under Content Warnings to show it.",MessageType.Info);
+                EditorGUILayout.HelpBox("An NSFW package is available. Set NSFW to neutral or positive under Content Warnings to show it.",MessageType.Info);
             if (!string.IsNullOrWhiteSpace(d.description) && Fold("description"+d.id,"Description",d.description.Length<=550))
             {
                 var description=Metadata.Preferred(d,Metadata.Description);
