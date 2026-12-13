@@ -18,12 +18,10 @@ a:hover,.subtle:hover { color:var(--cyan) }
 .symbols { display:none }
 svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:none }
 header,nav,footer,.links,.actions,.tools,.title,.meta,.copyrow { display:flex; align-items:center; gap:12px }
-header,.tools,.links,footer { justify-content:space-between }
-header { height:80px }
+.tools,.links,footer { justify-content:space-between }
+header { height:58px; justify-content:flex-end }
 nav { gap:30px; color:#d9dfed }
 a,button { display:inline-flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:14px }
-.brand { font-size:25px; letter-spacing:-.8px; font-weight:720; gap:10px }
-.brand img { width:34px; height:34px }
 .hero { isolation:isolate; position:relative; display:flex; align-items:center; justify-content:flex-end;
   min-height:clamp(325px,31vw,368px); border-radius:22px; overflow:hidden; background:#101426;
   box-shadow:0 18px 55px #03031328 }
@@ -109,10 +107,8 @@ dialog .links { margin:8px 0 0; padding-bottom:0; color:var(--cyan) }
   .intro { width:auto; padding:clamp(174px,42vw,286px) 6% 26px }
   .intro p { max-width:unset }
   h1 { margin:8px 0 10px }
-  header { height:68px }
+  header { height:52px }
   nav { gap:17px }
-  .brand { font-size:21px; gap:6px }
-  .brand img { width:30px }
   .tools { margin:24px 0 15px }
   .actions { margin-top:20px }
   .button { padding:0 13px; font-size:14px; flex:1 }
