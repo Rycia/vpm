@@ -116,7 +116,7 @@ namespace Rycia.Toolbox
                 return;
             }
             var part=job.queue.Dequeue();
-            if (!job.showAdult && catalog.Find(part.data.id)?.Sensitive==true) return;
+            if (!filter.Allowed(catalog.Find(part.data.id))) return;
             var original=part.data;
             var copy=Store.Copy(original);
             var packages=part.packages.Where(p=>!p.info.nsfw || job.showAdult).ToArray();

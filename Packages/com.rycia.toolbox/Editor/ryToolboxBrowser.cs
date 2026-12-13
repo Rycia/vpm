@@ -12,17 +12,25 @@ namespace Rycia.Toolbox
         readonly Dictionary<string,Texture2D> cache=new();
         readonly LinkedList<string> recent=new();
         readonly Dictionary<string,Task<byte[]>> requests=new();
-        public Texture2D Get(string path,int edge,Limits limits,bool privateImage=false,bool gray=false)
+        public Texture2D Get(string path,int edge,Limits limits,bool privateImage=false,bool gray=false,bool blur=false)
         {
             if (string.IsNullOrEmpty(path)) return null;
-            var id=(gray?"gray|":"")+(privateImage?"private|":"")+edge+"|"+path;
+            var id=(blur?"blur|":"")+(gray?"gray|":"")+(privateImage?"private|":"")+edge+"|"+path;
             if (cache.TryGetValue(id,out var image))
             {
                 recent.Remove(id); recent.AddLast(id);
                 return image;
             }
             if (requests.Count<2 && !requests.ContainsKey(id))
-                requests[id]=Task.Run(()=> { try { var bytes=Images.Load(path,edge,limits,!privateImage); return gray?Images.Gray(bytes):bytes; } catch { return null; } });
+                requests[id]=Task.Run(()=>{
+                    try
+                    {
+                        var bytes=Images.Load(path,edge,limits,!privateImage);
+                        if (gray) Images.Gray(bytes);
+                        return blur?Images.Blur(bytes):bytes;
+                    }
+                    catch { return null; }
+                });
             return null;
         }
         // Only cards easing in or out need state. Key by product, since different
@@ -60,9 +68,45 @@ namespace Rycia.Toolbox
             }
             return changed;
         }
+        // Keep the reveal separate from card zoom. Only start it once both
+        // textures are ready. Reversing direction retains the current opacity.
+        readonly Dictionary<string,float> fades=new();
+        readonly List<string> fading=new();
+        string revealTarget;
+        double lastFadeTick;
+        public bool Revealing(string id)=>fades.ContainsKey(id);
+        public float Reveal(string id,bool over)
+        {
+            if (over)
+            {
+                revealTarget=id;
+                if (fades.Count==0) lastFadeTick=EditorApplication.timeSinceStartup;
+                if (!fades.ContainsKey(id)) { fades.Add(id,0); fading.Add(id); }
+            }
+            return fades.TryGetValue(id,out float value)?Mathf.SmoothStep(0,1,value):0;
+        }
+        bool FadeTick()
+        {
+            if (fading.Count==0) return false;
+            double now=EditorApplication.timeSinceStartup;
+            float delta=Mathf.Clamp((float)(now-lastFadeTick),0,.05f);
+            lastFadeTick=now;
+            bool changed=false;
+            for (int i=fading.Count-1;i>=0;i--)
+            {
+                string id=fading[i];
+                bool show=id==revealTarget;
+                float value=fades[id];
+                float next=Mathf.MoveTowards(value,show?1f:0f,delta/(show ? .27f : .16f));
+                if (!show && next==0) { fades.Remove(id); fading.RemoveAt(i); }
+                else fades[id]=next;
+                changed|=value!=next;
+            }
+            return changed;
+        }
         public bool Tick()
         {
-            bool resized=ZoomTick();
+            bool resized=ZoomTick() | FadeTick();
             if (requests.Count==0) return resized;
             var pair=requests.FirstOrDefault(p=>p.Value.IsCompleted);
             if (pair.Key==null) return resized;
@@ -95,7 +139,7 @@ namespace Rycia.Toolbox
         Texture2D moving;
         Task<Motion> animation;
         System.Threading.CancellationTokenSource cancel;
-        public void BeginFrame() { touched=false; zoomTarget=null; }
+        public void BeginFrame() { touched=false; zoomTarget=null; revealTarget=null; }
         public void EndFrame() { if (!touched && hovered!=null) Stop(); }
         public bool MotionTick()
         {
@@ -140,6 +184,7 @@ namespace Rycia.Toolbox
         {
             Stop();
             zooms.Clear(); zoomTarget=null;
+            fades.Clear(); fading.Clear(); revealTarget=null;
             foreach (var v in cache.Values) if (v!=null) UnityEngine.Object.DestroyImmediate(v);
             cache.Clear(); recent.Clear(); requests.Clear();
         }
@@ -156,7 +201,7 @@ namespace Rycia.Toolbox
         GUIStyle cardName, muted, sidebarButton;
         void CycleTag(string group,string tag)
         {
-            if (group=="Content" && tag==Filter.Adult && !filter.states.ContainsKey(Filter.AdultKey))
+            if (group==Filter.Content && tag==Filter.Adult && !filter.ShowAdult)
             {
                 if (!SessionState.GetBool(AgeKey,false))
                 {
@@ -177,7 +222,7 @@ namespace Rycia.Toolbox
             var labels=new List<(string key,string title)>();
             if (filter.category!="") labels.Add((null,filter.category));
             foreach (var kv in filter.states)
-                labels.Add((kv.Key,(kv.Value>0?"+ ":"− ")+Words.Caption(kv.Key.Substring(kv.Key.IndexOf('|')+1))));
+                labels.Add((kv.Key,(kv.Key.StartsWith("Only|",StringComparison.Ordinal)?"Only ":kv.Value>0?"+ ":"− ")+Words.Caption(kv.Key.Substring(kv.Key.IndexOf('|')+1))));
             if (labels.Count==0)
             {
                 GUI.Label(row,"All Assets",EditorStyles.centeredGreyMiniLabel);
@@ -442,17 +487,30 @@ namespace Rycia.Toolbox
                 }
                 foreach (var tag in matches)
                 {
+                    if (group.Key==Filter.Content)
+                    {
+                        bool show=filter.VisibleWarning(tag);
+                        string key="Only|"+tag;
+                        bool only=filter.states.ContainsKey(key);
+                        using var row=new EditorGUILayout.HorizontalScope();
+                        string tip=Filter.WarningText(tag)+(Filter.DefaultVisible(tag)?" Shown by default.":" Hidden by default.");
+                        if (EditorGUILayout.ToggleLeft(Tip(tag,tip),show,W(width-92))!=show) CycleTag(group.Key,tag);
+                        using (new EditorGUI.DisabledScope(!filter.VisibleWarning(tag)))
+                        {
+                            if (GUILayout.Toggle(only,Tip("Only","Limit results to the selected warning types. Other hidden warnings still apply."),EditorStyles.miniButton,W(53))!=only)
+                            {
+                                if (only) filter.Remove(key); else filter.states[key]=1;
+                                Results();
+                            }
+                        }
+                        continue;
+                    }
                     filter.states.TryGetValue(group.Key+"|"+tag,out int value);
                     var old=GUI.backgroundColor;
                     if (value!=0) GUI.backgroundColor=value>0 ? new Color(.48f,.9f,.73f) : new Color(1f,.55f,.44f);
-                    if (GUILayout.Button(Tip((value==1 ? "+  " : value<0 ? "−  " : "·  ")+Words.Caption(tag),tag==Filter.Adult?"Show suggestive products after age confirmation. Neutral hides them again.":Words.Caption(tag)+"  ·  Include → Exclude → Neutral"),button,W(width-33)))
+                    if (GUILayout.Button(Tip((value==1 ? "+  " : value<0 ? "−  " : "·  ")+Words.Caption(tag),Words.Caption(tag)+"  ·  Include → Exclude → Neutral"),button,W(width-33)))
                     { CycleTag(group.Key,tag); }
                     GUI.backgroundColor=old;
-                    if (tag==Filter.Adult && filter.ShowAdult)
-                    {
-                        bool only=EditorGUILayout.ToggleLeft(Tip("Only NSFW","Show only products tagged NSFW."),filter.adultOnly,W(width-33));
-                        if (only!=filter.adultOnly) { filter.adultOnly=only; Results(); }
-                    }
                 }
             }
             if (Fold("matching","Matching Options"))
@@ -519,20 +577,37 @@ namespace Rycia.Toolbox
             float scale=cardHover.HasValue?images.CardScale(item.Data.id,over):1f;
             bool gray=string.IsNullOrEmpty(path);
             if (gray) path=item.Placeholder(catalog);
-            bool blur=item.Sensitive && settings.blurAdult && !over;
-            // Downsample before bilinear upscaling. Never fall back to the clear
-            // texture while the obscured preview is being prepared.
-            var image=images.Get(path,blur?8:size,settings.limits,gray:gray);
-            if (over && !gray && !blur)
-                image=images.Hover(motion??path,size,settings.limits)??image;
-            if (image!=null && scale>1f)
+            bool blur=item.Obscure(settings);
+            var soft=blur?images.Get(path,96,settings.limits,gray:gray,blur:true):null;
+            string key=blur?item.Data.id+"|"+(cardHover.HasValue?"card":size.ToString())+"|"+path:null;
+            var sharp=!blur || (soft!=null && (over || images.Revealing(key)))
+                ?images.Get(path,size,settings.limits,gray:gray):null;
+            float reveal=blur?(sharp==null?0:images.Reveal(key,over)):1;
+            if (over && !gray && !item.Flashing && reveal>=1)
+                sharp=images.Hover(motion??path,size,settings.limits)??sharp;
+
+            void Draw(Texture2D image,float alpha)
             {
-                // Tighten the centered crop without changing the card or its hit area.
-                float aspect=rect.width*image.height/(rect.height*image.width);
-                float w=Mathf.Min(1f,aspect)/scale, h=Mathf.Min(1f,1f/aspect)/scale;
-                GUI.DrawTextureWithTexCoords(rect,image,new Rect((1-w)*.5f,(1-h)*.5f,w,h),true);
+                if (alpha<=0 || image==null) return;
+                Color tint=GUI.color;
+                GUI.color=new Color(tint.r,tint.g,tint.b,tint.a*alpha);
+                if (scale>1f)
+                {
+                    float aspect=rect.width*image.height/(rect.height*image.width);
+                    float w=Mathf.Min(1f,aspect)/scale, h=Mathf.Min(1f,1f/aspect)/scale;
+                    GUI.DrawTextureWithTexCoords(rect,image,new Rect((1-w)*.5f,(1-h)*.5f,w,h),true);
+                }
+                else GUI.DrawTexture(rect,image,fit ? ScaleMode.ScaleToFit : ScaleMode.ScaleAndCrop,true);
+                GUI.color=tint;
             }
-            else if (image!=null) GUI.DrawTexture(rect,image,fit ? ScaleMode.ScaleToFit : ScaleMode.ScaleAndCrop,true);
+            // Never show a clear frame while the blurred thumbnail is loading.
+            if (blur?soft!=null:sharp!=null)
+            {
+                // Keep the background bright through the dissolve, then remove
+                // it at the end so transparent edges return to their original alpha.
+                Draw(soft,Mathf.Clamp01((1-reveal)*8));
+                Draw(sharp,reveal);
+            }
             else
             {
                 EditorGUI.DrawRect(rect,EditorGUIUtility.isProSkin ? new Color(.14f,.145f,.16f) : new Color(.77f,.78f,.8f));
@@ -579,11 +654,19 @@ namespace Rycia.Toolbox
             GUI.Box(rect,Tip("",item.Display+(item.PreferredImage==null?"":"  ·  Double-click image to expand")+"\n"+item.CreditLine+"\n"+item.status+"  ·  "+item.dependency),EditorStyles.helpBox);
             Picture(item,cover,
                 item.PreferredImage,settings.imageSize,false,item.motion,overGrid && rect.Contains(e.mousePosition));
-            if (item.Sensitive)
+            if (item.warnings.Length>0)
             {
-                var warning=new Rect(rect.x+4,rect.y+5,47,19);
-                EditorGUI.DrawRect(warning,new Color(.62f,.16f,.13f,.95f));
-                GUI.Label(warning,Tip("  NSFW","18+ · May contain suggestive imagery"),EditorStyles.whiteBoldLabel);
+                string warningLabel=item.warnings[0]+(item.warnings.Length>1?" +"+(item.warnings.Length-1):"");
+                string tooltip=string.Join("\n",item.warnings.Select(Filter.WarningText));
+                var style=EditorStyles.whiteBoldLabel;
+                float space=compact?52:rect.width-38;
+                if (style.CalcSize(new GUIContent(warningLabel)).x+10>space)
+                    warningLabel=(item.Sensitive?"NSFW":"! "+item.warnings.Length);
+                float width=Mathf.Min(space,style.CalcSize(new GUIContent(warningLabel)).x+10);
+                var warning=new Rect(rect.x+4,rect.y+5,width,19);
+                EditorGUI.DrawRect(warning,item.Sensitive?new Color(.62f,.16f,.13f,.96f):new Color(.48f,.27f,.06f,.96f));
+                warning.x+=4; warning.width-=4;
+                GUI.Label(warning,Tip(warningLabel,tooltip),style);
             }
             using (new EditorGUI.DisabledScope(Busy || item.main.unavailable))
                 if (GUI.Button(star,Tip(data.favorite?"★":"☆","Toggle favorite"),EditorStyles.miniButton)) { Favorite(item); GUIUtility.ExitGUI(); }

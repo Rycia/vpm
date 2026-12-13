@@ -21,7 +21,7 @@ namespace Rycia.Toolbox
                 inventory=source.inventory.Where(v=>paths.Contains(v.path)).ToList(),
                 preferred=paths.Contains(source.preferred)?source.preferred:""
             };
-            if (Words.Split(source.tags).Contains(Filter.Adult,Words.CI)) child.tags=Filter.Adult;
+            child.tags=string.Join(", ",Filter.Warnings.Intersect(Words.Split(source.tags),Words.CI));
             child.file=Path.Combine(Path.GetDirectoryName(source.file),"Rycia-"+child.id+".assetinfo");
             return child;
         }

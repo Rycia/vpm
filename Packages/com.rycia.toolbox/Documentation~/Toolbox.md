@@ -121,7 +121,7 @@ Under **Settings → Creator Aliases**, add a preferred name, choose variants fr
 
 **Compatible With** replaces Add-on For. **Related To** includes older Associated links. Use **Remaster Of** to credit an earlier version, or **Material or Texture For** to identify the target of a skin. A single compatible base can appear beside a product name. When all gallery media is hidden, the single avatar base can supply a grayscale placeholder.
 
-NSFW items stay hidden until enabled. **Blur NSFW thumbnails until hovered** is enabled by default and can be switched off independently in Settings.
+Use [Content Warnings](#content-warnings) to control which flagged items appear. Their previews start blurred and gradually sharpen on hover.
 
 For exact **VRCArena** asset pages and **GitHub** project repositories, add the URL under **References → Product**. Use **Enter source details** for information you have permission to keep and add each direct store page separately. These references never trigger scraping. See [VRCArena’s terms](https://www.vrcarena.com/help/terms-of-service).
 
@@ -166,7 +166,7 @@ The first scan reads archive bytes in the background. If an inspection is taking
 
 For a directory-only check, save edits and choose **Settings → Store Data & Contributions → Sync GitHub hashes**. It checks all eligible packages across the library and appends missing product links. It skips hidden products and packages, locations where you removed automatic links, and compressed files until extracted. This action shares a one-hour cooldown with the full fetch across projects on this Windows profile.
 
-For store details and previews too, choose **Settings > Store Data & Contributions > Fetch all store links & data** and review the confirmation. The command checks the library, including products outside the current search. NSFW visibility still applies. It adds matching product references, then contacts supported stores for those and existing direct URLs. It uses the same GitHub hash requests as manual lookup. Creator-only APIs require your authorized account. Private downloads and arbitrary storefronts are never crawled.
+For store details and previews too, choose **Settings > Store Data & Contributions > Fetch all store links & data** and review the confirmation. The command checks the library, including products outside the current search. Content warning visibility still applies. It adds matching product references, then contacts supported stores for those and existing direct URLs. It uses the same GitHub hash requests as manual lookup. Creator-only APIs require your authorized account. Private downloads and arbitrary storefronts are never crawled.
 
 Existing names, credits, dates, versions, descriptions and primary images are kept. New descriptions remain available under **References > Compare store information**. Toolbox compares wording, file hashes and decoded still previews to avoid repeated descriptions and duplicate images, including hidden images. Only approved preview hosts are used. Video previews remain links. Each pass considers up to 24 preview URLs per location and 64 MB of new images per location.
 
@@ -326,9 +326,25 @@ The strip below the sort controls keeps a fixed height. Click any active categor
 
 In **Edit Mode > Basic Information**, set the main creator, then expand **Additional Creators & Contributors** to add named collaborators and optional roles. Existing comma-separated credits remain searchable. Saving in the editor converts the additional names into credit rows. The main creator determines automatic matches.
 
-**Mixed packages.** In **Edit Mode > Files & Listings**, expand a package and check **NSFW package**. After saving, the regular listing remains visible with a notice. The restricted archive stays hidden until you include **Content > NSFW**. Enable that filter to edit or unmark the archive later. Keep shared covers and descriptions safe for the regular listing. The package flag applies to the archive, and does not classify a shared gallery or hide files in Windows Explorer.
+**Mixed packages.** In **Edit Mode > Files & Listings**, expand a package and check **NSFW package**. After saving, the regular listing remains visible with a notice. The restricted archive stays hidden until you include **Content Warnings > NSFW**. Enable that filter to edit or unmark the archive later. Keep shared covers and descriptions safe for the regular listing. The package flag applies to the archive, and does not classify a shared gallery or hide files in Windows Explorer.
 
-Products tagged **NSFW** are hidden by default, including from related products and relationship pickers. In the sidebar open **Content** and include **NSFW** to show them alongside other results. The first opt-in asks whether you are at least 18. Declining leaves the tag neutral and allows another attempt. Confirmation lasts for the current Unity editor session. **Only NSFW** narrows results to those listings. Click the active NSFW filter to hide them again. One restricted location flags the entire group. This works with recorded tags and does not classify untagged images automatically.
+### Content warnings
+
+In **Edit Mode → Basic Information → Content Warnings**, check every warning that applies to your product, then save. You can also put a warning in a library folder’s default tags. A warning on any location applies to the merged listing.
+
+In the sidebar, open **Content Warnings**. Check a warning to allow those products alongside regular results. Choose **Only** to narrow the results to one or more selected warning types. Products stay hidden until you allow every warning they carry. **Clear filters** restores the defaults.
+
+| Warning | Default visibility | Preview behavior |
+| --- | --- | --- |
+| NSFW | Hidden | The first opt-in asks whether you are at least 18. You can retry after declining. Confirmation lasts for the current Unity session. |
+| Epileptic | Shown | Hover reveals a still image. Animated previews stay paused because the content may include flashing lights or rapid patterns. |
+| Suggestive | Hidden | Enable to show products marked for suggestive imagery or themes. |
+| Horror | Shown | Disable to hide products marked for frightening imagery. |
+| Violent | Hidden | Enable to show products marked for violence or injury. |
+
+Visible products with warnings have a badge and a blurred thumbnail. Hover to reveal the preview gradually. In **Settings**, **Blur NSFW thumbnails until hovered** and **Blur other content warnings until hovered** work independently. When a product has both types of warning, either applicable switch keeps the thumbnail blurred.
+
+Hidden products also stay out of related cards and product pickers. Warnings rely on recorded tags. The Toolbox cannot detect flashing imagery or classify untagged files automatically. Opening a video or expanding a full image is a separate action.
 
 ## Grouping and paths
 

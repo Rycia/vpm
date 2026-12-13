@@ -66,7 +66,7 @@ namespace Rycia.Toolbox
             var d=page.Data;
             if (!filter.Allowed(page)) { Navigate(null); GUIUtility.ExitGUI(); }
             BeginPane(ref scroll,pageWheel);
-            if (page.Sensitive) EditorGUILayout.HelpBox("18+   •   NSFW   This product may contain suggestive imagery.",MessageType.Warning);
+            if (page.warnings.Length>0) EditorGUILayout.HelpBox(string.Join("\n",page.warnings.Select(Filter.WarningText)),MessageType.Warning);
             bool media=page.gallery.Count+page.videos.Count>0 || page.Placeholder(catalog)!=null;
             bool wide=position.width>=760;
             float width=wide?Mathf.Clamp(position.width*.32f,254,470):position.width-36;
@@ -135,7 +135,7 @@ namespace Rycia.Toolbox
             if (wide) EditorGUILayout.EndHorizontal();
             if (!media || !wide) TagChips(position.width-40);
             if (page.HasRestricted && !filter.ShowAdult)
-                EditorGUILayout.HelpBox("An NSFW package is available. Enable NSFW products under Content to show it.",MessageType.Info);
+                EditorGUILayout.HelpBox("An NSFW package is available. Enable NSFW products under Content Warnings to show it.",MessageType.Info);
             if (!string.IsNullOrWhiteSpace(d.description) && Fold("description"+d.id,"Description",d.description.Length<=550))
             {
                 var description=Metadata.Preferred(d,Metadata.Description);

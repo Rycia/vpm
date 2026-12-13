@@ -155,6 +155,7 @@ namespace Rycia.Toolbox
             Field("Custom tags",ref s.tags,"Comma separated, e.g. Winter, Dance");
             Heading("Browsing & Scanning");
             s.blurAdult=EditorGUILayout.ToggleLeft(Tip("Blur NSFW thumbnails until hovered","Applies after age confirmation, including related cards. Does not enable NSFW content."),s.blurAdult);
+            s.blurWarnings=EditorGUILayout.ToggleLeft(Tip("Blur other content warnings until hovered","Blur Epileptic, Suggestive, Horror and Violent thumbnails. Applies independently of the NSFW setting."),s.blurWarnings);
             s.lookupPackageLinks=EditorGUILayout.ToggleLeft(Tip("Find product links automatically","Check short hash prefixes locally. GitHub Pages sees the full SHA-256 in requests for possible matches. Store responses stay in memory."),s.lookupPackageLinks);
             using (new EditorGUI.DisabledScope(!s.lookupPackageLinks))
                 s.fillAfterImport=EditorGUILayout.ToggleLeft(Tip("Fill blank fields after import","Contact matched stores after successful package imports. Uses your configured connections and preserves existing values."),s.fillAfterImport);
@@ -292,7 +293,9 @@ namespace Rycia.Toolbox
                     Heading("Tags");
                     Field("Manual tags",ref d.tags,"Comma separated, e.g. PC, VRCFury, Paid");
                     Field("Suppress tags",ref d.suppressed,"Hide inherited or detected tags, e.g. AudioLink, PC");
-                    ToggleTag(ref d.tags,Filter.Adult,"Suggestive content. Hidden until the viewer confirms they are at least 18. Applies to the whole merged listing.");
+                    Heading(Filter.Content);
+                    foreach (string warning in Filter.Warnings)
+                        ToggleTag(ref d.tags,warning,Filter.WarningText(warning)+" Applies to the entire merged product.");
                     if (Fold("tagpicker","Choose manual tags"))
                     {
                         foreach (var group in Filter.Groups(settings).Where(g=>g.Key is "Custom" or "Features" or "Platforms" or "Rendering" or "Library"))

@@ -19,6 +19,51 @@ namespace Rycia.Toolbox
             }
             return pixels;
         }
+        // Three separable box passes approximate a Gaussian. Work in premultiplied
+        // color on a small worker-thread frame so transparent edges stay neutral.
+        public static byte[] Blur(byte[] pixels)
+        {
+            if (!Valid(pixels,96)) throw new InvalidDataException();
+            int width=BitConverter.ToInt32(pixels,0), height=BitConverter.ToInt32(pixels,4);
+            int radius=Math.Max(1,Math.Max(width,height)/9);
+            var values=new float[pixels.Length-8];
+            var scratch=new float[values.Length];
+            for (int i=0;i<values.Length;i+=4)
+            {
+                float a=pixels[i+11];
+                for (int c=0;c<3;c++) values[i+c]=pixels[i+c+8]*a;
+                values[i+3]=a;
+            }
+            void Pass(float[] src,float[] dst,int lines,int length,int stride,int jump)
+            {
+                float weight=1f/(2*radius+1);
+                for (int line=0;line<lines;line++)
+                for (int c=0;c<4;c++)
+                {
+                    int start=line*jump+c;
+                    double sum=0;
+                    for (int k=-radius;k<=radius;k++) sum+=src[start+Math.Min(length-1,Math.Max(0,k))*stride];
+                    for (int x=0;x<length;x++)
+                    {
+                        dst[start+x*stride]=(float)(sum*weight);
+                        sum+=src[start+Math.Min(length-1,x+radius+1)*stride]-src[start+Math.Max(0,x-radius)*stride];
+                    }
+                }
+            }
+            for (int pass=0;pass<3;pass++)
+            {
+                Pass(values,scratch,height,width,4,width*4);
+                Pass(scratch,values,width,height,width*4,4);
+            }
+            static byte Channel(float value)=>(byte)Math.Max(0,Math.Min(255,(int)(value+.5f)));
+            for (int i=0;i<values.Length;i+=4)
+            {
+                float a=values[i+3];
+                for (int c=0;c<3;c++) pixels[i+c+8]=a<.5f?(byte)0:Channel(values[i+c]/a);
+                pixels[i+11]=Channel(a);
+            }
+            return pixels;
+        }
         public static int Priority(string path)
         {
             if (Regex.IsMatch(Path.GetFileName(path),@"(?i)(thumb|icon|cover)")) return 0;

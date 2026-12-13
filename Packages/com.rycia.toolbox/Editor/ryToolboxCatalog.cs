@@ -20,7 +20,11 @@ namespace Rycia.Toolbox
         public HashSet<string> tags = new(CI);
         public string search, status, dependency, installed, license;
         public bool update;
-        public bool Sensitive { get; private set; }
+        public string[] warnings=Array.Empty<string>();
+        public bool Sensitive=>Array.IndexOf(warnings,Filter.Adult)>=0;
+        public bool Flashing=>Array.IndexOf(warnings,Filter.Flashing)>=0;
+        public bool Obscure(Settings settings)=>(Sensitive && settings.blurAdult) ||
+            (settings.blurWarnings && warnings.Length>(Sensitive?1:0));
         public string[] creators=Array.Empty<string>();
         public string CreditLine=>string.Join(", ",creators);
         public readonly HashSet<string> automatic=new(CI);
@@ -43,7 +47,7 @@ namespace Rycia.Toolbox
             if (gallery.Count>0 || videos.Count>0) return null;
             var bases=relations.Where(r=>r.kind is "Compatible With" or "Edit For" or "Material or Texture For")
                 .Select(r=>catalog.Find(r.id)).Distinct().Take(2).ToArray();
-            if (bases.Length!=1 || bases[0]==null || bases[0].Sensitive || bases[0].main.Category!="Avatars") return null;
+            if (bases.Length!=1 || bases[0]==null || bases[0].warnings.Length!=0 || bases[0].main.Category!="Avatars") return null;
             return bases[0].PreferredImage;
         }
         public string PreferredImage => gallery.FirstOrDefault();
@@ -52,8 +56,14 @@ namespace Rycia.Toolbox
 
         public void Combine(bool allowAdult=false)
         {
-            Sensitive=parts.Any(p=>Split(p.data.tags).Contains(Filter.Adult,CI) ||
-                (Split(p.defaults).Contains(Filter.Adult,CI) && !Split(p.data.suppressed).Contains(Filter.Adult,CI)));
+            // A warning on any location protects all media in the combined listing.
+            var labels=new HashSet<string>(CI);
+            foreach (var part in parts)
+            {
+                labels.UnionWith(Split(part.data.tags));
+                labels.UnionWith(Split(part.defaults).Except(Split(part.data.suppressed),CI));
+            }
+            warnings=Filter.Warnings.Where(labels.Contains).ToArray();
             // A version family may contain distinct releases. Collapse only byte-identical
             // packages and leave every physical file editable in Files & Listings.
             var seenPackages=new HashSet<string>(CI);
@@ -152,7 +162,8 @@ namespace Rycia.Toolbox
             if (main.Category!="Avatars") tags.Add("Performance unavailable");
             tags.ExceptWith(Split(Data.suppressed).Select(Label));
             tags.UnionWith(Split(Data.tags).Select(Label));
-            if (Sensitive || (catalog.allowAdult && HasRestricted)) tags.Add(Filter.Adult);
+            tags.UnionWith(warnings);
+            if (catalog.allowAdult && HasRestricted) tags.Add(Filter.Adult);
             if (!tags.Overlaps(new[]{"PC","Android / Quest","iOS","Cross-platform"})) tags.Add("Platform Unknown");
             if (!tags.Overlaps(new[]{"Built-in Render Pipeline","URP","HDRP"})) tags.Add("Rendering Compatibility Unknown");
             license=Data.license!="Auto" ? Data.license :
@@ -193,7 +204,7 @@ namespace Rycia.Toolbox
             var keywords = parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.sortTitle,p.data.creators,p.data.description,p.data.notes,p.Category,p.data.sources})
                 .Concat(parts.SelectMany(p=>p.data.contributors.SelectMany(c=>new[]{c.name,c.role})))
                 .Concat(creators).Concat(tags).Concat(packages.SelectMany(p=>new[]{Path.GetFileName(p.path),p.info.avatar,p.info.variant}))
-                .Concat(relations.Select(r=>catalog.Find(r.id)).Where(i=>i!=null && !i.Sensitive).Select(i=>i.Data.name));
+                .Concat(relations.Select(r=>catalog.Find(r.id)).Where(i=>i!=null && i.warnings.Length==0).Select(i=>i.Data.name));
             search=Titles.Search(string.Join("\n",keywords));
         }
     }
@@ -380,7 +391,17 @@ namespace Rycia.Toolbox
 
     internal sealed class Filter
     {
-        public const string Adult="NSFW", AdultKey="Content|NSFW";
+        public const string Content="Content Warnings", Adult="NSFW", AdultKey=Content+"|"+Adult, Flashing="Epileptic";
+        public static readonly string[] Warnings={Adult,Flashing,"Suggestive","Horror","Violent"};
+        public static bool DefaultVisible(string tag)=>tag is Flashing or "Horror";
+        public static string WarningText(string tag)=>tag switch {
+            Adult=>"NSFW · 18+ content. Requires age confirmation.",
+            Flashing=>"Epileptic · May contain flashes or rapid patterns. Hover previews stay still.",
+            "Suggestive"=>"Suggestive · May contain suggestive themes or imagery.",
+            "Horror"=>"Horror · May contain frightening or disturbing imagery.",
+            "Violent"=>"Violent · May depict violence or injury.",
+            _=>tag
+        };
         public static readonly string[] LicenseTypes=Split(RyciaShop.License+",VN3 License,MIT,Apache 2.0,BSD 2-Clause,BSD 3-Clause,GPL v3,CC0,CC BY,CC BY-SA,CC BY-NC,CC BY-ND,CC BY-NC-SA,CC BY-NC-ND,Unity Asset Store EULA,Personal License,Commercial License,Custom license").ToArray();
         public static readonly string[] Rights=Split("Fair use,Attribution required,Redistribution allowed,Redistribution denied,Modifications allowed,Modifications denied").ToArray();
         public static readonly string[] Commercial={"Commercial allowed","Commercial denied"};
@@ -394,7 +415,7 @@ namespace Rycia.Toolbox
             ["Compatibility"]=Compatibility, ["Product type"]=settings.Categories,
             ["Available from"]=Split(Platforms+",Unknown Source").ToArray(),
             ["Acquired from"]=Split(Platforms).Select(s=>"Acquired · "+s).ToArray(),
-            ["Content"]=new[]{Adult},
+            [Content]=Warnings,
             ["Licensing"]=Licenses, ["License type"]=LicenseTypes, ["Usage terms"]=Rights,
             ["Commercial use"]=Commercial, ["Public uploads"]=Uploads,
             ["Features"]=Split("AudioLink,Particles,VRCFury,Modular Avatar,FinalIK,d4rkAvatarOptimizer,Poiyomi Toon,Poiyomi Pro,lilToon,Mochie,PhysBones,Contacts,Constraints,Face Tracking,Full Body Tracking,Editor Tool,Custom Scripts,Custom Shaders").ToArray(),
@@ -405,7 +426,7 @@ namespace Rycia.Toolbox
             ["Versions"]=Split("Update Available,Installed Version Unknown").ToArray(),
             ["Dependencies"]=Split("Dependencies Met,Dependencies Missing,Dependencies Unknown").ToArray(),
             ["Library"]=Split("Free,Paid,Favorites,Recently Added,Source Files Included,Documentation Included,Archived,Deprecated,Missing Files,Requires Setup").ToArray(),
-            ["Custom"]=Split(settings.tags+","+string.Join(",",settings.roots.Select(x=>x.tags))).Select(Label).Where(t=>!CI.Equals(t,Adult)).Distinct(CI).ToArray()
+            ["Custom"]=Split(settings.tags+","+string.Join(",",settings.roots.Select(x=>x.tags))).Select(Label).Where(t=>!Warnings.Contains(t,CI)).Distinct(CI).ToArray()
         };
         private static readonly HashSet<string> Exclusive=new(){"Licensing","Commercial use","Public uploads","Performance","Installation","Dependencies"};
         public Dictionary<string,int> states=new();
@@ -413,16 +434,37 @@ namespace Rycia.Toolbox
         public bool all, adultOnly;
         [Newtonsoft.Json.JsonIgnore] public bool adultConfirmed;
         public bool ShowAdult=>adultConfirmed && states.TryGetValue(AdultKey,out int n) && n==1;
-        public bool Allowed(Listing item)=>item!=null && (!item.Sensitive || ShowAdult);
+        public bool VisibleWarning(string tag)
+        {
+            if (tag==Adult) return ShowAdult;
+            return states.TryGetValue(Content+"|"+tag,out int n) ? n==1 : DefaultVisible(tag);
+        }
+        public bool Allowed(Listing item)
+        {
+            if (item==null) return false;
+            foreach (string tag in item.warnings)
+                if (!VisibleWarning(tag)) return false;
+            return true;
+        }
         public void Remove(string key)
         {
             states.Remove(key);
-            if (key==AdultKey) adultOnly=false;
+            if (key.StartsWith(Content+"|",StringComparison.Ordinal))
+                states.Remove("Only|"+key.Substring(Content.Length+1));
         }
         public void Restore(bool confirmed)
         {
             adultConfirmed=confirmed;
+            if (states.TryGetValue("Content|NSFW",out int previous))
+            {
+                states.Remove("Content|NSFW");
+                if (previous==1) states[AdultKey]=1;
+            }
+            if (adultOnly && ShowAdult) states["Only|NSFW"]=1;
+            adultOnly=false;
             if (!confirmed) Remove(AdultKey);
+            foreach (string warning in Warnings)
+                if (!VisibleWarning(warning)) states.Remove("Only|"+warning);
             category=Category(category);
             foreach (var pair in states.ToList())
             {
@@ -437,11 +479,20 @@ namespace Rycia.Toolbox
         }
         public void Cycle(string group,string tag)
         {
+            if (group=="Content") group=Content;
+            if (group==Content)
+            {
+                if (tag==Adult && !adultConfirmed) return;
+                string warningKey=Content+"|"+tag;
+                bool show=!VisibleWarning(tag);
+                Remove(warningKey);
+                if (show!=DefaultVisible(tag)) states[warningKey]=show?1:-1;
+                return;
+            }
             if (group=="Product type") tag=Category(tag);
             var key=group+"|"+tag;
             int state=states.TryGetValue(key,out int n) ? n : 0;
             if (state==-1) { Remove(key); return; }
-            if (key==AdultKey && state==0 && !adultConfirmed) return;
             if (state==0 && Exclusive.Contains(group))
                 foreach (var k in states.Where(x=>x.Key.StartsWith(group+"|") && (x.Value==1 || group=="Performance")).Select(x=>x.Key).ToArray()) states.Remove(k);
             if (group=="Compatibility") scope="All";
@@ -466,11 +517,11 @@ namespace Rycia.Toolbox
         public IEnumerable<Listing> Results(Catalog catalog,Dictionary<string,long> viewed)
         {
             var target=scope=="Auto" ? catalog.project : scope;
-            var groups=states.Where(x=>x.Key!=AdultKey).Select(x=>(key:x.Key.Split(new[]{'|'},2),state:x.Value)).Where(x=>x.key.Length==2).GroupBy(x=>x.key[0]).ToArray();
+            var groups=states.Where(x=>!x.Key.StartsWith(Content+"|",StringComparison.Ordinal)).Select(x=>(key:x.Key.Split(new[]{'|'},2),state:x.Value)).Where(x=>x.key.Length==2).GroupBy(x=>x.key[0]).ToArray();
             var tokens=Titles.Tokens(query);
             bool Matches(Listing item)
             {
-                if (!Allowed(item) || (ShowAdult && adultOnly && !item.Sensitive && !item.HasRestricted)) return false;
+                if (!Allowed(item)) return false;
                 if ((target=="Avatars" || target=="Worlds") && item.main.Compatibility!="Universal" && item.main.Compatibility!=target+" only") return false;
                 if (category=="Favorites" ? !item.tags.Contains("Favorites") : category!="" && category!=item.main.Category) return false;
                 foreach (var group in groups)

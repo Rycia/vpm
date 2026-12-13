@@ -25,7 +25,7 @@ namespace Rycia.Toolbox
         public string categories = "", tags = "";
         public int refreshMinutes = 10, cardSize = 215, imageSize = 320;
         public bool list, sidebarRight;
-        public bool blurAdult=true;
+        public bool blurAdult=true, blurWarnings=true;
         public List<CreatorRule> creatorAliases=new();
         public string Creator(string name)
         {

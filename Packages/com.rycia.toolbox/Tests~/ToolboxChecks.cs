@@ -397,6 +397,43 @@ namespace Rycia.Toolbox
             Expect(!restored.ShowAdult && !restored.states.ContainsKey(Filter.AdultKey),"new session resets sensitive filter");
             f.Remove(Filter.AdultKey);
             Expect(Results()==0 && f.adultConfirmed,"removing content chip hides product and keeps session confirmation");
+            var warnings=Filter.Groups(new Settings {tags="epileptic, Horror, Violent, Suggestive, NSFW, Handmade"});
+            Expect(warnings[Filter.Content].Length==5 && warnings["Custom"].SequenceEqual(new[]{"Handmade"}),
+                "Content warnings appear once outside custom tags");
+            var saved=new Filter {adultOnly=true};
+            saved.states["Content|NSFW"]=1;
+            saved.Restore(true);
+            Expect(saved.ShowAdult && saved.states.ContainsKey("Only|NSFW"),"Legacy NSFW opt-in and Only migrate together");
+            saved.Restore(false);
+            Expect(!saved.ShowAdult && saved.states.Count==0,"New session clears migrated NSFW state");
+            two.data.tags="horror, Epileptic";
+            catalog.Build(scan);
+            var flagged=catalog.Find(one.data.id);
+            Expect(Results()==1 && flagged.Flashing && !flagged.Sensitive && flagged.Obscure(new Settings()),
+                "Horror and flashing warnings show by default with blur and static previews");
+            Expect(!flagged.Obscure(new Settings {blurWarnings=false}),"Other warning blur has an independent switch");
+            f.Cycle(Filter.Content,"Horror");
+            Expect(Results()==0 && !f.Allowed(flagged),"Disabling a visible warning hides the entire merged listing");
+            f.Remove(Filter.Content+"|Horror");
+            two.data.tags="Suggestive, Horror";
+            one.defaults="Violent";
+            catalog.Build(scan);
+            Expect(Results()==0,"Suggestive and violent warnings are opt-in");
+            f.Cycle(Filter.Content,"Suggestive");
+            Expect(Results()==0,"An inherited warning still blocks an otherwise enabled product");
+            f.Cycle(Filter.Content,"Violent");
+            Expect(Results()==1 && !f.ShowAdult,"Enabling both warnings does not unlock 18+ products");
+            f.states["Only|Horror"]=1;
+            f.query="";
+            Expect(Results()==1 && f.Allowed(catalog.Find(a.data.id)),"Only warning filter narrows results without blocking navigation");
+            f.Cycle(Filter.Content,"Horror");
+            Expect(!f.states.ContainsKey("Only|Horror"),"Hiding a warning also clears Only");
+            one.data.suppressed="violent";
+            catalog.Build(scan);
+            Expect(!catalog.Find(one.data.id).warnings.Contains("Violent"),"Inherited warnings respect local suppression");
+            one.defaults=one.data.suppressed="";
+            two.data.tags="NSFW";
+            f=new Filter();
             f.Cycle("Product type","Worlds"); f.Cycle("Product type","Avatars"); f.Remove("Product type|Worlds");
             Expect(f.states.Count==1 && f.states.ContainsKey("Product type|Avatars"),"chip removal leaves other filters intact");
             other.data.licenseType="VN3 License"; other.data.publicUploads="Public uploads denied";
@@ -575,6 +612,21 @@ namespace Rycia.Toolbox
             Expect(cat.Find(child.id).Placeholder(cat)==null,"Multiple bases suppress placeholder");
             var frame=Images.Gray(new byte[]{1,0,0,0,1,0,0,0,255,60,0,71});
             Expect(frame[8]==frame[9] && frame[9]==frame[10] && frame[11]==71,"Placeholder is gray and preserves opacity");
+            var pixels=new byte[8+96*4];
+            pixels[0]=96; pixels[4]=1;
+            for (int x=0;x<96;x++)
+            {
+                pixels[8+x*4]=(byte)(x<48?255:0);
+                pixels[9+x*4]=(byte)(x<48?0:255);
+                pixels[11+x*4]=(byte)(x<48?255:0);
+            }
+            var soft=Images.Blur(pixels);
+            Expect(Images.Valid(soft,96) && Enumerable.Range(0,96).Select(x=>soft[11+4*x]).Distinct().Count()>36,
+                "Soft blur produces a gradual transition without blocky pixels");
+            Expect(Enumerable.Range(0,96).All(x=>soft[9+x*4]==0 && (soft[11+x*4]==0 || soft[8+x*4]==255)),
+                "Blur preserves transparency without bleeding hidden colors");
+            var solid=new byte[]{1,0,0,0,1,0,0,0,90,50,30,182};
+            Expect(Images.Blur(solid.ToArray()).SequenceEqual(solid),"Blur handles a one pixel image");
             var rows=ListingTools.Contributions(scan.parts,false,default,out _);
             Expect(rows.Count==1 && rows.Values.Single().Single()=="https://jinxxy.com/Shop/Item" && !Store.Json(rows).Contains("private"),"Export contains only hashes and canonical product URLs");
             main.packages.Single().info.omitFromExport=true;

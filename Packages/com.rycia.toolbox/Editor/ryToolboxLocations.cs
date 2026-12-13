@@ -255,7 +255,7 @@ namespace Rycia.Toolbox
                 Text("Missing  ·  "+old.path);
                 if (Button("Forget missing inventory entry")) { edit.inventory.Remove(old); Changed(); GUIUtility.ExitGUI(); }
             }
-            if (page.HasRestricted && !filter.ShowAdult) Text("Enable NSFW products under Content to manage hidden packages.");
+            if (page.HasRestricted && !filter.ShowAdult) Text("Enable NSFW products under Content Warnings to manage hidden packages.");
             foreach (var v in edit.packages.Where(p=>!editingPart.Hidden(p.path,filter.ShowAdult)).ToArray())
             {
                 bool open;
