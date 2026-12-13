@@ -3,6 +3,31 @@ using System.Collections.Generic;
 
 namespace Rycia.Toolbox
 {
+    // Integrate wheel distance, not frames. Reverse immediately and never bank
+    // movement against an edge after filtering or resizing.
+    internal sealed class WheelScroll
+    {
+        float target;
+        double last;
+        public bool Active { get; private set; }
+        public void Stop()=>Active=false;
+        public void Push(float current,float delta,float limit,double now)
+        {
+            if (!Active || (target-current)*delta<=0) { target=current; last=now; }
+            target=Math.Clamp(target+delta*20,0,Math.Max(0,limit));
+            Active=target!=current;
+        }
+        public float Advance(float current,float limit,double now)
+        {
+            if (!Active) return current;
+            target=Math.Clamp(target,0,Math.Max(0,limit));
+            float offset=(float)((current-target)*Math.Exp(-Math.Max(0,now-last)*27));
+            last=now;
+            if (Math.Abs(offset)<.25f) { Stop(); return target; }
+            return target+offset;
+        }
+    }
+
     internal static class ProductLayout
     {
         // Plan before drawing so Layout and Repaint reserve the same number of rows.

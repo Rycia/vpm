@@ -26,7 +26,7 @@ namespace Rycia.Toolbox
         public int refreshMinutes = 10, cardSize = 215, imageSize = 320;
         public bool list, sidebarRight;
         public Limits limits = new();
-        [JsonIgnore] public string[] Categories => Words.Split("Avatars, Worlds, Prefabs, Clothing & Accessories, Shaders, Materials, Textures, Animations, Tools, Audio, Particles & effects, Systems, Source files, Miscellaneous," + categories).Select(Words.Category).Distinct(Words.CI).ToArray();
+        [JsonIgnore] public string[] Categories => Words.Split("Avatars, Worlds, Prefabs, Clothing & Accessories, Shaders, Materials & Textures, Animations, Tools, Audio, Particles & Effects, Systems, Source Files, Miscellaneous," + categories).Select(Words.Category).Distinct(Words.CI).ToArray();
         public void Validate()
         {
             if (roots.Any(r => r == null) || limits == null) throw new InvalidDataException();
@@ -206,7 +206,34 @@ namespace Rycia.Toolbox
     {
         public const string Wearables="Clothing & Accessories";
         public static string Label(string value)=>System.Text.RegularExpressions.Regex.Replace(value??"", @"\band\b","&",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        public static string Category(string category) => category=="Clothing" || category=="Accessories" ? Wearables : Label(category);
+        public const string Surfaces="Materials & Textures";
+        public static string Category(string category)
+        {
+            string label=Label(category).Trim();
+            return label.ToLowerInvariant() switch {
+                "clothing" or "accessories" or "clothing & accessories"=>Wearables,
+                "materials" or "textures" or "materials & textures"=>Surfaces,
+                "particles & effects"=>"Particles & Effects",
+                "source files"=>"Source Files",
+                _=>label
+            };
+        }
+        // Keep stored keys and creator-supplied labels intact. Only format built-in UI text.
+        public static string Caption(string key) => key switch {
+            "Available from"=>"Available From", "Acquired from"=>"Acquired From", "Product type"=>"Product Type",
+            "License type"=>"License Type", "Usage terms"=>"Usage Terms", "Commercial use"=>"Commercial Use",
+            "Public uploads"=>"Public Uploads", "Custom license"=>"Custom License", "Fair use"=>"Fair Use",
+            "Attribution required"=>"Attribution Required", "Redistribution allowed"=>"Redistribution Allowed",
+            "Redistribution denied"=>"Redistribution Denied", "Modifications allowed"=>"Modifications Allowed",
+            "Modifications denied"=>"Modifications Denied", "Commercial allowed"=>"Commercial Allowed",
+            "Commercial denied"=>"Commercial Denied", "Public uploads allowed"=>"Public Uploads Allowed",
+            "Public uploads denied"=>"Public Uploads Denied", "Cross-platform"=>"Cross-Platform",
+            "Installed but modified"=>"Installed but Modified", "Partially installed"=>"Partially Installed",
+            "Installation unknown"=>"Installation Unknown", "Performance unavailable"=>"Performance Unavailable",
+            "Not In Project"=>"Not in Project", "Newest first"=>"Newest First", "Oldest first"=>"Oldest First",
+            "Purchase date"=>"Purchase Date", "Recently viewed"=>"Recently Viewed",
+            _=>SDK(key)
+        };
         public static string SDK(string scope) => scope=="Avatars only" ? "Avatar SDK" : scope=="Worlds only" ? "World SDK" : scope;
         public static readonly StringComparer CI = StringComparer.OrdinalIgnoreCase;
         public static IEnumerable<string> Split(string value) => (value ?? "").Split(',', '\n').Select(s => s.Trim()).Where(s => s.Length > 0).Distinct(CI);

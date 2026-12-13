@@ -878,6 +878,10 @@ namespace Rycia.Toolbox
                 File.WriteAllBytes(path,Convert.FromBase64String(alphaTest.Item2));
                 var original=Images.Load(path,128,limits,false);
                 Expect(original[11]==255 && original[15]==0 && original[19]==128,"Opaque, clear and partial alpha · "+alphaTest.Item1);
+                var draft=new GalleryDownload {name=Path.GetFileName(path),bytes=File.ReadAllBytes(path)};
+                Expect(Images.Expand(path,4096,limits).SequenceEqual(original) &&
+                    Images.Expand(draft.name,4096,limits,draft).SequenceEqual(original),
+                    "Expanded local and staged images preserve pixels and alpha · "+alphaTest.Item1);
                 var scaled=Images.Load(path,2,limits,false);
                 Expect(scaled[8]>240 && scaled[10]<5 && scaled[11]>100 && scaled[11]<155 &&
                        scaled[13]>240 && Math.Abs(scaled[15]-128)<=2,"Alpha-aware thumbnail reduction · "+alphaTest.Item1);
@@ -917,7 +921,18 @@ namespace Rycia.Toolbox
             Expect(Media.YouTube("https://youtu.be/1234567890A?t=42")=="1234567890A" &&
                 Media.YouTube("https://www.youtube.com/watch?v=1234567890A&list=x")=="1234567890A" &&
                 Media.YouTube("https://youtube.com.invalid/watch?v=1234567890A")==null,"YouTube URL validation");
-            var view=new VideoView();
+            var wheel=new WheelScroll();
+            wheel.Push(0,3,400,0);
+            float mid=wheel.Advance(0,400,.04);
+            Expect(mid>0 && mid<60 && wheel.Active,"Smooth scrolling eases between wheel steps");
+            wheel.Push(mid,3,400,.04);
+            Expect(wheel.Advance(mid,400,1)==120 && !wheel.Active,"Consecutive scrolls keep the requested distance");
+            wheel.Push(120,3,400,1);
+            wheel.Push(120,-3,400,1.01);
+            Expect(wheel.Advance(120,400,2)==60,"Reversing scroll immediately reverses direction");
+            wheel.Push(60,5,400,2);
+            Expect(wheel.Advance(60,21,3)==21 && !wheel.Active,"Scroll clamps after a resize");
+            var view=new MediaView();
             view.Layout(800,600,2);
             Expect(view.Width==800 && view.Height==400 && view.U==1 && view.V==1,"Fit widescreen video without cropping");
             view.Wheel(-12,200,50);
@@ -985,6 +1000,19 @@ namespace Rycia.Toolbox
             Expect(report.Status==InstallReport.Modified && report.changed==1 && report.Risk && !report.Exact,"same-size modified prefab triggers warning");
             File.WriteAllText(prefab,"body"); File.WriteAllText(prefab+".meta","changed");
             Expect(Compare("Assets/Relocated").Risk,"metadata-only modification protected");
+            var merged=new Settings {categories="Textures, Materials, Materials and Textures, Stone and Clay"};
+            Expect(merged.Categories.Count(x=>x=="Materials & Textures")==1 && !merged.Categories.Contains("Textures")
+                && !merged.Categories.Contains("Materials") && merged.Categories.Contains("Stone & Clay"),"Single combined category preserves custom entries");
+            var legacyFilter=new Filter {category="Textures",states=new() {
+                ["Product type|Materials"]=-1, ["Product type|Textures"]=1, ["Product type|Particles and effects"]=1,
+                ["Product type|Accessories"]=1, ["Custom|Textures"]=1 }};
+            legacyFilter.Restore(false);
+            Expect(legacyFilter.category=="Materials & Textures" && legacyFilter.states.Count==4 &&
+                legacyFilter.states["Product type|Materials & Textures"]==-1 && legacyFilter.states["Product type|Particles & Effects"]==1 &&
+                legacyFilter.states["Product type|Clothing & Accessories"]==1 && legacyFilter.states["Custom|Textures"]==1,
+                "Saved categories migrate without losing exclusions or custom tags");
+            Expect(Words.Category("Source files")=="Source Files" && Words.Caption("lilToon")=="lilToon" &&
+                Words.Caption("Available from")=="Available From","Navigation capitalization preserves brand names");
             Expect(Words.Category("Clothing")==Words.Category("Accessories") && Words.SDK("Avatars only")=="Avatar SDK","category and SDK aliases");
             if (args.Length>1)
             {

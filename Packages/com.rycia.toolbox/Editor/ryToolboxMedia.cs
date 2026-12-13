@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace Rycia.Toolbox
 {
     // Normalized crop origin is top-left, matching editor pointer coordinates.
-    internal sealed class VideoView
+    internal sealed class MediaView
     {
         public float Zoom { get; private set; }=1;
         public float Width { get; private set; }

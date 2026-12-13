@@ -140,14 +140,14 @@ namespace Rycia.Toolbox
         void SettingsGUI()
         {
             var s=preferences;
-            Heading("Shared library");
+            Heading("Shared Library");
             Text(Store.Config);
             StoreSettings(s);
             LibraryPaths(s);
-            Heading("Categories & tags");
+            Heading("Categories & Tags");
             Field("Custom categories",ref s.categories,"Comma separated, e.g. Hair, Vehicles");
             Field("Custom tags",ref s.tags,"Comma separated, e.g. Winter, Dance");
-            Heading("Browsing & scanning");
+            Heading("Browsing & Scanning");
             s.lookupPackageLinks=EditorGUILayout.ToggleLeft(Tip("Find product links automatically","Check short hash prefixes locally. GitHub Pages sees the full SHA-256 in requests for possible matches. Store responses stay in memory."),s.lookupPackageLinks);
             using (new EditorGUI.DisabledScope(!s.lookupPackageLinks))
                 s.fillAfterImport=EditorGUILayout.ToggleLeft(Tip("Fill blank fields after import","Contact matched stores after successful package imports. Uses your configured connections and preserves existing values."),s.fillAfterImport);
@@ -158,7 +158,7 @@ namespace Rycia.Toolbox
             s.ampersandTitles=EditorGUILayout.Toggle(Tip("Use & in titles","Display the word and as & without renaming folders or changing store matches."),s.ampersandTitles);
             s.list=EditorGUILayout.Toggle(Tip("List view","Open the browser in compact rows instead of a grid."),s.list);
             s.sidebarRight=EditorGUILayout.Popup(Tip("Sidebar position","Choose which edge holds the collapsible category and filter panel."),s.sidebarRight?1:0,new[]{"Left","Right"})==1;
-            if (Fold("limits","Inspection and preview limits"))
+            if (Fold("limits","Inspection & Preview Limits"))
             {
                 var l=s.limits;
                 l.archiveMB=EditorGUILayout.IntField(Tip("Archive MB","Maximum compressed package size in MB."),l.archiveMB);
@@ -173,7 +173,7 @@ namespace Rycia.Toolbox
             }
             if (scan.repair.Count>0)
             {
-                Heading("Sidecars requiring attention");
+                Heading("Sidecars Requiring Attention");
                 Text("Back up each file before correcting its JSON or duplicate id. Refresh to retry. The scanner leaves these files untouched.");
                 foreach (var file in scan.repair.Take(40)) if (Button("Reveal  ·  "+Path.GetDirectoryName(file))) Reveal(file);
             }
@@ -272,14 +272,14 @@ namespace Rycia.Toolbox
                     Field("Sort title",ref d.sortTitle,"Leave blank to sort automatically. Leading dates, A and The move to the end.");
                     if (string.IsNullOrWhiteSpace(d.sortTitle) && Titles.Sort(d.name)!=d.name)
                         GUILayout.Label("Automatic sort   ·   "+Titles.Sort(d.name),EditorStyles.miniLabel);
-                    if (Fold("credits","Additional creators & contributors  ("+d.contributors.Count+")"))
+                    if (Fold("credits","Additional Creators & Contributors  ("+d.contributors.Count+")"))
                         Rows(d.contributors,"Credits",credit=>{
                             Field("Name",ref credit.name,"Searchable contributor or co-creator name. Leave blank to omit.");
                             Field("Role",ref credit.role,"Optional credit, for example Creator, Textures, Rigging or Port.");
                         });
                     Pair(()=>Pick("Category",ref d.category,new[]{""}.Concat(settings.Categories)),
                          ()=>Pick("Compatibility",ref d.compatibility,new[]{""}.Concat(Filter.Compatibility)));
-                    if (d.category=="" || d.compatibility=="") Text("Library defaults   ·   "+editingPart.category+"   ·   "+SDK(editingPart.compatibility));
+                    if (d.category=="" || d.compatibility=="") Text("Library defaults   ·   "+Category(editingPart.category)+"   ·   "+SDK(editingPart.compatibility));
                     Pair(()=>Field("Version",ref d.version),()=>d.favorite=EditorGUILayout.Toggle(Tip("Favorite","Show this product in Favorites across projects."),d.favorite));
                     EditDescription(ref d.description,"local");
                     Heading("Tags");
@@ -293,11 +293,11 @@ namespace Rycia.Toolbox
                             {
                                 var tags=Split(d.tags).ToList();
                                 bool has=tags.Contains(tag,CI);
-                                if (EditorGUILayout.ToggleLeft(tag,has)!=has)
+                                if (EditorGUILayout.ToggleLeft(Caption(tag),has)!=has)
                                 { if (has) tags.RemoveAll(t=>CI.Equals(t,tag)); else tags.Add(tag); d.tags=string.Join(", ",tags); }
                             }
                     }
-                    if (Fold("dates","Release dates"))
+                    if (Fold("dates","Release Dates"))
                     {
                         Pair(()=>DateField("Released",ref d.release),()=>DateField("Updated",ref d.updated));
                         DateField("Added",ref d.added);
@@ -312,7 +312,7 @@ namespace Rycia.Toolbox
                         }
                         Area("Performance metrics",ref d.metrics);
                     }
-                    if (Fold("notes","Documentation & private notes"))
+                    if (Fold("notes","Documentation & Private Notes"))
                         Pair(()=>Area("Documentation",ref d.documentation),()=>Area("Private notes",ref d.notes));
                     break;
                 case 1: EditMedia(); break;
@@ -352,9 +352,9 @@ namespace Rycia.Toolbox
                     break;
                 case 3: StorePanel(d); break;
                 case 4:
-                    if (Fold("fileListings","Package versions & files",true)) EditFiles();
-                    if (Fold("groupListings","Merge listings & automatic grouping")) MergeGUI();
-                    if (!Fold("connections","Relationships & dependencies",true)) break;
+                    if (Fold("fileListings","Package Versions & Files",true)) EditFiles();
+                    if (Fold("groupListings","Merge Listings & Automatic Grouping")) MergeGUI();
+                    if (!Fold("connections","Relationships & Dependencies",true)) break;
                     if (!string.IsNullOrEmpty(editingPart.parent) && !d.relations.Any(r=>CI.Equals(r.id,editingPart.parent)))
                     {
                         string label=First(SelectedName(editingPart.parent),"parent product");
@@ -369,7 +369,7 @@ namespace Rycia.Toolbox
                     GUILayout.Space(6);
                     d.requirementsReviewed=EditorGUILayout.ToggleLeft(Tip("Requirements reviewed, including products with none","Confirm you have checked the required assets. An empty list then counts as dependencies met."),d.requirementsReviewed);
                     Rows(d.dependencies,"Dependencies   ·   All versions",DependencyFields);
-                    if (Fold("perRelease","Version-specific dependencies")) EditVersionRules(d); break;
+                    if (Fold("perRelease","Version-Specific Dependencies")) EditVersionRules(d); break;
             }
         }
 

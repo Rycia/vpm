@@ -177,10 +177,10 @@ namespace Rycia.Toolbox
             var labels=new List<(string key,string title)>();
             if (filter.category!="") labels.Add((null,filter.category));
             foreach (var kv in filter.states)
-                labels.Add((kv.Key,(kv.Value>0?"+ ":"− ")+Words.SDK(kv.Key.Substring(kv.Key.IndexOf('|')+1))));
+                labels.Add((kv.Key,(kv.Value>0?"+ ":"− ")+Words.Caption(kv.Key.Substring(kv.Key.IndexOf('|')+1))));
             if (labels.Count==0)
             {
-                GUI.Label(row,"All assets",EditorStyles.centeredGreyMiniLabel);
+                GUI.Label(row,"All Assets",EditorStyles.centeredGreyMiniLabel);
                 return;
             }
             void ClearOne(string key)
@@ -214,6 +214,7 @@ namespace Rycia.Toolbox
         {
             if (settings.roots.Count==0 || blocked)
             {
+                gridWheel.Stop(); sideWheel.Stop();
                 GUILayout.FlexibleSpace();
                 GUILayout.Label("Your local library",EditorStyles.centeredGreyMiniLabel);
                 GUILayout.Space(8);
@@ -302,6 +303,7 @@ namespace Rycia.Toolbox
             float width=narrow?position.width-rail:Mathf.Clamp(position.width*.19f,238,286);
             float full=Mathf.Max(0,body.width-rail);
             float reveal=Mathf.Round(Mathf.SmoothStep(0,narrow?full:width,slide));
+            if (slide<=0) sideWheel.Stop();
             if (slide>0)
             {
                 // Slide a full-width panel behind the window edge. Labels never squeeze or wrap during motion.
@@ -334,6 +336,7 @@ namespace Rycia.Toolbox
                 GUI.FocusControl(null);
                 Remember(); Repaint(); GUIUtility.ExitGUI();
             }
+            if (full<=reveal && Event.current.type==EventType.Repaint) gridWheel.Stop();
             if (Event.current.type==EventType.Layout || full<=reveal) return;
             // A narrow drawer slides the entire grid aside instead of reducing cards to slivers.
             var viewport=new Rect(right?body.x:handle.xMax,body.y,full-reveal,body.height);
@@ -342,11 +345,46 @@ namespace Rycia.Toolbox
             Grid(new Rect(narrow && right?-reveal:0,0,narrow?full:full-reveal,body.height),overGrid);
             GUI.EndGroup();
         }
+        readonly WheelScroll gridWheel=new(),sideWheel=new(),pageWheel=new();
+        Rect sideView,pageView;
+        void ScrollWheel(WheelScroll wheel,Vector2 offset,Rect area,float content)
+        {
+            var e=Event.current;
+            float max=Mathf.Max(0,content-area.height);
+            if (e.type==EventType.ScrollWheel && e.delta.y!=0 && area.Contains(e.mousePosition) && GUIUtility.hotControl==0 && max>0)
+            {
+                wheel.Push(offset.y,e.delta.y,max,EditorApplication.timeSinceStartup);
+                e.Use();
+                Repaint();
+            }
+        }
+        // Let embedded controls like the 3D preview consume wheel events first.
+        void BeginPane(ref Vector2 offset,WheelScroll wheel,bool sidebar=false)
+        {
+            if (Event.current.type==EventType.Repaint)
+                offset.y=wheel.Advance(offset.y,float.MaxValue,EditorApplication.timeSinceStartup);
+            offset=sidebar ? GUILayout.BeginScrollView(offset,false,true,GUIStyle.none,GUI.skin.verticalScrollbar)
+                : EditorGUILayout.BeginScrollView(offset);
+            EditorGUILayout.BeginVertical();
+        }
+        void EndPane(Vector2 offset,WheelScroll wheel,ref Rect viewport,bool sidebar=false)
+        {
+            EditorGUILayout.EndVertical();
+            var content=GUILayoutUtility.GetLastRect();
+            if (Event.current.type==EventType.ScrollWheel)
+                ScrollWheel(wheel,offset,new Rect(offset,viewport.size),content.yMax);
+            if (sidebar) GUILayout.EndScrollView(); else EditorGUILayout.EndScrollView();
+            if (Event.current.type==EventType.Repaint)
+            {
+                viewport=GUILayoutUtility.GetLastRect();
+                if (content.yMax<=viewport.height) wheel.Stop();
+            }
+        }
         void Sidebar(float width)
         {
             using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox,W(width));
             sideScroll.x=0;
-            sideScroll=GUILayout.BeginScrollView(sideScroll,false,true,GUIStyle.none,GUI.skin.verticalScrollbar);
+            BeginPane(ref sideScroll,sideWheel,true);
             using (new EditorGUILayout.VerticalScope(W(width-29)))
             {
             var button=new GUIStyle(EditorStyles.miniButton){ alignment=TextAnchor.MiddleLeft,clipping=TextClipping.Clip,
@@ -355,9 +393,9 @@ namespace Rycia.Toolbox
             GUI.Label(GUILayoutUtility.GetLastRect(),Tip("","Search filter options by name, such as VN3, Android or NSFW."),GUIStyle.none);
             if (tagQuery=="" && Fold("categories","Browse",true))
             {
-                foreach (var label in new[]{"All assets","Favorites"}.Concat(settings.Categories))
+                foreach (var label in new[]{"All Assets","Favorites"}.Concat(settings.Categories))
                 {
-                    var category=label=="All assets" ? "" : label;
+                    var category=label=="All Assets" ? "" : label;
                     using var categoryRow=new EditorGUILayout.HorizontalScope(W(width-33));
                     bool type=category!="" && category!="Favorites";
                     if (GUILayout.Toggle(filter.category==category,label,button,W(width-(type?66:33))) && filter.category!=category)
@@ -382,16 +420,16 @@ namespace Rycia.Toolbox
             foreach (var group in groups)
             {
                 if (group.Key=="Product type" && tagQuery=="") continue;
-                var matches=group.Value.Where(t=>Words.SDK(t).IndexOf(tagQuery,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+                var matches=group.Value.Where(t=>Words.Caption(t).IndexOf(tagQuery,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
                 bool subLicense=group.Key is "License type" or "Usage terms" or "Commercial use" or "Public uploads";
-                string heading=group.Key=="Library"?"Attributes":group.Key;
+                string heading=group.Key=="Library"?"Attributes":Words.Caption(group.Key);
                 if (tagQuery=="")
                 {
                     if (group.Key=="Licensing") licenseOpen=Fold("filtersLicensing","Licensing");
                     if (group.Key=="Licensing" || subLicense)
                     {
                         if (!licenseOpen) continue;
-                        GUILayout.Label(group.Key=="Licensing"?"License status":heading,EditorStyles.miniBoldLabel);
+                        GUILayout.Label(group.Key=="Licensing"?"License Status":heading,EditorStyles.miniBoldLabel);
                     }
                     else if (matches.Length==0 || !Fold("filters"+group.Key,heading)) continue;
                 }
@@ -407,7 +445,7 @@ namespace Rycia.Toolbox
                     filter.states.TryGetValue(group.Key+"|"+tag,out int value);
                     var old=GUI.backgroundColor;
                     if (value!=0) GUI.backgroundColor=value>0 ? new Color(.48f,.9f,.73f) : new Color(1f,.55f,.44f);
-                    if (GUILayout.Button(Tip((value==1 ? "+  " : value<0 ? "−  " : "·  ")+Words.SDK(tag),tag==Filter.Adult?"Show suggestive products after age confirmation. Neutral hides them again.":Words.SDK(tag)+"  ·  Include → Exclude → Neutral"),button,W(width-33)))
+                    if (GUILayout.Button(Tip((value==1 ? "+  " : value<0 ? "−  " : "·  ")+Words.Caption(tag),tag==Filter.Adult?"Show suggestive products after age confirmation. Neutral hides them again.":Words.Caption(tag)+"  ·  Include → Exclude → Neutral"),button,W(width-33)))
                     { CycleTag(group.Key,tag); }
                     GUI.backgroundColor=old;
                     if (tag==Filter.Adult && filter.ShowAdult)
@@ -417,19 +455,20 @@ namespace Rycia.Toolbox
                     }
                 }
             }
-            if (Fold("matching","Matching options"))
+            if (Fold("matching","Matching Options"))
             {
                 bool matchAll=EditorGUILayout.ToggleLeft(Tip("Match all features","Require every included feature, custom tag or attribute within each group."),filter.all,W(width-33));
                 if (matchAll!=filter.all) { filter.all=matchAll; Results(); }
                 Text("Click to include, exclude or clear. Exclusions always win.");
             }
             }
-            GUILayout.EndScrollView();
+            EndPane(sideScroll,sideWheel,ref sideView,true);
         }
         void Grid(Rect bounds,bool overGrid)
         {
             if (visible.Count==0)
             {
+                gridWheel.Stop();
                 GUI.Label(bounds,Busy ? "Reading library…" : "No results. Clear filters or check enabled folders.",EditorStyles.centeredGreyMiniLabel);
                 return;
             }
@@ -437,6 +476,9 @@ namespace Rycia.Toolbox
             int columns=settings.list ? 1 : Math.Max(1,(int)(width/settings.cardSize));
             float cell=width/columns, height=settings.list ? 66 : Mathf.Clamp(cell*.68f,120,265)+88;
             int rows=(visible.Count+columns-1)/columns;
+            if (overGrid) ScrollWheel(gridWheel,browserScroll,bounds,rows*height);
+            if (Event.current.type==EventType.Repaint)
+                browserScroll.y=gridWheel.Advance(browserScroll.y,rows*height-bounds.height,EditorApplication.timeSinceStartup);
             browserScroll=GUI.BeginScrollView(bounds,browserScroll,new Rect(0,0,width,rows*height));
             int start=Math.Max(0,(int)(browserScroll.y/height)-1)*columns;
             int end=Math.Min(visible.Count,((int)((browserScroll.y+bounds.height)/height)+2)*columns);
@@ -446,9 +488,32 @@ namespace Rycia.Toolbox
         }
         static Texture CategoryIcon(string category) => EditorGUIUtility.IconContent(category switch {
             "Avatars"=>"Avatar Icon","Worlds"=>"SceneAsset Icon","Animations"=>"AnimationClip Icon","Audio"=>"AudioClip Icon",
-            "Materials"=>"Material Icon","Textures"=>"Texture Icon","Shaders"=>"Shader Icon","Tools"=>"cs Script Icon",_=>"Prefab Icon" }).image;
+            Words.Surfaces=>"Material Icon","Shaders"=>"Shader Icon","Tools"=>"cs Script Icon",_=>"Prefab Icon" }).image;
+        string pendingCard;
+        double cardDeadline;
+        void CompleteCardClick(double now)
+        {
+            if (pendingCard==null || now<cardDeadline) return;
+            var target=VisibleProduct(pendingCard);
+            pendingCard=null;
+            if (target==null || Editing || focusedWindow!=this) return;
+            Navigate(target); Repaint();
+        }
+        void ExpandImage(Rect rect,string path,GalleryDownload draft=null,bool gray=false)
+        {
+            var e=Event.current;
+            if (!GUI.enabled || string.IsNullOrEmpty(path)) return;
+            if (e.type==EventType.Repaint)
+                GUI.Label(rect,Tip("","Double-click to open in the image viewer."),GUIStyle.none);
+            if (e.type!=EventType.MouseDown || e.button!=0 || e.clickCount!=2 || !rect.Contains(e.mousePosition)) return;
+            e.Use();
+            ToolboxImageViewer.Open(path,settings.limits,draft,gray);
+            GUIUtility.ExitGUI();
+        }
         void Picture(Listing item,Rect rect,string path,int size,bool fit=false,string motion=null,bool? cardHover=null)
         {
+            if (!cardHover.HasValue)
+                ExpandImage(rect,path??item.Placeholder(catalog),gray:string.IsNullOrEmpty(path));
             if (Event.current.type!=EventType.Repaint) return;
             bool over=cardHover ?? (mouseOverWindow==this && rect.Contains(Event.current.mousePosition));
             float scale=cardHover.HasValue?images.CardScale(item.Data.id,over):1f;
@@ -494,10 +559,22 @@ namespace Rycia.Toolbox
                 if (!item.main.unavailable && !Busy) menu.AddItem(new GUIContent("Edit metadata"),false,()=>Edit(item.main));
                 menu.ShowAsContext(); e.Use();
             }
+            var cover=new Rect(rect.x+2,rect.y+2,compact?56:rect.width-4,compact?56:rect.height-81);
             if (e.type==EventType.MouseDown && e.button==0 && rect.Contains(e.mousePosition) && !star.Contains(e.mousePosition))
-            { Navigate(item); e.Use(); GUIUtility.ExitGUI(); }
-            GUI.Box(rect,Tip("",item.Display+"\n"+item.CreditLine+"\n"+item.status+"  ·  "+item.dependency),EditorStyles.helpBox);
-            Picture(item,new Rect(rect.x+2,rect.y+2,compact?56:rect.width-4,compact?56:rect.height-81),
+            {
+                string path=item.PreferredImage??item.Placeholder(catalog);
+                if (path!=null && cover.Contains(e.mousePosition))
+                {
+                    // Only delay navigation over an expandable image. Titles remain immediate.
+                    ExpandImage(cover,path,gray:item.PreferredImage==null);
+                    pendingCard=data.id;
+                    cardDeadline=EditorApplication.timeSinceStartup+.32;
+                    e.Use();
+                }
+                else { Navigate(item); e.Use(); GUIUtility.ExitGUI(); }
+            }
+            GUI.Box(rect,Tip("",item.Display+(item.PreferredImage==null?"":"  ·  Double-click image to expand")+"\n"+item.CreditLine+"\n"+item.status+"  ·  "+item.dependency),EditorStyles.helpBox);
+            Picture(item,cover,
                 item.PreferredImage,settings.imageSize,false,item.motion,overGrid && rect.Contains(e.mousePosition));
             if (item.Sensitive)
             {

@@ -407,14 +407,18 @@ namespace Rycia.Toolbox
             category=Category(category);
             foreach (var pair in states.ToList())
             {
-                string key=Label(pair.Key);
+                const string prefix="Product type|";
+                string key=pair.Key.StartsWith(prefix,StringComparison.Ordinal)
+                    ? prefix+Category(pair.Key.Substring(prefix.Length)) : Label(pair.Key);
                 if (key==pair.Key) continue;
                 states.Remove(pair.Key);
-                states[key]=pair.Value;
+                // A saved exclusion wins when two legacy categories collapse into one.
+                if (!states.ContainsKey(key) || pair.Value<0) states[key]=pair.Value;
             }
         }
         public void Cycle(string group,string tag)
         {
+            if (group=="Product type") tag=Category(tag);
             var key=group+"|"+tag;
             int state=states.TryGetValue(key,out int n) ? n : 0;
             if (state==-1) { Remove(key); return; }

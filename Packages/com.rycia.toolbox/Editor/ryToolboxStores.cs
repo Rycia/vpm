@@ -18,7 +18,7 @@ namespace Rycia.Toolbox
 
         void StoreSettings(Settings s)
         {
-            if (!Fold("storeKeys","Store connections  ·  API credentials")) return;
+            if (!Fold("storeKeys","Store Connections  ·  API Credentials")) return;
             Text("Refresh store info requests listing data and supported previews. Automatic import lookup requests text only for matched products. Credentials are encrypted for this Windows account in the local config shown above. Leave a field blank to keep the saved key.");
             Heading("Jinxxy  ·  your own store");
             Text("Open your creator dashboard, create an API key with products_read only, and paste it below. Paste your description as Markdown under References.");
@@ -219,7 +219,7 @@ namespace Rycia.Toolbox
             LinkSection(d,"Creator","Store","Creator storefronts are inferred from supported product URLs. Add a shop manually if needed.");
             LinkSection(d,"License","License","Terms of use or licensing details for this product.");
             LinkSection(d,"Other","Other","Additional references, community pages or support channels.");
-            if (d.storeFacts.Count>0 && Fold("storeHistory","Compare store information",true))
+            if (d.storeFacts.Count>0 && Fold("storeHistory","Compare Store Information",true))
             {
                 Text("Default order   Jinxxy  ›  Gumroad  ›  BOOTH  ›  Rycia  ›  itch.io  ›  Neffertity. Release dates use the most sources, then the earliest date. Use a version to keep it selected across refreshes. Auto restores store priority.");
                 foreach (string field in Fields(d))

@@ -51,7 +51,7 @@ namespace Rycia.Toolbox
 
         void LibraryPaths(Settings s)
         {
-            if (!Fold("paths","Library paths  ("+s.roots.Count+")",true)) return;
+            if (!Fold("paths","Library Paths  ("+s.roots.Count+")",true)) return;
             using var block=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
             Text("The deepest enabled path sets the defaults. Reordering changes the list order. Save to scan enabled folders and create .assetinfo files.");
             using (new EditorGUILayout.HorizontalScope())

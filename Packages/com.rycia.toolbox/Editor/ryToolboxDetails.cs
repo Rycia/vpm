@@ -65,7 +65,7 @@ namespace Rycia.Toolbox
         {
             var d=page.Data;
             if (!filter.Allowed(page)) { Navigate(null); GUIUtility.ExitGUI(); }
-            scroll=EditorGUILayout.BeginScrollView(scroll);
+            BeginPane(ref scroll,pageWheel);
             if (page.Sensitive) EditorGUILayout.HelpBox("18+   •   NSFW   This product may contain suggestive imagery.",MessageType.Warning);
             bool media=page.gallery.Count+page.videos.Count>0 || page.Placeholder(catalog)!=null;
             bool wide=position.width>=760;
@@ -75,7 +75,7 @@ namespace Rycia.Toolbox
             {
                 using var gallery=new EditorGUILayout.VerticalScope(W(width+4));
                 Gallery(width);
-                if (page.videos.Count>0 && Fold("tutorials"+d.id,"Videos & tutorials  ("+page.videos.Count+")"))
+                if (page.videos.Count>0 && Fold("tutorials"+d.id,"Videos & Tutorials  ("+page.videos.Count+")"))
                     foreach (var video in page.videos)
                         if (Button("▶   "+video.title,Media.YouTube(video.url)!=null?"Play on YouTube":"Open video player")) ToolboxPlayer.Open(video);
             }
@@ -157,13 +157,13 @@ namespace Rycia.Toolbox
                 case 3: PreviewGUI(); break;
             }
             RelatedCards();
-            EditorGUILayout.EndScrollView();
+            EndPane(scroll,pageWheel,ref pageView);
         }
 
         bool tagsExpanded;
         void TagChips(float width)
         {
-            var labels=page.tags.Select(SDK).Distinct(CI).OrderBy(s=>s,CI).ToArray();
+            var labels=page.tags.Select(Caption).Distinct(CI).OrderBy(s=>s,CI).ToArray();
             if (labels.Length==0) return;
             var chip=new GUIStyle(EditorStyles.miniButton){alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip,fixedHeight=19};
             var sizes=labels.Select(t=>Mathf.Ceil(chip.CalcSize(new GUIContent(t)).x)+12).ToArray();
@@ -245,7 +245,7 @@ namespace Rycia.Toolbox
                 if (p.report!=null)
                 {
                     Text(p.report.Summary);
-                    if (p.report.details.Count>0 && Fold("report"+p.path,"File comparison"))
+                    if (p.report.details.Count>0 && Fold("report"+p.path,"File Comparison"))
                         foreach (var detail in p.report.details) Text(detail);
                 }
                 Text(v.notes); Text(p.problem);
@@ -359,7 +359,7 @@ namespace Rycia.Toolbox
             foreach (var orphan in page.parts.SelectMany(part=>part.guides).Where(g=>(filter.ShowAdult || !page.HasRestricted) && !page.packages.Any(p=>p.requirements.guide==g || p.requirements.list==g)))
             {
                 if (versionFilter!="All versions" && !PackageRequirements.Same(versionFilter,orphan.version)) continue;
-                Heading("Unmatched export · "+orphan.stem);
+                Heading("Unmatched Export · "+orphan.stem);
                 GuideDetails(orphan.guide==""?null:orphan,orphan.list==""?null:orphan,"");
                 foreach (var d in orphan.entries) Requirement(d);
             }
@@ -378,7 +378,7 @@ namespace Rycia.Toolbox
                 if (p.inspection==null) continue;
                 if (p.inspection.declared.Count>0)
                 {
-                    Heading("Manifest suggestions  ·  "+Path.GetFileName(p.path));
+                    Heading("Manifest Suggestions  ·  "+Path.GetFileName(p.path));
                     foreach (var d in p.inspection.declared.Take(50)) Requirement(d);
                 }
                 var found=p.inspection.suggestions.Select(id=>catalog.owners.TryGetValue(id,out var match)?match:null).Where(i=>i!=null && i!=page).Distinct();
@@ -402,11 +402,11 @@ namespace Rycia.Toolbox
                 Text(d.metrics);
                 if (part.Category=="Avatars") Text($"PC {d.rankPC}  ·  Quest {d.rankAndroid}  ·  iOS {d.rankIOS}");
                 Text(d.sources);
-                if (d.storeFacts.Count>0 && Fold("stores"+d.id,"Compare store information"))
+                if (d.storeFacts.Count>0 && Fold("stores"+d.id,"Compare Store Information"))
                     foreach (string field in Fields(d)) Compare(d,field,false);
                 foreach (var link in d.links) LinkButton((link.type=="Creator"?"Store":link.type)+"  ·  "+First(link.platform,link.url),First(StoreLink.Web(link.url),link.url));
                 foreach (string shop in StoreLink.InferredStores(d)) LinkButton("Store  ·  "+shop,shop);
-                if (d.purchases.Count>0 && Fold("purchase"+d.id,"Acquisition history"))
+                if (d.purchases.Count>0 && Fold("purchase"+d.id,"Acquisition History"))
                     foreach (var p in d.purchases)
                     {
                         Text(string.Join("  ·  ",new[]{p.platform,p.date,p.gift?"Gift":"",p.tier==""?"":p.tier+" license",
@@ -422,8 +422,8 @@ namespace Rycia.Toolbox
                     foreach (var key in d.keys) { Text(key.association); KeyGUI(key,false); }
                     if (part.candidates.Any(f=>!d.keys.Any(k=>k.source==part.Rel(f)) && !d.ignoredKeys.Contains(part.Rel(f)))) Text("Possible key detected. Confirm or ignore it in Edit Mode.");
                     foreach (var doc in part.licenses) Document(doc);
-                    if (d.terms!="") { Heading("Recorded terms"); Text(d.terms); }
-                    if (d.licenseNotes!="") { Heading("Your licensing notes"); Text(d.licenseNotes); }
+                    if (d.terms!="") { Heading("Recorded Terms"); Text(d.terms); }
+                    if (d.licenseNotes!="") { Heading("Your Licensing Notes"); Text(d.licenseNotes); }
                     LinkButton("Licensing terms",RyciaShop.LicenseTerms(d));
                 }
                 if (part.docs.Count+d.documents.Count>0 || d.documentation!="")
@@ -445,7 +445,7 @@ namespace Rycia.Toolbox
             {
                 string path=file.pending!=""?file.pending:file.Location();
                 bool exists=File.Exists(path);
-                bool picture=Regex.IsMatch(path,@"(?i)\.(png|jpe?g|gif|webp|ico|bmp|tiff?)$");
+                bool picture=Regex.IsMatch(path,@"(?i)\.(png|jpe?g|gif|webp|bmp|tiff?)$");
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
                 Text(file.name+(exists?(file.pending!=""?"  ·  Pending save":""):"  ·  Missing"));
                 if (picture && exists)
@@ -453,7 +453,7 @@ namespace Rycia.Toolbox
                     var image=images.Get(path,512,settings.limits,true);
                     var area=GUILayoutUtility.GetRect(0,10000,130,130,GUILayout.ExpandWidth(true));
                     if (image!=null) GUI.DrawTexture(area,image,ScaleMode.ScaleToFit,true);
-                    if (GUI.Button(area,Tip("","Open full image"),GUIStyle.none)) EditorUtility.OpenWithDefaultApp(path);
+                    ExpandImage(area,path);
                 }
                 using var row=new EditorGUILayout.HorizontalScope();
                 if (exists && (picture || Regex.IsMatch(path,@"(?i)\.(pdf|txt)$")) && Button("Open")) EditorUtility.OpenWithDefaultApp(path);
@@ -504,7 +504,7 @@ namespace Rycia.Toolbox
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (Button("Reveal","Show in Explorer",58)) Reveal(path);
-                if (Regex.IsMatch(path,@"(?i)\.(pdf|docx?|rtf)$") && Button("Open File","Open in the system viewer",85)) EditorUtility.OpenWithDefaultApp(path);
+                if (Regex.IsMatch(path,@"(?i)\.(pdf|docx?|rtf)$") && Button("Open file","Open in the system viewer",85)) EditorUtility.OpenWithDefaultApp(path);
                 Text(Path.GetFileName(path));
             }
             if (Regex.IsMatch(path,@"(?i)\.(pdf|docx?|rtf)$") || !Fold("doc"+path,"Read document")) return;

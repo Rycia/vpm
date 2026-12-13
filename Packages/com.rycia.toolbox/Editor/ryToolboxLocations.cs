@@ -22,7 +22,7 @@ namespace Rycia.Toolbox
             else GUILayout.Label("••••  ••••  ••••  ••••");
             using var row=new EditorGUILayout.HorizontalScope();
             if (Button(show ? "Hide" : "Reveal")) { if (show) revealed.Remove(key); else revealed.Add(key); }
-            if (Button("Copy License Key","Copy to the system clipboard")) EditorGUIUtility.systemCopyBuffer=key.value;
+            if (Button("Copy license key","Copy to the system clipboard")) EditorGUIUtility.systemCopyBuffer=key.value;
         }
         [NonSerialized] string imageAddress="";
         readonly Dictionary<string,GalleryDownload> pendingImages=new(CI);
@@ -186,6 +186,7 @@ namespace Rycia.Toolbox
                     var rect=GUILayoutUtility.GetRect(50,50,W(50),H(50));
                     if (pendingPreviews.TryGetValue(path,out var preview))
                     {
+                        ExpandImage(rect,path,pendingImages[path]);
                         GUI.DrawTexture(rect,preview,ScaleMode.ScaleToFit);
                         if (Button("Remove","Discard this pending download",68))
                         {
@@ -230,7 +231,7 @@ namespace Rycia.Toolbox
         }
         void EditFiles()
         {
-            if (Fold("listingPaths","Locations & documents"))
+            if (Fold("listingPaths","Locations & Documents"))
             {
             Text(editingPart.Folder);
             Paths(edit.locations,true);
@@ -306,7 +307,7 @@ namespace Rycia.Toolbox
         }
         void MergeGUI()
         {
-            Heading("Automatic grouping");
+            Heading("Automatic Grouping");
             edit.keepSeparate=EditorGUILayout.ToggleLeft(Tip("Keep this product separate","Disable automatic matching for this record. Explicit manual merges still apply."),edit.keepSeparate);
             Field("Matching title",ref edit.matchName,"Optional shared title for variants. Leave blank to match the product name and main creator exactly.");
             if (page.automatic.Count>0)
@@ -315,7 +316,7 @@ namespace Rycia.Toolbox
                 foreach (var part in page.parts.Where(p=>page.automatic.Contains(p.data.id))) Text(part.data.name+"  ·  "+part.Folder);
             }
             if (editingPart!=page.main) { Text("Manage the group from its primary product."); return; }
-            Heading("Merge listings");
+            Heading("Merge Listings");
             Text("This listing keeps its identity. Select other products, choose the metadata to display and Save. Original records and files stay in place. Remove a member and save to restore its listing.");
             foreach (var id in edit.merged.ToArray())
             {

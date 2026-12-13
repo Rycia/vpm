@@ -37,7 +37,7 @@ If an older toolkit already includes the Toolbox, update that toolkit or remove 
 Start with **one prefab you already own**. The example names are fictional. Substitute your own drive, creator and product names.
 
 1. **In File Explorer**, create a writable folder outside your Unity projects, such as `D:\Unity Library\Prefabs`. Inside it, create `[Example Studio] Lantern` and put your downloaded `.unitypackage` there. If the download came in a ZIP, extract the ZIP first. Leave the `.unitypackage` intact.
-2. **In the Toolbox**, click the gear to open **Library settings**. Under **Library paths**, choose **+ Add folder** and select `D:\Unity Library\Prefabs`. Selecting the parent lets you add more products later without changing settings.
+2. **In the Toolbox**, click the gear to open **Library Settings**. Under **Library Paths**, choose **+ Add folder** and select `D:\Unity Library\Prefabs`. Selecting the parent lets you add more products later without changing settings.
 3. Set **Default category** to **Prefabs**. Pick **Avatar SDK** for avatar accessories, **World SDK** for world props, or **Universal** for products usable in either. For this example choose **Universal**. Leave **Recursive** on so the scanner can enter the Lantern folder.
 4. Click **Save**. The Toolbox scans the folder and writes a small `Rycia.assetinfo` file beside the package. This file holds the product’s identity and your edits. Keep it with the product.
 5. Search for **Lantern**. You should see one card by **Example Studio**. Open it and look under **Packages**. Click **Inspect** to read the archive. **Contents** reopens the file list after inspection.
@@ -109,7 +109,7 @@ Add **Prefabs** and **Avatars** as separate library paths with their matching de
 
 The header shows credits, installation status and up to two rows of tags. **Show more…** reveals the remaining tags and **Show less…** folds them away. Below the header, **Packages**, **Dependencies**, **Information** and **3D** use the full window width. Open a dependency row for the installed version, alternatives and source. Expand **VCC / ALCOM repositories** to check individual listings.
 
-The cards below these tabs group related products by what they do. For example, link a jacket to an avatar with **Edit Mode > Files & Listings > Relationships & dependencies > Relationships > +** and choose **Add-on For**. The jacket appears under **For this asset** on the avatar, and the avatar appears under **Add-on for** on the jacket. Click a card to open it or use the star to favorite it.
+The cards below these tabs group related products by what they do. For example, link a jacket to an avatar with **Edit Mode > Files & Listings > Relationships & Dependencies > Relationships > +** and choose **Add-on For**. The jacket appears under **For this asset** on the avatar, and the avatar appears under **Add-on for** on the jacket. Click a card to open it or use the star to favorite it.
 
 **Edit Mode** has five tabs. **Basic Information** holds names, descriptions, tags and dates. **Media** controls previews. **Purchases & Licensing** keeps receipts, gifts, permissions and keys together. **References** holds public pages and store comparisons. **Files & Listings** groups package settings, splits, merges, relationships and dependencies.
 
@@ -138,7 +138,7 @@ The cards below these tabs group related products by what they do. For example, 
 
 If you already have a `.unitypackage`, open **Edit Mode > References > Fetch store links**. This compares the visible packages in the selected location with the latest [public directory](https://github.com/Rycia/vpm/tree/main/docs/package-links) and appends missing purchase pages to your draft. Review them, optionally **Refresh store info** for descriptions and images, then **Save**. A purchase page is a hint about the file’s source. Always verify the creator and your license.
 
-Under **Settings > Browsing & scanning** both options start enabled.
+Under **Settings > Browsing & Scanning** both options start enabled.
 
 - **Find product links automatically** reads a small [prefix list](https://rycia.github.io/vpm/package-links/prefixes.txt) from GitHub Pages. For each possible match, Toolbox requests just that SHA-256 file. **GitHub can see your IP address and the full hash in each requested filename.** A matching hash can identify the product. Files with no matching prefix generate no individual request. Toolbox sends no package bytes, local paths, API keys or receipts to GitHub. Turn this setting off to disable automatic directory requests. **Fetch store links** still works on demand and uses the same request format.
 - The index and matching records stay in memory for up to 24 hours or until a Unity script reload. **Fetch store links** requests fresh data. Product links you keep, including automatic matches, remain in your local product records. Removing the final product link opts that location out of automatic matching. Offline, saved links and ordinary duplicate detection continue to work. Toolbox 1.5 may have left a generated directory cache on disk. This version ignores it.
@@ -148,7 +148,7 @@ The first scan reads archive bytes in the background. If an inspection is taking
 
 ### Fetch links and missing information for the library
 
-Save any open edits. Choose **Settings > Store data & contributions > Fetch all store links & data** and review the confirmation. The command checks the library, including products outside the current search. NSFW visibility still applies. It adds matching product references, then contacts supported stores for those and existing direct URLs. It uses the same GitHub hash requests as manual lookup. Creator-only APIs require your authorized account. Private downloads and arbitrary storefronts are never crawled.
+Save any open edits. Choose **Settings > Store Data & Contributions > Fetch all store links & data** and review the confirmation. The command checks the library, including products outside the current search. NSFW visibility still applies. It adds matching product references, then contacts supported stores for those and existing direct URLs. It uses the same GitHub hash requests as manual lookup. Creator-only APIs require your authorized account. Private downloads and arbitrary storefronts are never crawled.
 
 Existing names, credits, dates, versions, descriptions and primary images are kept. New descriptions remain available under **References > Compare store information**. Toolbox compares wording, file hashes and decoded still previews to avoid repeated descriptions and duplicate images, including hidden images. Only approved preview hosts are used. Video previews remain links. Each pass considers up to 24 preview URLs per location and 64 MB of new images per location.
 
@@ -159,8 +159,8 @@ This is a **once-per-hour** action across Unity projects in the same Windows pro
 A SHA-256 identifies the exact archive bytes. A filename alone cannot identify a release. Repackaging changes the fingerprint. Different versions can share a listing when a maintainer verifies their relationship. A hash alone cannot prove a purchase or license.
 
 1. Check **References > Product** for each product. Add only direct public pages for the exact item. Each package in that location inherits those URLs for the export. Separate unrelated products first.
-2. Expand each package under **Files & Listings > Package versions & files**. Check **Omit from database export** for private builds, edits, personalized files, bundled dependencies and any uncertain matches. Save. This exclusion affects contribution files only.
-3. In **Settings > Store data & contributions**, click **Export database contributions…** and choose a new `.txt` file outside your library. The export contains sorted SHA-256 keys and supported direct URLs. Missing, unlinked, omitted and conflicting matches are skipped. No automatic upload occurs.
+2. Expand each package under **Files & Listings > Package Versions & Files**. Check **Omit from database export** for private builds, edits, personalized files, bundled dependencies and any uncertain matches. Save. This exclusion affects contribution files only.
+3. In **Settings > Store Data & Contributions**, click **Export database contributions…** and choose a new `.txt` file outside your library. The export contains sorted SHA-256 keys and supported direct URLs. Missing, unlinked, omitted and conflicting matches are skipped. No automatic upload occurs.
 4. Open the file and review every pair. Remove anything you do not want publicly associated with your GitHub account. A hash can identify a specific file. Keep receipts, keys, sidecars and packages private.
 5. Open a [Database Update Request](https://github.com/Rycia/vpm/issues/new?template=database-update-request.md), attach only the reviewed text file and describe any verified release groups. A maintainer checks the evidence before adding matches. Sharing a store page alone is insufficient to link versions.
 
@@ -207,7 +207,7 @@ The default order for each available field is **Jinxxy → Gumroad → BOOTH →
 
 Creator access is optional. Connect only the stores where you manage listings.
 
-In **Rycia > Toolbox**, click the gear and expand **Store connections · API credentials**. The buttons in this panel open the stores’ setup guides. Paste each credential into its own masked field.
+In **Rycia > Toolbox**, click the gear and expand **Store Connections · API Credentials**. The buttons in this panel open the stores’ setup guides. Paste each credential into its own masked field.
 
 ### Jinxxy
 
@@ -232,7 +232,7 @@ Use an authorized token with `profile:games` access or an [API key for your own 
 
 | Data | Where it goes | What to protect |
 | --- | --- | --- |
-| Jinxxy and itch.io keys and Gumroad token | Encrypted with [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) in the local configuration file shown in **Library settings**. Shared across your Unity projects for this Windows profile. | Protect your Windows sign-in and only run trusted editor scripts. Software running as you may be able to decrypt the credentials. Expect to re-enter them on another PC or Windows account. |
+| Jinxxy and itch.io keys and Gumroad token | Encrypted with [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) in the local configuration file shown in **Library Settings**. Shared across your Unity projects for this Windows profile. | Protect your Windows sign-in and only run trusted editor scripts. Software running as you may be able to decrypt the credentials. Expect to re-enter them on another PC or Windows account. |
 | Product license keys, purchase details, notes and store history | Readable JSON in `.assetinfo` beside your product. | Masking a license key on screen only hides it from view. Exclude sidecars from public folders, Git, exports and support attachments. |
 | Receipt files and screenshots | Unencrypted copies in the local purchases folder. | Keep these private. Check for names, email addresses and order numbers before sharing a screenshot. |
 
@@ -263,26 +263,26 @@ Schema 2 reads version 1 and preserves unknown top-level fields. Changes use a s
 
 ## Purchase attachments
 
-Choose **Received as a gift** if someone supplied the asset. Record the purchase’s **Personal** or **Commercial** tier under **Purchase license**. Use **Purchase note** for details such as “Client supplied this for the winter commission.” These fields are optional. **Information > Acquisition history** shows only the details you filled in. The tier records this transaction and leaves the product’s usage permissions alone.
+Choose **Received as a gift** if someone supplied the asset. Record the purchase’s **Personal** or **Commercial** tier under **Purchase license**. Use **Purchase note** for details such as “Client supplied this for the winter commission.” These fields are optional. **Information > Acquisition History** shows only the details you filled in. The tier records this transaction and leaves the product’s usage permissions alone.
 
 An attached Rycia shop product link defaults the license to **Rycia's License** with the [latest personal terms](https://rycia-soulblight.net/license/latest/terms-of-use-personal/). Set your own **License type** or **Terms URL** in **Edit Mode > Purchases & Licensing** when a different agreement applies. Verify the terms of your purchase, especially for commercial use.
 
 Under **Edit Mode > Purchases & Licensing > Purchase records**, add a purchase or edit an existing one. Click **Attach files** or drag one or more local files from Explorer onto the drop area. **Save** copies the files into the private purchases directory. The original stays in place. **Cancel** discards pending attachments.
 
-Expand **Information > Acquisition history** to preview images, open supported files or reveal them in Explorer. **Detach** removes the reference when saved and leaves any saved copy on disk. Use Reveal before detaching if you want to manage that copy. Files are stored unencrypted. Keep both the sidecars and the purchases folder private. The Toolbox excludes this directory from scanning and keeps attachment previews out of the disk thumbnail cache.
+Expand **Information > Acquisition History** to preview images, open supported files or reveal them in Explorer. **Detach** removes the reference when saved and leaves any saved copy on disk. Use Reveal before detaching if you want to manage that copy. Files are stored unencrypted. Keep both the sidecars and the purchases folder private. The Toolbox excludes this directory from scanning and keeps attachment previews out of the disk thumbnail cache.
 
 ## Discovery and organization
 
-- Open **Edit Mode > Files & Listings > Relationships & dependencies** to manage associations and requirements. Expand a row to edit it. Use the arrows to reorder entries within each section and **−** to remove one. Dependencies can be required or optional. Expand **Details, alternatives & notes** for fallback packages and install instructions.
+- Open **Edit Mode > Files & Listings > Relationships & Dependencies** to manage associations and requirements. Expand a row to edit it. Use the arrows to reorder entries within each section and **−** to remove one. Dependencies can be required or optional. Expand **Details, alternatives & notes** for fallback packages and install instructions.
 - Nested add-ons and split packages link to their parent as **Add-on For**. Clear **Automatic add-on for** to remove that suggestion. This relationship alone doesn’t make the parent a required dependency. Use **Edit For** to credit the base of a modified product.
 - Choose a product by name, creator or both, in any order. For example, try `komado rusk` or `winterpaw canine`. Recent selections appear first, then avatar bases, then other titles alphabetically. Linked targets are omitted from new relationship searches. Saving keeps one copy of each identical relationship.
 - To plan a future link, make an empty product folder in a scanned path and refresh. Select its **Empty folder** entry under **Connections > Relationships**. Keep that path in place until you add the files. The product and its cards appear after the next scan with content. Save the source again after the target appears to bind a path-based link to its permanent product ID before renaming the folder.
 - A product with one visible **Add-on For** base shows a small label such as **For Sombre** beside the title when both fit.
 - Renaming a loose package independently can create a new group. Reassign saved package metadata from **Files & Listings** if necessary.
 - Start a merge on the product whose ID should remain primary. Pick one or more ungrouped listings. Choose the desired name, description, category and image, then save. The primary sidecar stores membership. Original records supply packages, compatible products, file locations, keys and purchases. Edit them through **Information**. Remove a member to restore its listing. Resolve an existing group before nesting it in another.
-- To separate a base, face tracking package and outfit, open **Files & Listings > Package versions & files**. Click **Split…** beside the face tracking archive, name the new product and choose **Split 1 into a new listing…**. Confirm, return to the base and repeat for the outfit. You can select multiple versions of one add-on together. Nested files can stay in their existing subfolders. Keep at least one package with the original listing.
+- To separate a base, face tracking package and outfit, open **Files & Listings > Package Versions & Files**. Click **Split…** beside the face tracking archive, name the new product and choose **Split 1 into a new listing…**. Confirm, return to the base and repeat for the outfit. You can select multiple versions of one add-on together. Nested files can stay in their existing subfolders. Keep at least one package with the original listing.
 - Splitting saves edits and creates a separate `.assetinfo` record beside the original. The new listing gets credits, selected package settings and its own identity. Original store pages, receipts, keys and media stay with the base. An avatar split inherits **Add-on For**. You can explicitly select the parent in the picker, even when already suggested by its enclosing folder.
-- To show independent listings on one card again, expand **Merge listings & automatic grouping**, choose **Choose listing to merge…**, search by title or creator, and save. The underlying records remain separate.
+- To show independent listings on one card again, expand **Merge Listings & Automatic Grouping**, choose **Choose listing to merge…**, search by title or creator, and save. The underlying records remain separate.
 - Click a filter to cycle through include, exclude and neutral. Exclusions win. Alternatives within a group match any by default. Separate groups all have to match. **Match all features** tightens feature, library and custom tag groups. Explicit compatibility filters switch scope to All. Performance thresholds apply to recorded avatar ranks on the selected platform. Price sorting compares raw amounts without currency conversion.
 
 ## Browser and product pages
@@ -291,7 +291,9 @@ Search treats apostrophes as optional and matches `and` with `&`. Under **Basic 
 
 The footer shows progress between the product count and project mode. Hover over shortened progress text to see the whole message. **Cancel** stops the current background work. The indexing summary clears ten seconds after queued checks finish. Warnings stay available separately.
 
-- Click the tall chevron button centered on the sidebar edge to slide it open or closed. Click again during the slide to reverse it. **Settings > Sidebar position** places it on the left or right. On narrow tabs it becomes a drawer. Click a category label to select it, or its small adjacent control to include or exclude multiple categories. Old Clothing and Accessories values display together as **Clothing & Accessories**. Compatibility reads **Avatar SDK** or **World SDK**, and Universal has no extra badge.
+- Click the tall chevron button centered on the sidebar edge to slide it open or closed. Click again during the slide to reverse it. **Settings > Sidebar position** places it on the left or right. On narrow tabs it becomes a drawer. Click a category label to select it, or its small adjacent control to include or exclude multiple categories. Older categories appear under **Clothing & Accessories** and **Materials & Textures**. Saved filters follow the combined categories. Exclusions take priority if two earlier filters conflict. Compatibility reads **Avatar SDK** or **World SDK**, and Universal has no extra badge.
+- Scroll the library, sidebar, product pages or settings with the wheel for smooth movement. Drag the scrollbar for immediate jumps.
+- Double-click a card image, gallery image, media preview or receipt to open a single dockable image viewer. Another double-click on a different image reuses the same tab. Scroll over the focused image or use **−** and **+** to zoom up to 8×. Drag to pan. Double-click the enlarged image or choose **Reset zoom** to fit it again. The viewer uses a still frame and respects preview limits, up to 4096 pixels on the longest side. Animated WebP uses a smaller preview.
 - Cards center-crop images. Use **Fit** on the detail image to inspect the complete picture. Wide windows show the gallery alongside package and information tabs. Thumbnails preserve transparency. The gallery and cards show their own backgrounds through transparent pixels. Older thumbnails regenerate on demand. A 256-pixel source cannot supply extra detail on a larger display.
 - Hover a card to animate its first eligible gallery image. Hover an individual gallery thumbnail to animate that image. Leaving returns to the still. GIF and animated WebP playback is bounded to 300 frames, up to 512 pixels per edge and a memory budget. Long animations can loop an excerpt.
 
@@ -299,7 +301,7 @@ The footer shows progress between the product count and project mode. Hover over
 
 The strip below the sort controls keeps a fixed height. Click any active category or tag to remove only that choice. Use **more** for overflow. The sidebar's search includes licensing and permission tags. **Licensing** separates verification status, license type, usage notes, commercial use and public uploads. Record only known terms. Empty fields leave permission unspecified. The fair use label is a manual note. Original documents remain available under Information.
 
-In **Edit Mode > Basic Information**, set the main creator, then expand **Additional creators & contributors** to add named collaborators and optional roles. Existing comma-separated credits remain searchable. Saving in the editor converts the additional names into credit rows. The main creator determines automatic matches.
+In **Edit Mode > Basic Information**, set the main creator, then expand **Additional Creators & Contributors** to add named collaborators and optional roles. Existing comma-separated credits remain searchable. Saving in the editor converts the additional names into credit rows. The main creator determines automatic matches.
 
 **Mixed packages.** In **Edit Mode > Files & Listings**, expand a package and check **NSFW package**. After saving, the regular listing remains visible with a notice. The restricted archive stays hidden until you include **Content > NSFW**. Enable that filter to edit or unmark the archive later. Keep shared covers and descriptions safe for the regular listing. The package flag applies to the archive, and does not classify a shared gallery or hide files in Windows Explorer.
 
@@ -309,9 +311,9 @@ Products tagged **NSFW** are hidden by default, including from related products 
 
 Locations with identical complete sets of package SHA-256 hashes can share one card even if their filenames and creators differ. Explicitly linked releases of the same package also group together once matched. The package row shows the number of known versions. Only your local files can be imported. A shared purchase page or bonus archive alone does not establish that two releases belong together. Files remain in place. Explicit splits and **Keep this product separate** take precedence.
 
-Identical nonempty product titles and main creators form one listing across folders, ignoring capitalization and surrounding spaces. Each original record retains its own ID, package files, metadata and avatar associations. Use **Edit Mode > Files & Listings > Merge listings & automatic grouping > Matching title** to give differently named variants a shared title for matching. Original names remain intact. For example, a product titled “Cape for Base A” can use “Cape” as its matching title. A blank matching title uses the displayed product name. Use **Keep this product separate** on a location to opt out. **Information** lets you edit individual grouped locations. Manually split package records remain separate.
+Identical nonempty product titles and main creators form one listing across folders, ignoring capitalization and surrounding spaces. Each original record retains its own ID, package files, metadata and avatar associations. Use **Edit Mode > Files & Listings > Merge Listings & Automatic Grouping > Matching title** to give differently named variants a shared title for matching. Original names remain intact. For example, a product titled “Cape for Base A” can use “Cape” as its matching title. A blank matching title uses the displayed product name. Use **Keep this product separate** on a location to opt out. **Information** lets you edit individual grouped locations. Manually split package records remain separate.
 
-In Settings, expand **Library paths** and click a path to edit it. Use the arrows to reorder it. Reordering affects the list, while the most specific enabled directory still governs discovery. The maintenance grid includes refresh, index rebuild, package checking and cache controls.
+In Settings, expand **Library Paths** and click a path to edit it. Use the arrows to reorder it. Reordering affects the list, while the most specific enabled directory still governs discovery. The maintenance grid includes refresh, index rebuild, package checking and cache controls.
 
 ## Add an image from a URL
 
@@ -335,7 +337,7 @@ In **Edit Mode > Media**, add a tutorial, paste a YouTube URL or choose a local 
 
 ## Detect dependencies inside packages
 
-Open a product’s **Dependencies** tab. The Toolbox inspects archives it hasn’t checked yet, without importing files or running package scripts. You can also use **Inspect**, **Check installation**, or **Library settings > Maintenance > Check all packages**. The last option can take time on large libraries. Results are cached locally.
+Open a product’s **Dependencies** tab. The Toolbox inspects archives it hasn’t checked yet, without importing files or running package scripts. You can also use **Inspect**, **Check installation**, or **Library Settings > Maintenance > Check all packages**. The last option can take time on large libraries. Results are cached locally.
 
 The Toolbox can identify these requirements even in an empty project. It checks installation separately using the current project's package registry and known Unity asset IDs.
 
@@ -346,7 +348,7 @@ The Toolbox can identify these requirements even in an empty project. It checks 
 | A prefab uses FinalIK | FinalIK or FinalIK Stub satisfies the check. Some component IDs are shared, so the Toolbox may report a shared component without naming the installed edition. |
 | A prefab uses Modular Avatar, VRCFury or d4rkAvatarOptimizer | A requirement for each detected tool, with an example prefab path. A matching script supplied inside the same package is excluded. |
 
-Use **Edit Mode > Files & Listings** and expand a package to **Ignore detection** or **Restore detection** for that file. Ignoring a detection leaves explicit guide and manual requirements intact. To correct a missing requirement, add it under **Edit Mode > Files & Listings > Relationships & dependencies > Dependencies**.
+Use **Edit Mode > Files & Listings** and expand a package to **Ignore detection** or **Restore detection** for that file. Ignoring a detection leaves explicit guide and manual requirements intact. To correct a missing requirement, add it under **Edit Mode > Files & Listings > Relationships & Dependencies > Dependencies**.
 
 Detection uses known shader and script IDs and selected serialized Unity fields. Binary files, new or changed IDs, nested references outside the archive and custom shader builds can be missed. Check the creator’s instructions before importing.
 
@@ -366,11 +368,11 @@ Keep the files supplied by the creator together. For example, a product folder m
 2. Open **Dependencies** and choose a version. The guide supplies the Unity version, export time, minimum package versions, alternatives, optional items, authors, sources and installation notes where available. A package ID is checked against packages registered in this Unity project. A manual instruction with no package ID may require your own verification.
 3. Review **VCC / ALCOM repositories**. A configured source can still have missing packages. A repository list alone tells you which sources to add. It cannot identify required packages. The Toolbox reads your local repository settings during a scan and never installs packages or changes those settings. Review unfamiliar sources before adding them. Use **Copy URL** or **Reveal repository file**, then import the list in ALCOM and refresh the library.
 4. In this example, v2 uses the earlier v1 guide until you add its own. The Toolbox looks for an exact filename first, then the closest earlier matching numeric release. A guide explicitly listing no requirements supersedes earlier requirements. Check the displayed source before relying on an older guide.
-5. Use **Edit Mode > Files & Listings > Relationships & dependencies > Dependencies** for requirements across all releases. Expand **Version-specific dependencies** to add, remove or restore requirements for one release. **Reset version to automatic** discards that release’s overrides. Your changes stay in the product metadata and leave the creator’s files untouched. Use **Edit Mode > Files & Listings** to add requirements for just one package variant. In the absence of a guide and current file requirements, earlier file requirements can carry forward for a matching variant.
+5. Use **Edit Mode > Files & Listings > Relationships & Dependencies > Dependencies** for requirements across all releases. Expand **Version-Specific Dependencies** to add, remove or restore requirements for one release. **Reset version to automatic** discards that release’s overrides. Your changes stay in the product metadata and leave the creator’s files untouched. Use **Edit Mode > Files & Listings** to add requirements for just one package variant. In the absence of a guide and current file requirements, earlier file requirements can carry forward for a matching variant.
 
 ## Checking and updating
 
-To review one product, open its page and click **Check installation**. To review the whole library, use **Library settings > Maintenance > Check all packages**. This can take time. Cancel stops the current job and the remaining queue. Completed checks and generated files are retained.
+To review one product, open its page and click **Check installation**. To review the whole library, use **Library Settings > Maintenance > Check all packages**. This can take time. Cancel stops the current job and the remaining queue. Completed checks and generated files are retained.
 
 A product check reads all variants. GUIDs follow moved assets. Original paths and **Installation folders** can match copies whose GUIDs changed. Choose a specific product folder under the current project's Assets folder. That location is remembered per project and product location. Reset returns to automatic matching. Repeated ambiguous filenames cannot establish a match. Choose a more specific folder when needed.
 

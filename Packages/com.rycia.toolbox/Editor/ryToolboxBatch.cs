@@ -29,7 +29,7 @@ namespace Rycia.Toolbox
         }
         void BatchSettings()
         {
-            Heading("Store data & contributions");
+            Heading("Store Data & Contributions");
             if (EditorApplication.timeSinceStartup>=readCooldown)
             {
                 readCooldown=EditorApplication.timeSinceStartup+1;

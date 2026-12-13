@@ -54,7 +54,7 @@ namespace Rycia.Toolbox
         {
             var names=items.Distinct().ToList();
             if (!names.Contains(value)) names.Add(value);
-            return names[EditorGUILayout.Popup(names.IndexOf(value),names.Select(SDK).ToArray(),options)];
+            return names[EditorGUILayout.Popup(names.IndexOf(value),names.Select(Caption).ToArray(),options)];
         }
         bool Fold(string id,string label,bool open=false)
         {
@@ -78,14 +78,6 @@ namespace Rycia.Toolbox
             try
             {
                 filter=Store.Parse<Filter>(EditorPrefs.GetString(prefsKey,"{}")) ?? new Filter();
-                filter.category=Category(filter.category);
-                foreach (var legacy in new[]{"Clothing","Accessories"})
-                {
-                    string key="Product type|"+legacy, combined="Product type|"+Wearables;
-                    if (!filter.states.TryGetValue(key,out var state)) continue;
-                    filter.states.Remove(key);
-                    if (!filter.states.ContainsKey(combined) || state<0) filter.states[combined]=state;
-                }
                 collapsed=EditorPrefs.GetBool(prefsKey+".collapsed",false);
                 foreach (var kv in Store.Parse<Dictionary<string,long>>(EditorPrefs.GetString(prefsKey+".history","{}"))) viewed[kv.Key]=kv.Value;
             }
@@ -207,6 +199,7 @@ namespace Rycia.Toolbox
         }
         void Results(bool reset=true)
         {
+            if (reset) { gridWheel.Stop(); pendingCard=null; }
             if (catalog.allowAdult!=filter.ShowAdult) { Rebuild(); if (reset) browserScroll=Vector2.zero; return; }
             manualTags=catalog.items.Where(filter.Allowed).SelectMany(i=>i.parts).SelectMany(p=>Split(p.data.tags))
                 .Select(Label).Distinct(CI).OrderBy(v=>v,CI).ToArray();
@@ -218,9 +211,11 @@ namespace Rycia.Toolbox
         void Tick()
         {
             if (iconWarning) { iconWarning=false; Warn("Product saved. Could not set the Windows folder icon. Check the image and folder permissions."); }
+            if (pageWheel.Active || gridWheel.Active || sideWheel.Active) Repaint();
             if (images.Tick() || images.MotionTick()) Repaint();
             if (sidebarAnimating && page==null && !Editing && !blocked && settings.roots.Count!=0) Repaint();
             var now=EditorApplication.timeSinceStartup;
+            CompleteCardClick(now);
             // Wait for the cached manifest and installation checks queued by Refresh.
             if (scanSummary!="")
             {
@@ -300,6 +295,13 @@ namespace Rycia.Toolbox
         void OnGUI()
         {
             if (settings==null) return;
+            if (Event.current.rawType is EventType.MouseDown or EventType.ScrollWheel or EventType.KeyDown) pendingCard=null;
+            if (Event.current.rawType==EventType.MouseDown)
+            {
+                gridWheel.Stop(); sideWheel.Stop(); pageWheel.Stop();
+            }
+            if (Editing || page!=null) { gridWheel.Stop(); sideWheel.Stop(); }
+            else pageWheel.Stop();
             if (Event.current.type==EventType.MouseMove || Event.current.type==EventType.MouseLeaveWindow) Repaint();
             if (Event.current.type==EventType.Repaint) images.BeginFrame();
             EditorGUIUtility.labelWidth=Mathf.Clamp(position.width*.29f,105,172);
@@ -307,7 +309,7 @@ namespace Rycia.Toolbox
             {
                 if (Editing)
                 {
-                    GUILayout.Label(edit==null ? "Library settings" : "Edit product",EditorStyles.boldLabel);
+                    GUILayout.Label(edit==null ? "Library Settings" : "Edit Product",EditorStyles.boldLabel);
                     GUILayout.FlexibleSpace();
                     if (Button("Cancel","Discard changes",60)) { if (Discard()) { if (Busy) CancelTasks(); GUIUtility.ExitGUI(); } }
                     using (new EditorGUI.DisabledScope(Busy))
@@ -339,12 +341,12 @@ namespace Rycia.Toolbox
             if (Editing)
             {
                 if (edit!=null) using (new EditorGUI.DisabledScope(Busy)) EditTabs();
-                scroll=EditorGUILayout.BeginScrollView(scroll);
+                BeginPane(ref scroll,pageWheel);
                 EditorGUI.BeginChangeCheck();
                 using (new EditorGUI.DisabledScope(Busy))
                     if (preferences!=null) SettingsGUI(); else EditGUI();
                 if (EditorGUI.EndChangeCheck()) SyncDirty();
-                EditorGUILayout.EndScrollView();
+                EndPane(scroll,pageWheel,ref pageView);
             }
             else if (page!=null) Detail();
             else Browser();
@@ -399,6 +401,7 @@ namespace Rycia.Toolbox
         void Navigate(Listing destination)
         {
             if (destination!=null && !filter.Allowed(destination)) return;
+            pendingCard=null; pageWheel.Stop();
             viewer.Dispose(); previewMessage=""; tree=null; branches=null; revealed.Clear(); documents.Clear(); versionFilter="All versions"; tagsExpanded=false; mediaStart=photo=tab=0; scroll=Vector2.zero;
             reading.Clear(); selectedId=destination?.Data.id; page=destination;
             if (page!=null)

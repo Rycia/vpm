@@ -52,6 +52,18 @@ namespace Rycia.Toolbox
             Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(instance),slot*IntPtr.Size));
         static void Check(int hr,[System.Runtime.CompilerServices.CallerLineNumber]int line=0) { if (hr<0) throw new InvalidDataException($"Image decoder {hr:X8} at {line}"); }
 
+        // Load the source independently of the low-resolution card cache. A staged
+        // download can be opened before Save without writing another copy to disk.
+        public static byte[] Expand(string file,int edge,Limits limits,GalleryDownload draft=null)
+        {
+            edge=Math.Min(edge,Math.Min(limits.texture,4096));
+            if (draft!=null)
+                return draft.moving && draft.name.EndsWith(".webp",StringComparison.OrdinalIgnoreCase)
+                    ? draft.preview : DecodeFrame(null,edge,limits,0,draft.bytes);
+            if (!Words.Local(file)) throw new InvalidDataException();
+            return Load(file,Motion.WebP(file)?Math.Min(1024,edge):edge,limits,false);
+        }
+
         public static byte[] Load(string file,int edge,Limits limits,bool cache=true)
         {
             var info=new FileInfo(file);

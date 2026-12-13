@@ -32,7 +32,7 @@ namespace Rycia.Toolbox
         string[] audioLabels=Array.Empty<string>();
         double resumeTime;
         double last;
-        readonly VideoView view=new();
+        readonly MediaView view=new();
         bool spaceDown,pressed,dragged;
         Vector2 pressPoint;
         ToolboxTranscript transcript;
