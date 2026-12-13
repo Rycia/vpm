@@ -163,7 +163,7 @@ namespace Rycia.Toolbox
         public Variant prior;
         public List<Dependency> dependencies=new();
         public static bool Same(string a,string b)=>CI.Equals(a,b) || (Versions.Parse(a)!=null && Versions.Parse(a)==Versions.Parse(b));
-        public static PackageRequirements Resolve(Part part,Variant v,Product draft,Package archive=null)
+        public static PackageRequirements Resolve(Part part,Variant v,Product draft,Package archive=null,bool allowAdult=false)
         {
             var result=new PackageRequirements{guide=ExportGuide.Match(part,v,false),list=ExportGuide.Match(part,v,true)};
             var guide=result.guide;
@@ -181,7 +181,7 @@ namespace Rycia.Toolbox
             if (guide==null && v.dependencies.Count==0 && draft.packages.Count>0 && Versions.Parse(v.version)!=null)
             {
                 string family=ExportGuide.Family(Path.GetFileNameWithoutExtension(v.path));
-                result.prior=draft.packages.Where(p=>p.dependencies.Count>0 && Versions.Newer(v.version,p.version) &&
+                result.prior=draft.packages.Where(p=>(allowAdult || !p.nsfw) && p.dependencies.Count>0 && Versions.Newer(v.version,p.version) &&
                     CI.Equals(v.variant,p.variant) && CI.Equals(v.avatar,p.avatar) && CI.Equals(v.platform,p.platform) &&
                     CI.Equals(family,ExportGuide.Family(Path.GetFileNameWithoutExtension(p.path))))
                     .OrderByDescending(p=>Versions.Parse(p.version)).FirstOrDefault();

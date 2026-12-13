@@ -179,6 +179,7 @@ namespace Rycia.Toolbox
                         if (!rebuild && known.TryGetValue(p.Signature,out var source))
                         { p.inspection=source.inspection; p.status=source.status; p.exact=source.exact; p.report=source.report; }
                     tree=null; branches=null; documents.Clear(); viewer.Dispose();
+                    if (root!=null) result.placeholders.AddRange(scan.placeholders.Where(p=>!Under(p.Folder,root)));
                     scan=result;
                     Rebuild();
                     if (result.warnings.Count>0) Warn(string.Join("  ·  ",result.warnings.Select(w=>w.Key+" ("+w.Value+")")));
@@ -191,7 +192,7 @@ namespace Rycia.Toolbox
         }
         void Rebuild()
         {
-            catalog.Build(scan);
+            catalog.Build(scan,settings,filter.ShowAdult);
 
             page=catalog.Find(selectedId);
             if (page!=null && !filter.Allowed(page)) { page=null; selectedId=null; viewer.Dispose(); }
@@ -199,6 +200,7 @@ namespace Rycia.Toolbox
         }
         void Results(bool reset=true)
         {
+            if (catalog.allowAdult!=filter.ShowAdult) { Rebuild(); if (reset) browserScroll=Vector2.zero; return; }
             manualTags=catalog.items.Where(filter.Allowed).SelectMany(i=>i.parts).SelectMany(p=>Split(p.data.tags))
                 .Select(Label).Distinct(CI).OrderBy(v=>v,CI).ToArray();
             visible=filter.Results(catalog,viewed).ToList();
@@ -239,7 +241,7 @@ namespace Rycia.Toolbox
             if (refreshProject)
             {
                 Project();
-                foreach (var pkg in scan.parts.SelectMany(p=>p.packages).Where(p=>p.inspection!=null))
+                foreach (var pkg in scan.parts.SelectMany(p=>p.packages).Where(p=>p.inspection!=null && (!p.info.nsfw || filter.ShowAdult)))
                 { pkg.status="Installation unknown"; pkg.exact=false; pkg.report=null; inspectionQueue.Enqueue(pkg); }
                 forceInspect=false;
                 Rebuild();
@@ -306,7 +308,7 @@ namespace Rycia.Toolbox
                 EditorGUI.BeginChangeCheck();
                 using (new EditorGUI.DisabledScope(Busy))
                     if (preferences!=null) SettingsGUI(); else EditGUI();
-                if (EditorGUI.EndChangeCheck()) Changed();
+                if (EditorGUI.EndChangeCheck()) SyncDirty();
                 EditorGUILayout.EndScrollView();
             }
             else if (page!=null) Detail();

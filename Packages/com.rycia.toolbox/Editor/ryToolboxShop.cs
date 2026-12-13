@@ -19,7 +19,7 @@ namespace Rycia.Toolbox
         static readonly TimeSpan Limit=TimeSpan.FromMilliseconds(800);
         const RegexOptions Options=RegexOptions.IgnoreCase|RegexOptions.Singleline|RegexOptions.CultureInvariant;
         static string Part(string html,string pattern)=>Regex.Match(html,pattern,Options,Limit).Groups[1].Value;
-        static string Attribute(string html,string name)=>WebUtility.HtmlDecode(Part(html,@"(?:^|\s)"+name+@"\s*=\s*[""']([^""']*)[""']"));
+        internal static string Attribute(string html,string name)=>WebUtility.HtmlDecode(Part(html,@"(?:^|\s)"+name+@"\s*=\s*[""']([^""']*)[""']"));
         static string Text(string html)=>Metadata.Plain(Regex.Replace(html,@"<(?:script|style)\b[^>]*>.*?</(?:script|style)>","",Options,Limit));
         static string Key(string name)=>Regex.Replace(name.Normalize(NormalizationForm.FormD),@"\p{Mn}","").Trim().ToUpperInvariant();
 
@@ -27,7 +27,7 @@ namespace Rycia.Toolbox
         public static StoreLink[] Sources(Product d)
         {
             bool allowed=Eligible(d);
-            var sources=d.links.Select(StoreLink.Read).Where(l=>l!=null && (l.platform!=Platform || allowed))
+            var sources=d.links.Select(StoreLink.Read).Where(l=>l!=null)
                 .GroupBy(l=>l.url).Select(g=>g.First()).ToList();
             if (allowed && sources.All(s=>s.platform!=Platform))
                 sources.Add(new StoreLink { platform=Platform,url=Catalog,slug="",titles=new[]{d.name,d.matchName} });
@@ -75,9 +75,25 @@ namespace Rycia.Toolbox
             result.Add("Terms",Text(Part(detail,@"<section\b[^>]*aria-label=""Product license""[^>]*>(.*?)</section>")));
             result.Add("Requirements",Text(Part(content,@"<h2\b[^>]*id=""(?:dependencies|requirements)""[^>]*>.*?</h2>(.*?)(?=<h2\b|$)")));
             var media=Part(html,@"(<img\b[^>]*id=""main-product-image""[^>]*>)");
-            var image=Attribute(media,"src");
-            if (image!="" && Uri.TryCreate(new Uri(Catalog),image,out var thumb) && thumb.Scheme=="https" && thumb.UserInfo=="" && thumb.Query=="")
-                result.Add("Thumbnail",thumb.AbsoluteUri);
+            var urls=new List<string>();
+            void Gallery(string tag)
+            {
+                foreach (var attr in new[]{"data-static-image","src","data-default-image"})
+                {
+                    string file=Attribute(tag,attr);
+                    if (file!="" && Uri.TryCreate(new Uri(Catalog+"/"+card.slug+"/"),file,out var uri) &&
+                        uri.Scheme=="https" && uri.IsDefaultPort && uri.Host==Host && uri.UserInfo=="" && uri.Query=="" && uri.Fragment=="")
+                        urls.AddIfMissing(uri.AbsoluteUri);
+                }
+            }
+            Gallery(media);
+            foreach (Match button in Regex.Matches(html,@"<button\b[^>]*\bgallery-thumbnail\b[^>]*>(.*?)</button>",Options,Limit))
+                Gallery(Part(button.Groups[1].Value,@"(<img\b[^>]*>)"));
+            if (urls.Count>0)
+            {
+                result.Add("Thumbnail",urls[0]);
+                result.Add("Images",string.Join("\n",urls.Take(24)));
+            }
             var links=new List<string>();
             var prices=new List<string>();
             var terms=new List<string>();

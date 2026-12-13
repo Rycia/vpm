@@ -79,6 +79,13 @@ namespace Rycia.Toolbox
             {
                 source.platform="BOOTH"; source.url="https://booth.pm/items/"+slug;
             }
+            else if (host=="artbyneffertity.com" && parts.Length==2 && parts[0]=="store")
+            {
+                source.platform="Neffertity"; source.url="https://www.artbyneffertity.com/store/"+slug;
+            }
+            else if (host.EndsWith(".itch.io",StringComparison.Ordinal) && parts.Length==1 && Segment(host.Split('.')[0]) && host.Split('.').Length==3 &&
+                !new[]{"api","itch","admin","support","docs"}.Contains(host.Split('.')[0]))
+            { source.platform="itch.io"; source.shop=host.Split('.')[0]; }
             else if (host==RyciaShop.Host && parts.Length==2 && parts[0]=="shop" && Regex.IsMatch(slug,@"^[a-zA-Z0-9_-]+$"))
                 source.platform=RyciaShop.Platform;
             else if (host=="jinxxy.com" && parts.Length==2 && parts[0]!="market" && slug!="products")
@@ -141,7 +148,7 @@ namespace Rycia.Toolbox
             r.Add("Tags",List(item["tags"]));
             r.Add("Category",Str(item["category"]));
             r.Add("Updated",Date(item["updated_at"]));
-            r.Add("Released",Date(item["published_at"]));
+            r.Add("Released",Words.First(Date(item["published_at"]),Date(item["released_at"]),Date(item["release_date"])));
             r.Add("Listed",Date(item["created_at"]));
             if (link.platform=="BOOTH")
             {
@@ -183,7 +190,47 @@ namespace Rycia.Toolbox
                 r.Add("Variants",string.Join("\n",Items(item["variants"]).OfType<JObject>().Select(x=>Str(x["title"])+"  "+List(x["options"]))));
                 r.Add("Refund period",Str(item["refund_policy"]?["refund_period"]));
             }
+            if (link.platform=="Jinxxy" || link.platform=="Gumroad")
+            {
+                // Only public previews returned by the creator API. Never traverse product files.
+                var previews=new[]{Image(item["thumbnail_url"]),Image(item["cover_url"]),Image(item["preview_url"])}
+                    .Concat(Items(item["images"]).Select(t=>t is JObject?Image(t["url"]):Image(t)))
+                    .Where(u=>u!="").Distinct().Take(24).ToArray();
+                r.Add("Images",string.Join("\n",previews.Where(u=>!Media.Video(new Uri(u).AbsolutePath))));
+                r.Add("Videos",string.Join("\n",previews.Append(Image(item["video_url"])).Where(u=>u!="" &&
+                    (Media.Video(new Uri(u).AbsolutePath) || Media.YouTube(u)!=null)).Distinct()));
+            }
             return r;
+        }
+
+        public static StoreResult Itch(StoreLink link,JObject profile)
+        {
+            var game=Items(profile["games"]).OfType<JObject>().FirstOrDefault(g=>StoreLink.Web(Str(g["url"])).TrimEnd('/')==link.url);
+            if (game==null || Str(game["title"])=="") return new StoreResult {error="No matching project in your itch.io creator account. Enter source details manually."};
+            var r=new StoreResult {adult=(bool?)game["adult"]==true};
+            r.Add("Name",Str(game["title"])); r.Add("Creator",link.shop);
+            r.Add("Product ID",Str(game["id"])); r.Add("Summary",Str(game["short_text"]));
+            r.Add("Thumbnail",Image(game["cover_url"]));
+            r.Add("Released",Date(game["published_at"])); r.Add("Updated",Date(game["updated_at"]));
+            r.Add("Type",Str(game["classification"]));
+            r.Add("Platforms",string.Join(", ",new[]{"windows","osx","linux","android"}.Where(p=>Str(game["p_"+p])=="True")));
+            return r;
+        }
+        public static StoreResult Neffertity(StoreLink link,string html)
+        {
+            var tags=new Dictionary<string,string>(Words.CI);
+            foreach (Match tag in Regex.Matches(html,@"<meta\b[^>]*>",RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(500)))
+                tags[RyciaShop.Attribute(tag.Value,"property")]=RyciaShop.Attribute(tag.Value,"content");
+            string Value(string name)=>tags.TryGetValue(name,out string value)?value.Trim():"";
+            if (Value("og:type")!="product" || Value("og:url").TrimEnd('/')!=link.url || Value("og:title")=="")
+                throw new InvalidDataException();
+            var result=new StoreResult();
+            result.Add("Name",Regex.Replace(Value("og:title"),@"\s*[—–-]\s*Art by Neffertity$",""));
+            result.Add("Creator","Neffertity");
+            result.Add("Summary",Value("og:description"));
+            result.Add("Price",Value("product:price:amount")+" "+Value("product:price:currency"));
+            result.Add("Released",Date(Value("product:release_date")));
+            return result;
         }
     }
 
@@ -234,18 +281,18 @@ namespace Rycia.Toolbox
             string host=request.RequestUri.Host;
             if (throttle) await Pace(host,cancel).ConfigureAwait(false);
             request.Headers.UserAgent.ParseAdd("RyciaToolbox/1.0");
-            request.Headers.Accept.ParseAdd(host==RyciaShop.Host?"text/html":"application/json");
+            request.Headers.Accept.ParseAdd((host==RyciaShop.Host || host=="www.artbyneffertity.com")?"text/html":"application/json");
             string key="";
-            if (host=="api.creators.jinxxy.com" || host=="api.gumroad.com")
+            if (host=="api.creators.jinxxy.com" || host=="api.gumroad.com" || host=="api.itch.io")
             {
                 bool j=host=="api.creators.jinxxy.com";
-                try { key=StoreCredentials.Open(j?settings.jinxxyProtected:settings.gumroadProtected); }
+                try { key=StoreCredentials.Open(j?settings.jinxxyProtected:host=="api.itch.io"?settings.itchProtected:settings.gumroadProtected); }
                 catch { throw new Issue("Cannot unlock this credential. Re-enter it in Settings."); }
                 if (key=="") throw new Issue("Creator access required. Add a credential in Settings or enter details manually.");
                 if (j) request.Headers.Add("x-api-key",key);
                 else request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",key);
             }
-            else if (host!="booth.pm" && host!=RyciaShop.Host) throw new InvalidDataException();
+            else if (host!="booth.pm" && host!=RyciaShop.Host && host!="www.artbyneffertity.com") throw new InvalidDataException();
 
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(TimeSpan.FromSeconds(18));
@@ -285,6 +332,10 @@ namespace Rycia.Toolbox
         {
             try
             {
+                if (link.platform=="itch.io")
+                    return StoreFields.Itch(link,await Get("https://api.itch.io/profile/games",cancel).ConfigureAwait(false));
+                if (link.platform=="Neffertity" && Regex.IsMatch(link.url,@"^https://www\.artbyneffertity\.com/store/[\w.-]+$"))
+                    return StoreFields.Neffertity(link,await ReadText(link.url,cancel).ConfigureAwait(false));
                 if (link.platform==RyciaShop.Platform)
                 {
                     var card=RyciaShop.Match(link,await ReadText(RyciaShop.Catalog+"/",cancel).ConfigureAwait(false));

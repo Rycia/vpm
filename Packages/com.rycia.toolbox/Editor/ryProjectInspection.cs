@@ -54,7 +54,7 @@ namespace Rycia.Toolbox
 
         void QueueCached()
         {
-            var packages=scan.parts.SelectMany(p=>p.packages).Where(p=>p.inspection==null).ToArray();
+            var packages=scan.parts.SelectMany(p=>p.packages).Where(p=>p.inspection==null && (!p.info.nsfw || filter.ShowAdult)).ToArray();
             var limits=settings.limits;
             Begin("Finding cached package manifests",token=>
             {
@@ -70,12 +70,13 @@ namespace Rycia.Toolbox
         void Queue(IEnumerable<Package> packages,bool refresh)
         {
             forceInspect=refresh;
-            foreach (var p in packages) inspectionQueue.Enqueue(p);
+            foreach (var p in packages.Where(p=>!p.info.nsfw || filter.ShowAdult)) inspectionQueue.Enqueue(p);
             if (inspectionQueue.Count>0) activity="Inspecting packages  ·  "+inspectionQueue.Count+" remaining";
         }
         void InspectNext()
         {
             var p=inspectionQueue.Dequeue();
+            if (p.info.nsfw && !filter.ShowAdult) return;
             activity="Inspecting packages  ·  "+(inspectionQueue.Count+1)+" remaining";
             if (!forceInspect && p.inspection!=null) { StartCheck(p); return; }
             var limits=settings.limits;
@@ -88,7 +89,7 @@ namespace Rycia.Toolbox
                     return ()=>
                     {
                         p.problem=null; p.inspection=result;
-                        p.requirements=PackageRequirements.Resolve(p.owner,p.info,p.owner.data,p);
+                        p.requirements=PackageRequirements.Resolve(p.owner,p.info,p.owner.data,p,filter.ShowAdult);
                         catalog.Map(p,catalog.Find(p.owner.data.id));
                         StartCheck(p);
                     };
@@ -100,7 +101,7 @@ namespace Rycia.Toolbox
                     {
                         p.problem="Package unavailable, malformed, changed or over the configured limits.";
                         p.inspection=null; p.status="Installation unknown"; p.exact=false; p.report=null;
-                        p.requirements=PackageRequirements.Resolve(p.owner,p.info,p.owner.data,p);
+                        p.requirements=PackageRequirements.Resolve(p.owner,p.info,p.owner.data,p,filter.ShowAdult);
                         if (pendingImport==p) pendingImport=null;
                         Warn(p.problem); UpdateStatus(p);
                     };

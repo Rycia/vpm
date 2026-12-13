@@ -14,7 +14,7 @@ namespace Rycia.Toolbox
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
         public string markdown;
         public bool manual, current=true;
-        [Newtonsoft.Json.JsonIgnore] public int Rank => platform switch { "Jinxxy"=>0, "Gumroad"=>1, "BOOTH"=>2, RyciaShop.Platform=>3, _=>4 };
+        [Newtonsoft.Json.JsonIgnore] public int Rank => platform switch { "Jinxxy"=>0, "Gumroad"=>1, "BOOTH"=>2, RyciaShop.Platform=>3, "itch.io"=>4, "Neffertity"=>5, _=>6 };
     }
 
     internal sealed class StoreFact
@@ -55,13 +55,35 @@ namespace Rycia.Toolbox
         public static StoreFact Preferred(Product d,string field)
         {
             var choices=Choices(d,field);
-            return choices.FirstOrDefault(f=>f.pinned) ?? choices.FirstOrDefault();
+            var pin=choices.FirstOrDefault(f=>f.pinned);
+            if (pin!=null) return pin;
+            if (field=="Released")
+            {
+                // One current vote per storefront, even with multiple links or a manual override.
+                var votes=choices.Where(f=>DateTime.TryParseExact(f.value,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None,out _))
+                    .SelectMany(f=>f.origins.Where(o=>o.current).Select(o=>(fact:f,origin:o)))
+                    .GroupBy(x=>x.origin.platform,Words.CI)
+                    .Select(g=>g.OrderByDescending(x=>x.origin.manual).ThenByDescending(x=>x.origin.seen,StringComparer.Ordinal).First().fact);
+                var winner=votes.GroupBy(f=>f.value).OrderByDescending(g=>g.Count()).ThenBy(g=>g.Key,StringComparer.Ordinal).FirstOrDefault();
+                if (winner!=null) return winner.First();
+            }
+            return choices.FirstOrDefault();
         }
 
         public static void Record(Product d,string platform,string url,Dictionary<string,string> values,bool manual=false)
         {
             string now=DateTime.UtcNow.ToString("o");
             if (values.Any(v=>v.Value.Length>256*1024)) throw new ArgumentException();
+            bool omitted=platform=="Jinxxy" && !manual && values.ContainsKey("Product ID") &&
+                (!values.TryGetValue(Description,out var text) || string.IsNullOrWhiteSpace(text));
+            if (omitted)
+            {
+                foreach (var origin in Choices(d,Description).SelectMany(f=>f.origins).Where(o=>!o.manual && o.platform==platform && o.url==url))
+                    origin.current=false;
+                UpdateMarkdown(d);
+                Apply(d,Description,false);
+            }
             foreach (var pair in values)
             {
                 if (string.IsNullOrWhiteSpace(pair.Value)) continue;

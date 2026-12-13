@@ -18,7 +18,8 @@ namespace Rycia.Toolbox
 
     internal sealed class Settings : Record
     {
-        public string jinxxyProtected = "", gumroadProtected = "";
+        public string jinxxyProtected = "", gumroadProtected = "", itchProtected = "";
+        public bool capitalizeTitles, ampersandTitles;
         public List<Root> roots = new();
         public string categories = "", tags = "";
         public int refreshMinutes = 10, cardSize = 215, imageSize = 320;
@@ -70,7 +71,7 @@ namespace Rycia.Toolbox
             documentation = "", rankPC = "Unknown", rankAndroid = "Unknown", rankIOS = "Unknown",
             metrics = "", thumbnail = "", model = "", preferred = "";
         public bool favorite, ignoreParent, requirementsReviewed, keepSeparate;
-        public string matchName="", licenseLabels="", commercialUse="", publicUploads="";
+        public string sortTitle="", matchName="", licenseLabels="", commercialUse="", publicUploads="";
         public List<Credit> contributors=new();
         [JsonIgnore] public string MainCreator=>SplitCreators().FirstOrDefault()??"";
         public IEnumerable<string> SplitCreators()=>Words.Split(creators);
@@ -99,6 +100,7 @@ namespace Rycia.Toolbox
                 storeBindings == null || storeFacts.Any(f => f.origins == null || f.origins.Contains(null)) ||
                 versionRules==null || versionRules.Any(r=>r==null || r.removed==null || r.added==null || r.added.Contains(null)) ||
                 packages.Any(v => v.dependencies == null || v.dependencies.Contains(null) || v.ignoredDetections==null)) throw new InvalidDataException();
+            Titles.Unique(relations);
         }
     }
 
@@ -176,6 +178,7 @@ namespace Rycia.Toolbox
     }
     internal sealed class Variant
     {
+        public bool nsfw;
         public List<string> ignoredDetections=new();
         public string path = "", version = "", variant = "", date = "", avatar = "", platform = "", notes = "";
         public List<Dependency> dependencies = new();
@@ -282,7 +285,7 @@ namespace Rycia.Toolbox
             if (record is Product product) product.Validate();
             if (record is Settings settings)
             {
-                if ((settings.jinxxyProtected != "" || settings.gumroadProtected != "") && record.file != Config) throw new InvalidDataException();
+                if ((settings.jinxxyProtected != "" || settings.gumroadProtected != "" || settings.itchProtected != "") && record.file != Config) throw new InvalidDataException();
                 settings.Validate();
                 Directory.CreateDirectory(Path.GetDirectoryName(record.file));
             }

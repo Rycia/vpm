@@ -28,6 +28,17 @@ namespace Rycia.Toolbox
             value=Choice(value,items,GUILayout.ExpandWidth(true));
         }
         static void DateField(string label,ref string value) => Field(label,ref value,"YYYY-MM-DD. Leave empty if unknown.");
+        string baseline;
+        string Snapshot()=>Store.Json((Record)edit??preferences);
+        void SyncDirty()
+        {
+            if (!Editing) return;
+            if (pendingImages.Count>0 || (manualLink!=null && !string.IsNullOrWhiteSpace(manualValue)) ||
+                !string.IsNullOrWhiteSpace(jinxxyInput+gumroadInput+itchInput) ||
+                (edit?.purchases.Any(p=>p.attachments.Any(a=>a.pending!=""))??false) || Snapshot()!=baseline)
+                Changed();
+            else hasUnsavedChanges=dirty=false;
+        }
         void Changed()
         {
             dirty=true;
@@ -38,14 +49,16 @@ namespace Rycia.Toolbox
         public override void DiscardChanges() { EndEdit(); base.DiscardChanges(); }
         bool Discard()
         {
+            SyncDirty();
             if (dirty && !EditorUtility.DisplayDialog(Title,"Discard unsaved changes?","Discard","Keep editing")) return false;
             EndEdit(); return true;
         }
         void EndEdit()
         {
             hasUnsavedChanges=dirty=false;
-            jinxxyInput=gumroadInput=manualValue=imageAddress="";
+            jinxxyInput=gumroadInput=itchInput=manualValue=imageAddress="";
             ClearDownloads();
+            expandedEntries.Clear(); baseline=null;
             openLinks.Clear(); folds.Remove("previewTextsource"); folds.Remove("previewTextlocal"); markdownCache.Clear();
             manualLink=null; fetchReports.Clear(); reading.Clear();
             preferences=null; edit=null; editingPart=null;
@@ -56,7 +69,7 @@ namespace Rycia.Toolbox
         {
             if (Busy) return;
             ReadSettings(); if (blocked) return;
-            expandedRoots.Clear(); preferences=Store.Copy(settings); scroll=Vector2.zero;
+            expandedRoots.Clear(); preferences=Store.Copy(settings); baseline=Snapshot(); scroll=Vector2.zero;
             viewer.Dispose();
         }
         void Edit(Part part)
@@ -64,12 +77,17 @@ namespace Rycia.Toolbox
             if (Busy || part.unavailable) return;
             viewer.Dispose();
             reading.Clear(); editingPart=part; edit=Store.Copy(part.data);
+            edit.category=Category(edit.category);
             foreach (var legacy in edit.SplitCreators().Skip(1))
                 if (!edit.contributors.Any(c=>CI.Equals(c.name,legacy))) edit.contributors.Add(new Credit {name=legacy,role="Creator"});
             edit.creators=edit.MainCreator;
             foreach (var pkg in part.packages)
                 if (!edit.packages.Any(v=>CI.Equals(v.path,pkg.info.path))) edit.packages.Add(Store.Parse<Variant>(Store.Json(pkg.info)));
-            scroll=Vector2.zero; editTab=0; lookup="";
+            scroll=Vector2.zero; editTab=0; lookup=""; expandedEntries.Clear();
+            foreach (var r in edit.relations)
+                if (catalog.Find(r.id) is Listing found && !found.main.unavailable && found.parts.All(p=>!CI.Equals(p.data.id,r.id)))
+                    r.id=found.Data.id;
+            Titles.Unique(edit.relations); baseline=Snapshot();
             revealed.Clear();
         }
         bool PrepareLinks(Product draft)
@@ -102,6 +120,8 @@ namespace Rycia.Toolbox
                 EndEdit(); Refresh(); return true;
             }
             if (edit==null) return true;
+            edit.relations.RemoveAll(r=>r.id=="");
+            Titles.Unique(edit.relations);
             if (!PrepareLinks(edit)) return false;
             if (edit.tutorials.Any(t=>!Media.Video(t.url) && Media.YouTube(t.url)==null))
             { Info("Enter a YouTube video URL or choose a local video for each tutorial."); return false; }
@@ -114,7 +134,7 @@ namespace Rycia.Toolbox
                 pkg.info=edit.packages.FirstOrDefault(v=>CI.Equals(v.path,pkg.info.path)) ?? pkg.info;
             if (edit.merged.Contains(selectedId)) selectedId=edit.id;
             editingPart.missingPackages=edit.inventory.Any(v=>!editingPart.packages.Any(p=>CI.Equals(p.info.path,v.path)));
-            EndEdit(); Rebuild(); Info("Product saved.");
+            photo=mediaStart=0; EndEdit(); Rebuild(); Info("Product saved.");
             return true;
         }
         void SettingsGUI()
@@ -131,6 +151,8 @@ namespace Rycia.Toolbox
             s.refreshMinutes=EditorGUILayout.IntField(Tip("Refresh minutes","0 disables automatic refresh"),s.refreshMinutes);
             s.cardSize=EditorGUILayout.IntSlider(Tip("Card width","Preferred width in pixels. The grid adapts to available space."),s.cardSize,160,360);
             s.imageSize=EditorGUILayout.IntSlider(Tip("Thumbnail pixels","Resolution of generated card images. Larger thumbnails use more memory."),s.imageSize,96,512);
+            s.capitalizeTitles=EditorGUILayout.Toggle(Tip("Capitalize titles","Uppercase word initials in displayed product titles. Original spelling stays in the record."),s.capitalizeTitles);
+            s.ampersandTitles=EditorGUILayout.Toggle(Tip("Use & in titles","Display the word and as & without renaming folders or changing store matches."),s.ampersandTitles);
             s.list=EditorGUILayout.Toggle(Tip("List view","Open the browser in compact rows instead of a grid."),s.list);
             s.sidebarRight=EditorGUILayout.Popup(Tip("Sidebar position","Choose which edge holds the collapsible category and filter panel."),s.sidebarRight?1:0,new[]{"Left","Right"})==1;
             if (Fold("limits","Inspection and preview limits"))
@@ -160,6 +182,14 @@ namespace Rycia.Toolbox
             try { Store.Clear(groups); Info("Generated cache cleared."); }
             catch { Warn("Some cache entries are in use or inaccessible."); }
         }
+        readonly HashSet<object> expandedEntries=new();
+        string SelectedName(string id)=>VisibleProduct(id)?.Display ??
+            catalog.placeholders.FirstOrDefault(i=>filter.Allowed(i) && CI.Equals(i.Data.id,id))?.Display;
+        string EntryName(object entry)=>entry switch {
+            Relation r=>r.kind+"   ·   "+First(SelectedName(r.id),"Choose product…"),
+            Dependency d=>(d.optional?"Optional":"Required")+"   ·   "+First(SelectedName(d.id),d.name,d.package,"New dependency")+"  "+d.range,
+            _=>""
+        };
         void Rows<T>(List<T> list,string title,Action<T> fields) where T:class,new()
         {
             GUILayout.Space(4);
@@ -168,11 +198,38 @@ namespace Rycia.Toolbox
                 GUILayout.Label(title+"   "+list.Count,EditorStyles.miniBoldLabel);
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button(Tip("+","Add to "+title),EditorStyles.toolbarButton,W(28)))
-                { list.Add(new T()); Changed(); GUIUtility.ExitGUI(); }
+                { var entry=new T(); list.Add(entry); expandedEntries.Add(entry); Changed(); GUIUtility.ExitGUI(); }
             }
             foreach (var entry in list.ToArray())
             {
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                if (entry is Relation || entry is Dependency)
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        bool was=expandedEntries.Contains(entry), changed=GUI.changed;
+                        var bounds=GUILayoutUtility.GetRect(0,10000,21,21,GUILayout.ExpandWidth(true));
+                        bool next=EditorGUI.Foldout(bounds,was,EntryName(entry),true);
+                        GUI.changed=changed;
+                        if (next!=was)
+                        {
+                            if (next) expandedEntries.Add(entry); else expandedEntries.Remove(entry);
+                            GUI.FocusControl(null); GUIUtility.ExitGUI();
+                        }
+                        int i=list.IndexOf(entry);
+                        void Move(int delta)
+                        {
+                            int to=i+delta;
+                            using var state=new EditorGUI.DisabledScope(to<0 || to>=list.Count);
+                            if (!Button(delta<0?"↑":"↓",delta<0?"Move earlier":"Move later",25)) return;
+                            list.RemoveAt(i); list.Insert(to,entry); Changed(); GUIUtility.ExitGUI();
+                        }
+                        Move(-1); Move(1);
+                        if (Button("−","Remove this entry",27)) { list.Remove(entry); expandedEntries.Remove(entry); Changed(); GUIUtility.ExitGUI(); }
+                    }
+                    if (expandedEntries.Contains(entry)) fields(entry);
+                    continue;
+                }
                 using var line=new EditorGUILayout.HorizontalScope();
                 using (new EditorGUILayout.VerticalScope()) fields(entry);
                 if (Button("−","Remove from "+title,27)) { list.Remove(entry); Changed(); GUIUtility.ExitGUI(); }
@@ -180,8 +237,8 @@ namespace Rycia.Toolbox
         }
         void EditTabs()
         {
-            string[] sections={"Product","Media","Licensing","Links","Files","Relationships","Dependencies","Merge / split","Purchases"};
-            int next=GUILayout.SelectionGrid(editTab,sections,position.width>=930?sections.Length:3,EditorStyles.miniButton);
+            string[] sections={"Product","Media","Licensing","Links","Files","Connections","Merge / split","Purchases"};
+            int next=GUILayout.SelectionGrid(editTab,sections,position.width>=850?sections.Length:4,EditorStyles.miniButton);
             if (next!=editTab)
             {
                 editTab=next; scroll=Vector2.zero; revealed.Clear(); GUI.FocusControl(null); GUIUtility.ExitGUI();
@@ -209,6 +266,9 @@ namespace Rycia.Toolbox
                 case 0:
                     GUILayout.Space(5);
                     Pair(()=>Field("Product",ref d.name),()=>Field("Main creator",ref d.creators,"Primary credit used to match listings. Add collaborators separately below."));
+                    Field("Sort title",ref d.sortTitle,"Leave blank to sort automatically. Leading dates, A and The move to the end.");
+                    if (string.IsNullOrWhiteSpace(d.sortTitle) && Titles.Sort(d.name)!=d.name)
+                        GUILayout.Label("Automatic sort   ·   "+Titles.Sort(d.name),EditorStyles.miniLabel);
                     if (Fold("credits","Additional creators & contributors  ("+d.contributors.Count+")"))
                         Rows(d.contributors,"Credits",credit=>{
                             Field("Name",ref credit.name,"Searchable contributor or co-creator name. Leave blank to omit.");
@@ -277,7 +337,7 @@ namespace Rycia.Toolbox
                     break;
                 case 3:
                     StorePanel(d); break;
-                case 8:
+                case 7:
                     Text("Order attachments are copied locally on Save. Detaching keeps the saved file. No files are sent to stores.");
                     Rows(d.purchases,"Purchase records",p=>{
                         Pair(()=>Field("Acquired from",ref p.platform),()=>DateField("Purchased",ref p.date));
@@ -291,18 +351,22 @@ namespace Rycia.Toolbox
                     break;
                 case 4: EditFiles(); break;
                 case 5:
-                    d.ignoreParent=EditorGUILayout.ToggleLeft(Tip("Ignore automatic parent association","Do not link this location to its enclosing avatar. Manual links remain."),d.ignoreParent);
-                    Rows(d.relations,"Product relationships",r=>{
-                        Pick("Relationship",ref r.kind,new[]{"Compatible With","Recommended With","Alternative To","Add-on For","Included With","Related To","Parent","Associated"});
-                        Selector(r.id,id=>r.id=id);
+                    if (!string.IsNullOrEmpty(editingPart.parent))
+                    {
+                        string label=First(SelectedName(editingPart.parent),"parent product");
+                        d.ignoreParent=!EditorGUILayout.ToggleLeft(Tip("Automatic add-on for "+label,"Use the enclosing product unless you add an explicit relationship."),!d.ignoreParent);
+                    }
+                    Rows(d.relations,"Relationships",r=>{
+                        Pick("Relationship",ref r.kind,new[]{"Add-on For","Edit For","Compatible With","Recommended With","Alternative To","Included With","Related To","Parent","Associated"});
+                        Selector(r.id,id=>r.id=id,r);
+                        if (r.id!="" && d.relations.Any(other=>other!=r && other.id==r.id && other.kind==r.kind))
+                            Text("This relationship already exists. Save keeps one copy.");
                     });
-                    Text("Use Dependencies for required and optional products.");
-                    break;
-                case 6:
+                    GUILayout.Space(6);
                     d.requirementsReviewed=EditorGUILayout.ToggleLeft(Tip("Requirements reviewed, including products with none","Confirm you have checked the required assets. An empty list then counts as dependencies met."),d.requirementsReviewed);
-                    Rows(d.dependencies,"All versions · Required and optional dependencies",DependencyFields);
-                    EditVersionRules(d); break;
-                case 7: MergeGUI(); break;
+                    Rows(d.dependencies,"Dependencies   ·   All versions",DependencyFields);
+                    if (Fold("perRelease","Version-specific dependencies")) EditVersionRules(d); break;
+                case 6: MergeGUI(); break;
             }
         }
 
@@ -333,23 +397,36 @@ namespace Rycia.Toolbox
             Text("Blank means unspecified. Record permissions from the original terms. Fair use is recorded as a separate usage note.");
             foreach (string term in Filter.Rights) ToggleTag(ref d.licenseLabels,term,"Add a searchable usage note. Verify the terms before relying on it.");
         }
-        void Selector(string id,Action<string> set)
+        void Selector(string id,Action<string> set,Relation relation=null)
         {
             using var row=new EditorGUILayout.HorizontalScope();
-            if (Button(VisibleProduct(id)?.Data.name ?? "Choose product…","Search library by name or creator"))
+            if (Button(SelectedName(id) ?? (id==""?"Choose product…":"Unavailable product"),"Search library by name or creator"))
             {
                 var popup=CreateInstance<ProductPicker>();
                 var current=edit;
-                popup.Init(catalog.items.Where(i=>i!=page && filter.Allowed(i)),choice=>{ if (edit==current) { set(choice); Changed(); Repaint(); } });
+                var options=catalog.items.AsEnumerable();
+                if (relation!=null)
+                {
+                    var used=new HashSet<string>(edit.relations.Where(r=>r!=relation).Select(r=>r.id),CI);
+                    if (!edit.ignoreParent && editingPart.parent!=null) used.Add(editingPart.parent);
+                    foreach (var other in page.parts.Where(p=>p!=editingPart)) used.UnionWith(other.data.relations.Select(r=>r.id));
+                    var usedItems=new HashSet<Listing>(used.Select(catalog.Find).Where(i=>i!=null));
+                    options=options.Concat(catalog.placeholders).Where(i=>!usedItems.Contains(i) && !i.parts.Any(p=>used.Contains(p.data.id)));
+                }
+                popup.Init(options.Where(i=>i!=page && filter.Allowed(i)),choice=>{
+                    if (edit==current) { set(choice); SyncDirty(); Repaint(); }
+                });
             }
             if (id!="" && Button("×","Clear",23)) { set(""); Changed(); }
         }
         void DependencyFields(Dependency d)
         {
             Selector(d.id,id=>d.id=id);
-            Field("Display name",ref d.name); Field("Package ID",ref d.package,"Example com.vrcfury.vrcfury. A selected product takes priority.");
+            if (d.id=="") Field("Package ID",ref d.package,"Example com.vrcfury.vrcfury. A selected product takes priority.");
             Field("Version range",ref d.range,"Examples 1.2.0, >=1.5 <2, ^1.0.0");
             d.optional=EditorGUILayout.Toggle(Tip("Optional","An absent optional dependency does not count as a missing requirement."),d.optional);
+            if (!Fold("advanced"+d.GetHashCode(),"Details, alternatives & notes")) return;
+            Field("Display name",ref d.name);
             Field("OR alternatives",ref d.alternatives,"Comma-separated product IDs or package IDs. Any one can satisfy this requirement.");
             if (Button("+  Alternative product"))
             {
@@ -364,22 +441,46 @@ namespace Rycia.Toolbox
 
     internal sealed class ProductPicker : EditorWindow
     {
-        IEnumerable<Listing> items;
+        static readonly List<string> recent=new();
+        Listing[] items, matches;
+        void FindMatches()
+        {
+            var tokens=Titles.Tokens(query);
+            matches=items.Where(i=>Titles.Matches(i.pickerSearch,tokens)).ToArray();
+            scroll=Vector2.zero;
+        }
         Action<string> select;
         string query="";
         Vector2 scroll;
         public void Init(IEnumerable<Listing> options,Action<string> callback)
         {
-            items=options; select=callback; titleContent=new GUIContent("Choose product"); ShowUtility();
+            items=options.OrderBy(i=>recent.Contains(i.Data.id)?recent.IndexOf(i.Data.id):int.MaxValue)
+                .ThenByDescending(i=>i.main.Category=="Avatars").ThenBy(i=>i.sortTitle,CI).ThenBy(i=>i.CreditLine,CI).ToArray();
+            FindMatches();
+            minSize=new Vector2(310,250);
+            select=callback; titleContent=new GUIContent("Choose product"); ShowUtility();
         }
         void OnGUI()
         {
             if (items==null) { Close(); return; }
-            query=EditorGUILayout.TextField(query,EditorStyles.toolbarSearchField);
-            scroll=EditorGUILayout.BeginScrollView(scroll);
-            foreach (var item in items.Where(i=>i.search.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0).Take(100))
-                if (GUILayout.Button(item.Data.name+"   ·   "+item.CreditLine)) { select(item.Data.id); Close(); GUIUtility.ExitGUI(); }
-            EditorGUILayout.EndScrollView();
+            var next=EditorGUILayout.TextField(query,EditorStyles.toolbarSearchField);
+            if (next!=query) { query=next; FindMatches(); }
+            if (matches.Length==0) { GUILayout.Label("No matches",EditorStyles.centeredGreyMiniLabel); return; }
+            var bounds=GUILayoutUtility.GetRect(0,10000,0,10000,GUILayout.ExpandHeight(true),GUILayout.ExpandWidth(true));
+            float width=Mathf.Max(1,bounds.width-18);
+            const float row=25;
+            scroll=GUI.BeginScrollView(bounds,scroll,new Rect(0,0,width,matches.Length*row));
+            var style=new GUIStyle(EditorStyles.miniButton){alignment=TextAnchor.MiddleLeft,clipping=TextClipping.Clip};
+            for (int n=Math.Max(0,(int)(scroll.y/row)-1);n<Math.Min(matches.Length,(int)((scroll.y+bounds.height)/row)+2);n++)
+            {
+                var item=matches[n];
+                string label=(item.placeholder?"Empty folder   ·   ":"")+item.Display+"   ·   "+item.CreditLine;
+                if (!GUI.Button(new Rect(0,n*row,width,row-2),new GUIContent(label,item.main.Folder),style)) continue;
+                recent.Remove(item.Data.id); recent.Insert(0,item.Data.id);
+                if (recent.Count>12) recent.RemoveAt(12);
+                select(item.Data.id); Close(); GUIUtility.ExitGUI();
+            }
+            GUI.EndScrollView();
         }
     }
 }

@@ -12,17 +12,18 @@ namespace Rycia.Toolbox
     {
         void EditVersionRules(Product d)
         {
-            Heading("By version");
             Text("A guide supplies defaults. Customize a release to add or remove requirements without changing the exported files. Use Files for a single package variant.");
-            var versions=d.packages.Select(p=>p.version).Concat(d.versionRules.Select(r=>r.version))
+            var files=d.packages.Where(p=>!editingPart.Hidden(p.path,filter.ShowAdult)).ToList();
+            var versions=files.Select(p=>p.version).Concat(d.versionRules.Where(r=>filter.ShowAdult ||
+                !d.packages.Any(v=>v.nsfw && PackageRequirements.Same(v.version,r.version))).Select(r=>r.version))
                 .Where(v=>!string.IsNullOrWhiteSpace(v)).GroupBy(v=>Versions.Parse(v)?.ToString()??v,CI)
                 .Select(g=>g.First()).OrderByDescending(Versions.Parse).ToArray();
             if (versions.Length==0) Text("Set the package version in Files to edit release requirements.");
             foreach (string version in versions)
             {
                 if (!Fold("rules:"+d.id+version,"Version "+version,versions.Length==1)) continue;
-                var variants=d.packages.Where(v=>PackageRequirements.Same(v.version,version)).ToList();
-                var sets=variants.Select(v=>PackageRequirements.Resolve(editingPart,v,d)).ToList();
+                var variants=files.Where(v=>PackageRequirements.Same(v.version,version)).ToList();
+                var sets=variants.Select(v=>PackageRequirements.Resolve(editingPart,v,d,null,filter.ShowAdult)).ToList();
                 var guides=sets.Select(s=>s.guide).Where(g=>g!=null).Distinct().ToList();
                 var local=d.versionRules.FirstOrDefault(r=>PackageRequirements.Same(r.version,version));
                 var inherited=sets.Select(s=>s.rules).FirstOrDefault(r=>r!=null);
@@ -50,7 +51,7 @@ namespace Rycia.Toolbox
                 {
                     if (inherited!=null) foreach (var dep in inherited.added) Text(First(dep.name,dep.package,dep.id)+" "+dep.range);
                     if (Button("+ Add a dependency for "+version))
-                    { Ensure().added.Add(new Dependency()); Changed(); GUIUtility.ExitGUI(); }
+                    { var dep=new Dependency(); Ensure().added.Add(dep); expandedEntries.Add(dep); Changed(); GUIUtility.ExitGUI(); }
                 }
                 else
                 {

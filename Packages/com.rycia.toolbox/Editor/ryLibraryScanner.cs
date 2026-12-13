@@ -13,10 +13,12 @@ namespace Rycia.Toolbox
     {
         public Product data;
         public string category, compatibility, parent, defaults;
-        public bool unavailable, missingPackages;
+        public bool unavailable, missingPackages, placeholder;
+        public bool Hidden(string relative,bool allow)=>!allow && data.packages.Any(v=>v.nsfw && CI.Equals(v.path,relative));
         public List<string> files = new();
         public List<Package> packages = new();
         public readonly List<ExportGuide> guides=new();
+        public readonly Dictionary<string,string> imageHashes=new(CI);
         public HashSet<string> moving=new(CI);
         public List<string> videos = new(), images = new(), docs = new(), licenses = new(), candidates = new();
         public string Folder => Path.GetDirectoryName(data.file);
@@ -49,7 +51,7 @@ namespace Rycia.Toolbox
 
     internal sealed class Scan
     {
-        public readonly List<Part> parts = new();
+        public readonly List<Part> parts = new(), placeholders=new();
         public RepoStatus repositories=new();
         public readonly Dictionary<string,int> warnings = new();
         public readonly List<string> repair = new();
@@ -67,6 +69,8 @@ namespace Rycia.Toolbox
         private readonly Dictionary<string,Part> ids = new(CI);
         private readonly HashSet<string> emptyFolders = new(CI);
         private readonly List<Root> roots;
+        private readonly Settings config;
+        private readonly Dictionary<string,DirectoryInfo> unassigned=new(CI);
         private readonly List<Part> previous;
         private readonly CancellationToken cancel;
         private readonly bool rebuild;
@@ -78,6 +82,7 @@ namespace Rycia.Toolbox
         public Scanner(Settings settings, List<Part> previous, CancellationToken cancel, Action<string> progress,
             string scope = null, bool rebuild = false, string indexFile = null)
         {
+            config=settings;
             this.previous = previous;
             this.cancel = cancel;
             this.progress = progress;
@@ -89,7 +94,8 @@ namespace Rycia.Toolbox
                 if (!p.unavailable) known[p.data.file] = p.data;
         }
         private Root Owner(string folder) => roots.FirstOrDefault(r => Under(folder,r.path));
-        public Scan Run()
+        public Scan Run()=>ScanFolders(true);
+        private Scan ScanFolders(bool resolvePending)
         {
             result.repositories=RepoStatus.Read();
             foreach (var root in roots)
@@ -101,6 +107,26 @@ namespace Rycia.Toolbox
                 var parent=previous.Where(p=>!p.unavailable && p.Folder!=start && Under(start,p.Folder) && Owner(p.Folder)==root &&
                     p.data.group=="" && p.data.selection.Count==0).OrderByDescending(p=>p.Folder.Length).FirstOrDefault();
                 if (Allowed(start)) Walk(new DirectoryInfo(start),root,parent,start==root.path?0:1);
+            }
+            // A previously empty, plain folder might now contain only a loose prefab or
+            // documents. Resolve after the walk so discovery order cannot hide a saved link.
+            if (resolvePending && unassigned.Count!=0)
+            {
+                bool changed=false;
+                var requested=result.parts.Concat(previous.Where(p=>scope!=null && !Under(p.Folder,scope)))
+                    .SelectMany(p=>p.data.relations).Select(r=>r.id).Distinct(CI);
+                foreach (string key in requested)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    if (!unassigned.TryGetValue(key,out var dir) || !Allowed(dir.FullName)) continue;
+                    var owner=Owner(dir.FullName);
+                    if (!HasContent(dir,owner,0)) continue;
+                    var data=FromFolder(dir,dir.Name,"","Rycia.assetinfo");
+                    data.id=key;
+                    try { Store.Save(data); changed=true; }
+                    catch { result.Warn("A placeholder could not be activated"); }
+                }
+                if (changed) return new Scanner(config,previous,cancel,progress,scope,rebuild,index).ScanFolders(false);
             }
             // Sidecars keep only package evidence. Supporting files and key candidates are discovered in memory.
             foreach (var part in result.parts)
@@ -129,6 +155,31 @@ namespace Rycia.Toolbox
                 }
                 catch { result.Warn("Package inventory changed elsewhere or could not be saved"); }
             }
+            // Only hash local images whose byte length occurs more than once in the scan.
+            var sizes=new Dictionary<long,List<(Part part,string path)>>();
+            foreach (var part in result.parts)
+                foreach (string path in part.images.Concat(part.data.images.Select(part.Resolve)).Distinct(CI))
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    try
+                    {
+                        var f=new FileInfo(path);
+                        if (!f.Exists || f.Length>128L<<20 || (f.Attributes&FileAttributes.ReparsePoint)!=0) continue;
+                        if (!sizes.TryGetValue(f.Length,out var group)) sizes[f.Length]=group=new List<(Part,string)>();
+                        group.Add((part,path));
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    catch (ArgumentException) { }
+                }
+            foreach (var group in sizes.Values.Where(g=>g.Count>1))
+                foreach (var entry in group)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    try { entry.part.imageHashes[entry.path]=GalleryIndex.Hash(entry.path); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
             foreach (var old in previous)
             {
                 var owner = Owner(old.Folder);
@@ -236,7 +287,12 @@ namespace Rycia.Toolbox
                         Product data;
                         if (!rebuild && known.TryGetValue(meta.FullName,out var old) && old.revision == Store.Hash(Store.Read(meta.FullName))) data=old;
                         else data=Store.Load<Product>(meta.FullName);
-                        if (empty) continue;
+                        if (empty)
+                        {
+                            var pending=Make(data,root,parent);
+                            pending.placeholder=true; result.placeholders.Add(pending);
+                            continue;
+                        }
                         var part=Make(data,root,parent);
                         if (Add(part)) parts.Add(part);
                         else { damaged=true; result.repair.Add(meta.FullName); }
@@ -245,6 +301,12 @@ namespace Rycia.Toolbox
                 }
                 var folder = parts.FirstOrDefault(p => p.data.group.Length == 0 && p.data.selection.Count == 0);
                 bool organizational = dir.Name.StartsWith("~") && !root.tildeProducts;
+                if (empty && depth>0 && !organizational && metas.Count==0)
+                {
+                    var pending=Make(FromFolder(dir,dir.Name,"","Rycia.assetinfo"),root,parent);
+                    pending.data.id=Titles.FolderKey(dir.FullName);
+                    pending.placeholder=true; result.placeholders.Add(pending);
+                }
                 var packages = files.Where(f => CI.Equals(f.Extension,".unitypackage")).ToList();
                 var groups = packages.GroupBy(f => Group(f.Name),CI).ToList();
                 if (!empty && !damaged && !organizational && folder == null && (bracket ||
@@ -253,6 +315,8 @@ namespace Rycia.Toolbox
                 if (folder != null) parts.AddIfMissing(folder);
 
                 var selected = parts.Where(p => p.data.selection.Count>0).ToList();
+                if (folder!=null)
+                    foreach (var split in selected.Where(p=>!p.data.ignoreParent)) split.parent=folder.data.id;
                 var loose = parts.Where(p => p.data.group.Length>0).ToList();
                 if (!damaged && folder==null && (parent==null || parts.Count>0 || organizational))
                     foreach (var group in groups)
@@ -261,6 +325,8 @@ namespace Rycia.Toolbox
                         var part=Create(dir,root,parent,group.Key,group.Key,"Rycia-" + Store.Hash(group.Key.ToUpperInvariant()).Substring(0,16) + ".assetinfo");
                         if (part!=null) { loose.Add(part); parts.Add(part); }
                     }
+                if (depth>0 && !empty && !damaged && !organizational && parts.Count==0)
+                    unassigned[Titles.FolderKey(dir.FullName)]=dir;
                 var active = folder ?? (damaged || loose.Count>0 ? null : parent);
                 foreach (var f in files)
                 {
@@ -309,16 +375,20 @@ namespace Rycia.Toolbox
             if (root.inherit)
                 tags=string.Join(",",roots.Where(r => Under(root.path,r.path)).Select(r => r.tags));
             bool child = parent!=null && parent.Category=="Avatars";
-            return new Part { data=data, parent=data.ignoreParent ? null : parent?.data.id,
+            return new Part { data=data, parent=parent?.data.id,
                 category=child && root.category=="Avatars" ? "Accessories" : root.category,
                 compatibility=root.inherit && root.compatibility=="Unknown" ? parent?.Compatibility ?? "Unknown" : root.compatibility,
                 defaults=tags };
         }
-        private Part Create(DirectoryInfo dir,Root root,Part parent,string title,string group,string sidecar)
+        static Product FromFolder(DirectoryInfo dir,string title,string group,string sidecar)
         {
             var match=ProductName.Match(title);
-            var data=new Product { name=match.Success ? match.Groups[2].Value.Trim() : title,
+            return new Product { name=match.Success ? match.Groups[2].Value.Trim() : title,
                 creators=match.Success ? match.Groups[1].Value.Trim() : "",group=group,file=Path.Combine(dir.FullName,sidecar) };
+        }
+        private Part Create(DirectoryInfo dir,Root root,Part parent,string title,string group,string sidecar)
+        {
+            var data=FromFolder(dir,title,group,sidecar);
             try
             {
                 try { Store.Save(data); }

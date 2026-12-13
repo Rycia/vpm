@@ -85,7 +85,16 @@ namespace Rycia.Toolbox
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    GUILayout.Label(d.name,new GUIStyle(EditorStyles.boldLabel){fontSize=19,wordWrap=true});
+                    var titleStyle=new GUIStyle(EditorStyles.boldLabel){fontSize=19,wordWrap=true};
+                    string suffix=ForBase(page);
+                    if (suffix!="" && titleStyle.CalcSize(new GUIContent(page.Display)).x+EditorStyles.miniLabel.CalcSize(new GUIContent(suffix)).x+100 <
+                        position.width-(wide?(media?width:86):0))
+                    {
+                        GUILayout.Label(page.Display,titleStyle,GUILayout.ExpandWidth(false));
+                        GUILayout.Label(suffix,EditorStyles.centeredGreyMiniLabel,GUILayout.ExpandWidth(false),H(24));
+                        GUILayout.FlexibleSpace();
+                    }
+                    else GUILayout.Label(page.Display,titleStyle);
                     using (new EditorGUI.DisabledScope(Busy || page.main.unavailable))
                         if (Button(d.favorite?"★":"☆","Favorite",29)) Favorite(page);
                 }
@@ -125,6 +134,8 @@ namespace Rycia.Toolbox
             }
             if (wide) EditorGUILayout.EndHorizontal();
             if (!media || !wide) TagChips(position.width-40);
+            if (page.HasRestricted && !filter.ShowAdult)
+                EditorGUILayout.HelpBox("An NSFW package is available. Enable NSFW products under Content to show it.",MessageType.Info);
             if (!string.IsNullOrWhiteSpace(d.description) && Fold("description"+d.id,"Description",d.description.Length<=550))
             {
                 var description=Metadata.Preferred(d,Metadata.Description);
@@ -205,14 +216,14 @@ namespace Rycia.Toolbox
         {
             if (target!=null && !filter.Allowed(target)) return;
             if (target==null) { Text(label+"  ·  Unavailable"); return; }
-            if (Button(label+"  ·  "+target.Data.name+"   ›")) { Navigate(target); GUIUtility.ExitGUI(); }
+            if (Button(label+"  ·  "+target.Display+"   ›")) { Navigate(target); GUIUtility.ExitGUI(); }
         }
         void Packages()
         {
             foreach (var part in page.parts.Where(p=>p.missingPackages))
-                foreach (var missing in part.data.inventory.Where(v=>!part.packages.Any(p=>CI.Equals(p.info.path,v.path))))
+                foreach (var missing in part.data.inventory.Where(v=>!part.Hidden(v.path,filter.ShowAdult) && !part.packages.Any(p=>CI.Equals(p.info.path,v.path))))
                     Text("Missing  ·  "+missing.path);
-            if (page.packages.Count==0) { Text("No Unity packages found. See Information for local files."); return; }
+            if (page.packages.Count==0) { if (!page.HasRestricted) Text("No Unity packages found. See Information for local files."); return; }
             using (new EditorGUILayout.HorizontalScope())
             {
                 versionFilter=Choice(versionFilter,new[]{"All versions"}.Concat(page.packages.Select(p=>First(p.info.version,"Unknown"))));
@@ -224,8 +235,8 @@ namespace Rycia.Toolbox
                 var v=p.info;
                 if (versionFilter!="All versions" && First(v.version,"Unknown")!=versionFilter) continue;
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
-                Text((CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path));
-                if (page.parts.Count>1) Text("Location  ·  "+First(VisibleProduct(p.owner.parent)?.Data.name,p.owner.data.name));
+                Text((v.nsfw?"NSFW   ·   ":"")+(CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path));
+                if (page.parts.Count>1) Text("Location  ·  "+First(VisibleProduct(p.owner.parent)?.Display,p.owner.data.name));
                 Text(string.Join("  ·  ",new[]{v.version==""?"Version unknown":"v"+v.version,v.variant,v.avatar,v.platform,v.date,EditorUtility.FormatBytes(p.size)}.Where(s=>s!="")));
                 var statusStyle=new GUIStyle(EditorStyles.boldLabel);
                 if (p.status=="Installed") statusStyle.normal.textColor=InstalledGreen;
@@ -341,8 +352,10 @@ namespace Rycia.Toolbox
                     if (catalog.Find(alt)!=null) ProductButton(catalog.Find(alt),"OR"); else Text("OR  "+PackageLabel(alt));
                 Text(d.variants); Text(d.notes); LinkButton("Source",d.url);
             }
-            foreach (var d in page.Requirements) Requirement(d);
-            foreach (var orphan in page.parts.SelectMany(part=>part.guides).Where(g=>!page.packages.Any(p=>p.requirements.guide==g || p.requirements.list==g)))
+            foreach (var d in page.Requirements)
+                if (filter.ShowAdult || !page.HasRestricted || d.variants=="" || page.packages.Any(p=>Split(d.variants).Contains(p.info.variant,CI)))
+                    Requirement(d);
+            foreach (var orphan in page.parts.SelectMany(part=>part.guides).Where(g=>(filter.ShowAdult || !page.HasRestricted) && !page.packages.Any(p=>p.requirements.guide==g || p.requirements.list==g)))
             {
                 if (versionFilter!="All versions" && !PackageRequirements.Same(versionFilter,orphan.version)) continue;
                 Heading("Unmatched export · "+orphan.stem);
@@ -419,8 +432,9 @@ namespace Rycia.Toolbox
                 }
                 Heading("Location"); Text(part.Folder);
                 foreach (var location in d.locations.Select(part.Resolve)) Text(location+(Directory.Exists(location)?"":"  ·  Missing"));
-                if (Fold("files"+d.id,part.files.Count+" associated files"))
-                    foreach (var file in part.files.Take(200)) if (Button(part.Rel(file))) Reveal(file);
+                var visibleFiles=part.files.Where(f=>!part.Hidden(part.Rel(f),filter.ShowAdult)).ToList();
+                if (Fold("files"+d.id,visibleFiles.Count+" associated files"))
+                    foreach (var file in visibleFiles.Take(200)) if (Button(part.Rel(file))) Reveal(file);
             }
         }
         void PurchaseFiles(Purchase purchase,bool editable)

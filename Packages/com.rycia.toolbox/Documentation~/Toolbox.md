@@ -109,7 +109,7 @@ Add **Prefabs** and **Avatars** as separate library paths with their matching de
 
 The header shows credits, installation status and up to two rows of tags. **Show more…** reveals the remaining tags and **Show less…** folds them away. Below the header, **Packages**, **Dependencies**, **Information** and **3D** use the full window width. Open a dependency row for the installed version, alternatives and source. Expand **VCC / ALCOM repositories** to check individual listings.
 
-The cards below these tabs group related products by what they do. For example, link a jacket to an avatar with **Edit Mode > Relationships > +** and choose **Add-on For**. The jacket appears under **For this asset** on the avatar, and the avatar appears under **Add-on for** on the jacket. Click a card to open it or use the star to favorite it.
+The cards below these tabs group related products by what they do. For example, link a jacket to an avatar with **Edit Mode > Connections > Relationships > +** and choose **Add-on For**. The jacket appears under **For this asset** on the avatar, and the avatar appears under **Add-on for** on the jacket. Click a card to open it or use the star to favorite it.
 
 In **Edit Mode**, the tabs stay visible as you scroll. **Product** holds the description, tags, dates, performance and notes. **Links** holds web addresses and source comparisons, **Licensing** holds terms and keys, and **Purchases** holds receipts, gifts and order notes. Changes stay in the draft across tabs until you choose **Save** or **Cancel**.
 
@@ -123,6 +123,8 @@ In **Edit Mode**, the tabs stay visible as you scroll. **Product** holds the des
 | Rycia | When Rycia is a creator or contributor, refresh checks the [public shop](https://rycia-soulblight.net/shop/) by title. Add the exact product link if the title differs or has several matches. | No key is needed. |
 | Jinxxy | Keep the product link and enter permitted details manually. | Use a [creator API key](#jinxxy) to look up products in your own store. |
 | Gumroad | Keep the product link and enter permitted details manually. | Use a [personal access token](#gumroad) to look up products in your own catalog. |
+| itch.io | Keep the project link and add your own details. | Use your [itch.io account](#itchio) to fetch a matching project’s title, short summary, release date and cover when available. |
+| Neffertity | Refresh an explicit public `artbyneffertity.com/store/…` link for its published title, summary and price. | No key is needed. This lookup reads only public product preview metadata. |
 
 ### Add a link and save product details
 
@@ -151,8 +153,9 @@ When two stores use identical wording with different formatting, expand **Compar
 
 ### When stores disagree
 
-The default order for each available field is **Jinxxy → Gumroad → BOOTH → Rycia**. A missing Jinxxy description can therefore come from Gumroad. If two descriptions contain the same words in the same order, ordinary differences in formatting, punctuation and capitalization share one entry with both sources. Different wording stays available with its source and date.
+The default order for each available field is **Jinxxy → Gumroad → BOOTH → Rycia → itch.io → Neffertity**. The Jinxxy product ID identifies the listing. A description has to be available before it can take priority. A manually recorded Jinxxy description also counts. If only Rycia supplies text, the Rycia description stays visible. If two descriptions contain the same words in the same order, ordinary differences in formatting, punctuation and capitalization share one entry with both sources. Different wording stays available with its source and date.
 
+- **Released** uses one vote per store. Two stores agreeing on 2024 beat one reporting 2022. If votes tie, the earliest date wins. A store’s listing creation date is separate from a release date.
 - **Use this version** pins a value across refreshes. **Auto** restores the default order. Switching versions while reading the Information tab changes only the view.
 - Refresh can fill a missing title, creator, description, release date, update date or version and update unpinned store values. Your hand edits stay in place. For the same store priority, manually recorded values come first, then the most recent observation.
 - Review changes to the title and main creator because they affect automatic grouping. A store’s current price is separate from what you paid. Tags, categories, variants and image references stay in the comparison. Check the actual license for usage rights.
@@ -160,7 +163,7 @@ The default order for each available field is **Jinxxy → Gumroad → BOOTH →
 
 ## Creator API keys
 
-Only set this up if you manage a Jinxxy or Gumroad store and want to refresh your own listings. You can use either service independently or connect both.
+Creator access is optional. Connect only the stores where you manage listings.
 
 In **Rycia > Toolbox**, click the gear and expand **Store connections · API credentials**. The buttons in this panel open the stores’ setup guides. Paste each credential into its own masked field.
 
@@ -179,15 +182,19 @@ In **Rycia > Toolbox**, click the gear and expand **Store connections · API cre
 3. Choose **Generate access token**. Paste only the resulting token into **Gumroad token** in the Toolbox. Keep the application ID, application secret and account password out of this field. Click **Save**.
 4. [Add your Gumroad product link](#add-a-link-and-save-product-details), click **Refresh store info** and check the draft before saving. The Toolbox looks for the product’s short link or custom name within the first 12 pages of your authorized catalog.
 
+### itch.io
+
+Use an authorized token with `profile:games` access or an [API key for your own account](https://itch.io/user/settings/api-keys). **Personal itch.io keys grant much broader account access** than the read-only catalog request Toolbox makes. Keep the key private. Paste it into **itch.io API key** and save settings. Add a link such as `creator.itch.io/my-project`, then choose **Refresh store info**. Toolbox matches the full URL against the [creator catalog](https://itch.io/docs/api/serverside). A purchase alone does not grant creator access.
+
 ## Keeping your data private
 
 | Data | Where it goes | What to protect |
 | --- | --- | --- |
-| Jinxxy API key and Gumroad token | Encrypted with [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) in the local configuration file shown in **Library settings**. Shared across your Unity projects for this Windows profile. | Protect your Windows sign-in and only run trusted editor scripts. Software running as you may be able to decrypt the credentials. Expect to re-enter them on another PC or Windows account. |
+| Jinxxy and itch.io keys and Gumroad token | Encrypted with [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) in the local configuration file shown in **Library settings**. Shared across your Unity projects for this Windows profile. | Protect your Windows sign-in and only run trusted editor scripts. Software running as you may be able to decrypt the credentials. Expect to re-enter them on another PC or Windows account. |
 | Product license keys, purchase details, notes and store history | Readable JSON in `.assetinfo` beside your product. | Masking a license key on screen only hides it from view. Exclude sidecars from public folders, Git, exports and support attachments. |
 | Receipt files and screenshots | Unencrypted copies in the local purchases folder. | Keep these private. Check for names, email addresses and order numbers before sharing a screenshot. |
 
-**What gets sent on refresh?** Store lookups use HTTPS. The Jinxxy key goes only to `api.creators.jinxxy.com` and the Gumroad token only to `api.gumroad.com`. Requests use product identifiers or catalog queries. They exclude license keys, receipts, library files, browser cookies and URL query strings from pasted links. The Toolbox blocks redirects and uses the creator APIs for Jinxxy and Gumroad. It does not scrape their storefronts or run a background store sync.
+**What gets sent on refresh?** Store lookups use HTTPS. The Jinxxy key goes only to `api.creators.jinxxy.com`, the Gumroad token only to `api.gumroad.com` and the itch.io key only to `api.itch.io`. Requests use product identifiers or catalog queries. They exclude license keys, receipts, library files, browser cookies and URL query strings from pasted links. The Toolbox blocks redirects and uses the creator APIs for Jinxxy and Gumroad. It does not scrape their storefronts or run a background store sync.
 
 **Replace or remove a credential.** Paste a replacement and click **Save**. Leaving a field blank keeps its saved value. To remove it locally, click **Clear saved** beside the field and then **Save**. If a credential may have leaked, revoke it at the issuing store and generate a replacement. Clearing the local copy alone leaves the store credential active.
 
@@ -224,13 +231,19 @@ Expand **Information > Acquisition history** to preview images, open supported f
 
 ## Discovery and organization
 
-- **Edit Mode > Relationships > Ignore automatic parent association** removes an inherited avatar association. Parent placement never creates a required dependency.
+- **Edit Mode > Connections** combines relationships and dependencies. Expand a row to edit it. Use the arrows to reorder entries within each section and **−** to remove one. Dependencies can be required or optional. Expand **Details, alternatives & notes** for fallback packages and install instructions.
+- Nested add-ons and split packages link to their parent as **Add-on For**. Clear **Automatic add-on for** to remove that suggestion. This relationship alone doesn’t make the parent a required dependency. Use **Edit For** to credit the base of a modified product.
+- Choose a product by name, creator or both, in any order. For example, try `komado rusk` or `winterpaw canine`. Recent selections appear first, then avatar bases, then other titles alphabetically. Linked targets are omitted from new relationship searches. Saving keeps one copy of each identical relationship.
+- To plan a future link, make an empty product folder in a scanned path and refresh. Select its **Empty folder** entry under **Connections > Relationships**. Keep that path in place until you add the files. The product and its cards appear after the next scan with content. Save the source again after the target appears to bind a path-based link to its permanent product ID before renaming the folder.
+- A product with one visible **Add-on For** base shows a small label such as **For Sombre** beside the title when both fit.
 - Renaming a loose package independently can create a new group. Reassign saved package metadata from **Files** if necessary.
 - Start a merge on the product whose ID should remain primary. Pick one or more ungrouped listings. Choose the desired name, description, category and image, then save. The primary sidecar stores membership. Original records supply packages, compatible products, file locations, keys and purchases. Edit them through **Information**. Remove a member to restore its listing. Resolve an existing group before nesting it in another.
 - Splitting files creates an independent sidecar with a copy of the metadata and exclusive ownership of selected packages in the same directory. This action saves immediately. Review copied purchase and key associations. No source files move. For a separate, indexed variant folder use a merge. Additional folder references are Explorer shortcuts.
 - Click a filter to cycle through include, exclude and neutral. Exclusions win. Alternatives within a group match any by default. Separate groups all have to match. **Match all features** tightens feature, library and custom tag groups. Explicit compatibility filters switch scope to All. Performance thresholds apply to recorded avatar ranks on the selected platform. Price sorting compares raw amounts without currency conversion.
 
 ## Browser and product pages
+
+Search treats apostrophes as optional and matches `and` with `&`. Under **Product**, leave **Sort title** blank for automatic sorting or enter your preferred key. For example, `2022 Summer Academy` sorts under S, `A Hat In Time` under H, and `[Free] [For VRChat] Halloween` under H. **Capitalize titles** and **Use & in titles** in library settings change display names only. Your filenames, saved names and matching rules stay intact.
 
 The footer shows progress between the product count and project mode. Hover over shortened progress text to see the whole message. **Cancel** stops the current background work. The indexing summary clears ten seconds after queued checks finish. Warnings stay available separately.
 
@@ -244,6 +257,8 @@ The strip below the sort controls keeps a fixed height. Click any active categor
 
 In **Edit Mode > Product**, set the main creator, then expand **Additional creators & contributors** to add named collaborators and optional roles. Existing comma-separated credits remain searchable. Saving in the editor converts the additional names into credit rows. The main creator determines automatic matches.
 
+**Mixed packages.** In **Edit Mode > Files**, expand a package and check **NSFW package**. After saving, the regular listing remains visible with a notice. The restricted archive stays hidden until you include **Content > NSFW**. Enable that filter to edit or unmark the archive later. Keep shared covers and descriptions safe for the regular listing. The package flag applies to the archive, and does not classify a shared gallery or hide files in Windows Explorer.
+
 Products tagged **NSFW** are hidden by default, including from related products and relationship pickers. In the sidebar open **Content** and include **NSFW** to show them alongside other results. The first opt-in asks whether you are at least 18. Declining leaves the tag neutral and allows another attempt. Confirmation lasts for the current Unity editor session. **Only NSFW** narrows results to those listings. Click the active NSFW filter to hide them again. One restricted location flags the entire group. This works with recorded tags and does not classify untagged images automatically.
 
 ## Grouping and paths
@@ -253,6 +268,10 @@ Identical nonempty product titles and main creators form one listing across fold
 In Settings, expand **Library paths** and click a path to edit it. Use the arrows to reorder it. Reordering affects the list, while the most specific enabled directory still governs discovery. The maintenance grid includes refresh, index rebuild, package checking and cache controls.
 
 ## Add an image from a URL
+
+**Store previews.** Choose **Links > Refresh store info**, review **Media**, then **Save**. Supported Rycia-hosted gallery images and animations become local gallery files. The first visible shop image supplies the card cover unless you chose a **Primary**. Existing local files are checked by content and a small decoded preview before another copy is added. An animation can coexist with its still image. Removing a staged download or cancelling the edit leaves your originals untouched. The refresh checks up to 24 URLs, 16 MB per image and 64 MB in a draft.
+
+Only approved preview hosts from creator API results are requested for itch.io, Jinxxy and Gumroad. Supported video preview links open in the browser. No embedded store player, private download or storefront HTML is accessed for those services. Third-party CDN links embedded in a Rycia page are skipped. For a missing preview, use a local file you can keep. Review [Jinxxy’s API requirements](https://jinxxy.com/terms-of-service), [Gumroad’s terms](https://gumroad.com/terms) and [Neffertity’s terms](https://www.artbyneffertity.com/tos) before reusing content.
 
 In **Edit Mode > Media > Gallery**, paste a direct public image link into **Image URL** and click **Add from URL**. This contacts the image host without store credentials. Review the thumbnail, then choose **Primary** for a cover, **Remove** to discard it, or **Save** to keep it in the product folder. The Toolbox keeps the image bytes and a local filename. It does not store the web address or contact the host again when browsing.
 
@@ -277,7 +296,7 @@ The Toolbox can identify these requirements even in an empty project. It checks 
 | A prefab uses FinalIK | FinalIK or FinalIK Stub satisfies the check. Some component IDs are shared, so the Toolbox may report a shared component without naming the installed edition. |
 | A prefab uses Modular Avatar, VRCFury or d4rkAvatarOptimizer | A requirement for each detected tool, with an example prefab path. A matching script supplied inside the same package is excluded. |
 
-Use **Edit Mode > Files** and expand a package to **Ignore detection** or **Restore detection** for that file. Ignoring a detection leaves explicit guide and manual requirements intact. To correct a missing requirement, add it under **Edit Mode > Dependencies**.
+Use **Edit Mode > Files** and expand a package to **Ignore detection** or **Restore detection** for that file. Ignoring a detection leaves explicit guide and manual requirements intact. To correct a missing requirement, add it under **Edit Mode > Connections > Dependencies**.
 
 Detection uses known shader and script IDs and selected serialized Unity fields. Binary files, new or changed IDs, nested references outside the archive and custom shader builds can be missed. Check the creator’s instructions before importing.
 
@@ -297,7 +316,7 @@ Keep the files supplied by the creator together. For example, a product folder m
 2. Open **Dependencies** and choose a version. The guide supplies the Unity version, export time, minimum package versions, alternatives, optional items, authors, sources and installation notes where available. A package ID is checked against packages registered in this Unity project. A manual instruction with no package ID may require your own verification.
 3. Review **VCC / ALCOM repositories**. A configured source can still have missing packages. A repository list alone tells you which sources to add. It cannot identify required packages. The Toolbox reads your local repository settings during a scan and never installs packages or changes those settings. Review unfamiliar sources before adding them. Use **Copy URL** or **Reveal repository file**, then import the list in ALCOM and refresh the library.
 4. In this example, v2 uses the earlier v1 guide until you add its own. The Toolbox looks for an exact filename first, then the closest earlier matching numeric release. A guide explicitly listing no requirements supersedes earlier requirements. Check the displayed source before relying on an older guide.
-5. Use **Edit Mode > Dependencies** for requirements across all releases. Expand **By version** to add, remove or restore requirements for one release. **Reset version to automatic** discards that release’s overrides. Your changes stay in the product metadata and leave the creator’s files untouched. Use **Edit Mode > Files** to add requirements for just one package variant. In the absence of a guide and current file requirements, earlier file requirements can carry forward for a matching variant.
+5. Use **Edit Mode > Connections > Dependencies** for requirements across all releases. Expand **Version-specific dependencies** to add, remove or restore requirements for one release. **Reset version to automatic** discards that release’s overrides. Your changes stay in the product metadata and leave the creator’s files untouched. Use **Edit Mode > Files** to add requirements for just one package variant. In the absence of a guide and current file requirements, earlier file requirements can carry forward for a matching variant.
 
 ## Checking and updating
 
@@ -320,7 +339,7 @@ Import, Reinstall and Update always inspect the source again and compare it with
 | Products are combined unexpectedly | Check **Main creator** and **Product**. For matching titles from the same creator, see [Grouping and paths](#grouping-and-paths). If several unrelated files share a product folder, use **Merge / split** or organize them in separate product folders. |
 | A known installation says **Not installed** | Unchecked cards start with this label. Run **Check installation**. For a moved copy, set **Installation folders** to its specific folder under this project’s `Assets` and check again. |
 | **Installed but modified** | Expand **File comparison**. Back up local work before reinstalling. A different release or Unity rewriting a file can also cause this result. |
-| A store lookup is unavailable | Check that **Kind** is set to **Product**, then verify the public URL and which account owns the listing. For a purchase from another seller, use **Enter source details**. If Windows cannot unlock your own credential, re-enter it in settings and save. |
+| A store lookup is unavailable | Check that the link is under **Store links**, then verify the public URL and which account owns the listing. For a purchase from another seller, use **Enter source details**. If Windows cannot unlock your own credential, re-enter it in settings and save. |
 | The library looks empty after switching computers | Restore the products with their sidecars, add the new library paths, then refresh. Restore purchase attachments separately and re-enter any creator credentials. See [Data and privacy](#data-and-privacy). |
 
 ## Evidence and limits

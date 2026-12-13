@@ -144,7 +144,7 @@ namespace Rycia.Toolbox
             Expect(new[]{"https://jinxxy.com.bad.test/S/P","https://gumroad.com@bad.test/l/s","ftp://shop.booth.pm/items/1","https://shop.gumroad.com:8443/l/p","https://booth.pm/items/1%2f2"}
                 .All(u=>StoreLink.Read(new Link {url=u})==null) && StoreLink.Read(new Link {url=j.url,type="Other"})==null,"Reject unsupported URLs, ports and non-product links");
             string secret=Guid.NewGuid().ToString("N");
-            var config=new Settings { jinxxyProtected=StoreCredentials.Seal(secret),gumroadProtected=StoreCredentials.Seal(secret+"g") };
+            var config=new Settings { jinxxyProtected=StoreCredentials.Seal(secret),gumroadProtected=StoreCredentials.Seal(secret+"g"),itchProtected=StoreCredentials.Seal(secret+"i") };
             Expect(!Store.Json(config).Contains(secret) && StoreCredentials.Open(Store.Copy(config).jinxxyProtected)==secret,"Windows user encryption survives config serialization");
             config.file=Path.Combine(dir,"alternate.json");
             bool rejected=false;
@@ -153,6 +153,20 @@ namespace Rycia.Toolbox
             var stub=new StoreStub();
             using var client=new StoreClient(config,stub);
             StoreResult Fetch(StoreLink link)=>client.Fetch(link,CancellationToken.None).GetAwaiter().GetResult();
+            var itch=StoreLink.Read(new Link{url="Example.itch.io/coat?ref=not-sent"});
+            var neff=StoreLink.Read(new Link{url="artbyneffertity.com/store/example/?via=ref"});
+            Expect(itch.platform=="itch.io" && neff.platform=="Neffertity" &&
+                StoreLink.Read(new Link{url="www.artbyneffertity.com/account/login"})==null,"Only recognized store product paths");
+            stub.send=req=>req.RequestUri.AbsoluteUri=="https://api.itch.io/profile/games" &&
+                req.Headers.Authorization?.ToString()=="Bearer "+secret+"i" && !req.Headers.Contains("x-api-key")?
+                "{games:[{id:11,title:'Wrong seller',url:'https://other.itch.io/coat'},{id:12,title:'Coat',url:'https://example.itch.io/coat',short_text:'summary',published_at:'2020-04-05T10:00:00Z',cover_url:'https://img.itch.zone/a.jpg'}]}":null;
+            var fetched=Fetch(itch);
+            Expect(fetched.values["Name"]=="Coat" && fetched.values["Released"]=="2020-04-05" &&
+                GalleryIndex.MediaUrls(itch.platform,fetched).Single()=="https://img.itch.zone/a.jpg","itch.io limits creator credentials to API and matches full URL");
+            stub.send=req=>req.RequestUri.AbsoluteUri==neff.url && req.Headers.Authorization==null && !req.Headers.Contains("x-api-key")?
+                "<meta property='og:type' content='product'><meta property='og:url' content='https://www.artbyneffertity.com/store/example'><meta content='Coat &mdash; Art by Neffertity' property='og:title'><meta property='product:price:amount' content='42'><meta property='og:description' content='A &amp; B'>":null;
+            fetched=Fetch(neff);
+            Expect(fetched.values["Name"]=="Coat" && fetched.values["Summary"]=="A & B" && fetched.values["Price"]=="42","Neffertity reads public product metadata anonymously");
             var d=new Product {name="Hand edited",file=Path.Combine(dir,"stores.assetinfo")};
             stub.send=req=>{
                 if (req.RequestUri.ToString()!="https://booth.pm/ja/items/6712229.json" || req.Headers.Authorization!=null || req.Headers.Contains("x-api-key")) return null;
@@ -240,7 +254,7 @@ namespace Rycia.Toolbox
             var rycia=new Product {name="Revia",creators="Example",notes="sensitive notes"};
             var shopLink=new Link {url="https://rycia-soulblight.net/shop/revia/?ref=tracking"};
             rycia.links.Add(shopLink);
-            Expect(RyciaShop.Sources(rycia).Length==0 && !RyciaShop.Eligible(new Product {creators="NotRycia"}),"Shop refresh requires Rycia credit");
+            Expect(RyciaShop.Sources(rycia).Single().slug=="revia" && !RyciaShop.Eligible(new Product {creators="NotRycia"}),"Explicit shop link overrides the creator check for automatic lookup");
             rycia.contributors.Add(new Credit {name="Rycia Soulblight",role="Creator"});
             Expect(RyciaShop.Sources(rycia).Single().url==RyciaShop.Catalog+"/revia" &&
                 RyciaShop.Eligible(new Product {creators="Rycia & Arankay"}),"Shop supports contributor, co-creator and explicit URL");
@@ -453,10 +467,109 @@ namespace Rycia.Toolbox
             File.Delete(first.file);
             Expect(ScanNow().Count==0,"Previous catalog cannot resurrect an empty directory");
         }
+        static void CheckCatalogUpdates(string temp)
+        {
+            Expect(Titles.Sort("[FREE] [For VRChat] Halloween")=="Halloween" && Titles.Sort("(free) (For VRChat) Halloween")=="Halloween" &&
+                Titles.Sort("2022 Summer Academy")=="Summer Academy, 2022" && Titles.Sort("A Hat In Time")=="Hat In Time, A" &&
+                Titles.Sort("The Rusk")=="Rusk, The","Sort titles strip badges and move numbers and articles");
+            Expect(Titles.Display("a vrChat and VRCFury",new Settings {capitalizeTitles=true,ampersandTitles=true})=="A VrChat & VRCFury","Title formatting preserves internal capitals");
+            var dates=new Product();
+            void Date(string store,string date,string link="")=>Metadata.Record(dates,store,store+link,new Dictionary<string,string>{{"Released",date}});
+            Date("Jinxxy","2024-01-02"); Date("Rycia","2020-02-02"); Date("Gumroad","2025-03-03"); Date("Jinxxy","2024-01-02","2");
+            Expect(dates.release=="2020-02-02","Release ties prefer earliest and one vote per store");
+            Date("Gumroad","2024-01-02");
+            Expect(dates.release=="2024-01-02","Agreement beats a single older date");
+            Metadata.Select(dates,"Released",Metadata.Choices(dates,"Released").First(f=>f.value=="2020-02-02"));
+            Date("BOOTH","2024-01-02");
+            Expect(dates.release=="2020-02-02","Pin overrides release date voting");
+            Metadata.Record(dates,"Rycia","shop",new Dictionary<string,string>{{"Description","Shop text"}});
+            Metadata.Record(dates,"Jinxxy","store",new Dictionary<string,string>{{"Product ID","11"}});
+            Expect(dates.description=="Shop text","Product ID alone never replaces available text");
+            Metadata.Record(dates,"Jinxxy","store",new Dictionary<string,string>{{"Product ID","11"},{"Description","Jinxxy text"}});
+            Expect(dates.description=="Jinxxy text","Jinxxy description wins when returned");
+            Metadata.Record(dates,"Jinxxy","store",new Dictionary<string,string>{{"Product ID","11"}});
+            Expect(dates.description=="Shop text" && Metadata.Choices(dates,"Description").Count()==2,"Absent remote description falls back without deleting history");
+            var api=new StoreResult();
+            api.Add("Images","https://public-files.gumroad.com/a.gif\nhttps://other.example/a.jpg\nhttps://public-files.gumroad.com/a.mp4");
+            Expect(GalleryIndex.MediaUrls("Gumroad",api).Single()=="https://public-files.gumroad.com/a.gif" &&
+                !GalleryIndex.MediaUrls("Jinxxy",api).Any(),"Preview host checks exclude unrelated domains and video downloads");
+            var shop=RyciaShop.Parse(new RyciaShop.Card {slug="example",title="Coat",rating="safe"},
+                "<main><img src='/logo.jpg'><img id=\"main-product-image\" src='/a b.jpg' data-default-image='/a.gif'><button class='gallery-thumbnail'><img src='/a b.jpg'></button><button class='gallery-thumbnail'><img src='https://external.example/a.png'></button><h1>Coat</h1></main>");
+            Expect(GalleryIndex.MediaUrls("Rycia",shop).Distinct().Count()==2 && shop.values["Thumbnail"].EndsWith("a%20b.jpg"),"Shop gallery includes motion and excludes logos and third-party hosts");
+            var path=Directory.CreateDirectory(Path.Combine(temp,"CatalogChecks")).FullName;
+            var baseDir=Directory.CreateDirectory(Path.Combine(path,"[Komado] Rusk")).FullName;
+            var coat=Directory.CreateDirectory(Path.Combine(baseDir,"[Winterpaw] Canine Strap's and Collar")).FullName;
+            var future=Directory.CreateDirectory(Path.Combine(path,"[Test] Placeholder")).FullName;
+            File.WriteAllText(Path.Combine(baseDir,"base.unitypackage"),"test");
+            File.WriteAllText(Path.Combine(coat,"coat.unitypackage"),"test");
+            File.WriteAllText(Path.Combine(coat,"privateedition.unitypackage"),"test");
+            File.WriteAllText(Path.Combine(coat,"1.png"),"same original");
+            File.WriteAllText(Path.Combine(coat,"2.png"),"same original");
+            var settings=new Settings {roots=new List<Root>{new Root {path=path,category="Avatars"}}};
+            Scan Read()=>new Scanner(settings,new List<Part>(),default,_=>{},indexFile:Path.Combine(temp,"cat-index")).Run();
+            var scan=Read();
+            Expect(scan.parts.Count==2 && scan.placeholders.Count==1,"Index two real products and one empty choice "+scan.parts.Count+" / "+scan.placeholders.Count+" "+string.Join(", ",scan.warnings.Keys));
+            var addon=scan.parts.Single(p=>Words.CI.Equals(p.Folder,coat));
+            Expect(addon.packages.Count==2,"Two package variants before filtering");
+            var hidden=addon.packages.Single(p=>p.info.path=="privateedition.unitypackage");
+            hidden.info.nsfw=true; hidden.status="Installed";
+            addon.data.packages.Add(hidden.info);
+            var pending=scan.placeholders.Single();
+            addon.data.relations.Add(new Relation {kind="Edit For",id=pending.data.id});
+            addon.data.relations.Add(new Relation {kind="Edit For",id=pending.data.id});
+            Store.Save(addon.data);
+            var catalog=new Catalog(); catalog.Build(scan);
+            var item=catalog.Find(addon.data.id);
+            var avatar=catalog.items.Single(i=>Words.CI.Equals(i.main.Folder,baseDir));
+            Expect(item.HasRestricted && !item.Sensitive && item.packages.Count==1 && !item.Present && !item.search.Contains("privateedition"),"Hidden NSFW variant leaves safe listing, search and installation independent");
+            Expect(item.gallery.Count==1 && File.Exists(Path.Combine(coat,"2.png")),"Duplicate local images collapse without deleting either file");
+            Expect(avatar.incoming.Single()==item && item.relations.Single(r=>r.id==avatar.Data.id).kind=="Add-on For","Nested add-on has automatic base relationship");
+            Expect(Titles.Matches(avatar.pickerSearch,Titles.Tokens("rusk komado")) && Titles.Matches(item.pickerSearch,Titles.Tokens("winterpaw canine straps & collar")) &&
+                Titles.Matches(Titles.Search("Straps & Collar"),Titles.Tokens("strap’s and collar")),"Picker matches creator and product, apostrophes and ampersands");
+            Expect(catalog.items.Count==2 && catalog.Find(pending.data.id)==null && addon.data.relations.Count==1 && Directory.GetFiles(future).Length==0,"Empty folder relationship stays off shelf and duplicate links collapse");
+            catalog.Build(scan,settings,true);
+            Expect(catalog.Find(addon.data.id).packages.Count==2 && catalog.Find(addon.data.id).Present,"Opting in restores restricted package and installation");
+            File.WriteAllText(Path.Combine(future,"new.unitypackage"),"sample");
+            catalog.Build(Read());
+            Expect(catalog.Find(pending.data.id).incoming.Single().Data.id==addon.data.id,"Placeholder relationship activates when files arrive");
+            string plain=Directory.CreateDirectory(Path.Combine(path,"Future plain folder")).FullName;
+            var record=Store.Load<Product>(addon.data.file);
+            string key=Read().placeholders.Single().data.id;
+            record.relations.Add(new Relation {kind="Add-on For",id=key});
+            Store.Save(record);
+            File.WriteAllText(Path.Combine(plain,"example.prefab"),"test");
+            catalog.Build(Read());
+            Expect(catalog.Find(key).incoming.Single().Data.id==record.id,"An empty plain folder can activate from a loose prefab");
+        }
+
+        static void CheckShopGallery()
+        {
+            using var client=new StoreClient(new Settings());
+            var link=StoreLink.Read(new Link {url="rycia-soulblight.net/shop/sombre/"});
+            var result=client.Fetch(link,default).GetAwaiter().GetResult();
+            if (result.error!="") throw new Exception(result.error);
+            var urls=GalleryIndex.MediaUrls(link.platform,result).Distinct().ToArray();
+            Expect(urls.Length>0 && urls.All(u=>new Uri(u).Host==RyciaShop.Host),"Public Sombre gallery on shop host");
+            var limits=new Limits();
+            int count=0;
+            foreach (string url in urls)
+            {
+                try
+                {
+                    var image=GalleryDownload.Fetch(url,limits,default);
+                    if (Images.Valid(image.preview,96)) count++;
+                    Console.WriteLine(Path.GetExtension(image.name)+" "+image.bytes.Length+" bytes");
+                }
+                catch (Exception ex) { Console.WriteLine("Unavailable "+Path.GetExtension(url)+" "+ex.Message); }
+            }
+            Expect(count==urls.Length,"Decode "+count+" of "+urls.Length+" store previews without importing assets");
+        }
         public static void Main(string[] args)
         {
+            if (args.Length==1 && args[0]=="--live-gallery") { CheckShopGallery(); return; }
             var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"Toolbox-"+Guid.NewGuid().ToString("N"))).FullName;
             CheckFreshProfile(dir);
+            CheckCatalogUpdates(dir);
             CheckDetection(dir);
             CheckExporter(dir);
             CheckStores(dir);
@@ -579,11 +692,27 @@ namespace Rycia.Toolbox
             File.WriteAllBytes(png,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
             Expect(Images.Valid(Images.Load(png,128,limits,false),128),"Windows thumbnail decode");
             var image=GalleryDownload.Fetch("cdn.example.com/media?size=96",limits,default,new ImageStub(File.ReadAllBytes(png)));
+            var index=new GalleryIndex();
+            index.Add("local.png",png,limits);
+            Expect(index.Match(image)=="local.png","Downloaded image matches existing local file by content");
+            image.hash="different-encoding";
+            Expect(index.Match(image)=="local.png","Decoded previews match despite different encodings");
+            image.moving=true; image.hash="animated";
+            Expect(index.Match(image)==null,"Preserve motion alongside the matching still");
             string downloaded=Path.Combine(dir,image.name);
             Expect(image.name.EndsWith(".png") && Images.Valid(image.preview,96) && !File.Exists(downloaded),"Direct image link uses decoded file type and stages preview");
             GalleryDownload.Save(dir,new[]{image},()=>false);
             Expect(!File.Exists(downloaded) && GalleryDownload.Save(dir,new[]{image},()=>true) && File.ReadAllBytes(downloaded).SequenceEqual(File.ReadAllBytes(png)),
                 "Image save rolls back on conflict and preserves original bytes on success");
+            var cover=new Product {name="Gallery",file=Path.Combine(dir,"cover.assetinfo"),images=new List<string>{image.name}};
+            Store.Save(cover);
+            var mediaScan=new Scan();
+            mediaScan.parts.Add(new Part {data=Store.Load<Product>(cover.file)});
+            var mediaCatalog=new Catalog();
+            mediaCatalog.Build(mediaScan);
+            var saved=mediaCatalog.Find(cover.id);
+            Expect(saved.PreferredImage==downloaded && saved.gallery.Single()==downloaded && Images.Valid(Images.Load(saved.PreferredImage,320,limits,false),320),
+                "Saved download becomes the product gallery and card thumbnail");
             bool rejectedImage=false;
             try { GalleryDownload.Fetch("cdn.example.com/fake.png",limits,default,new ImageStub(Encoding.UTF8.GetBytes("<html>error</html>"))); }
             catch (InvalidDataException) { rejectedImage=true; }

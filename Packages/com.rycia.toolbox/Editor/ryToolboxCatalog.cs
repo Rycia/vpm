@@ -23,7 +23,16 @@ namespace Rycia.Toolbox
         public bool Sensitive { get; private set; }
         public string CreditLine=>string.Join(", ",parts.SelectMany(p=>p.data.Credits()).Distinct(CI));
         public readonly HashSet<string> automatic=new(CI);
-        public string motion;
+        public string motion, title, sortTitle, pickerSearch;
+        public bool HasRestricted=>parts.Any(p=>p.packages.Any(pkg=>pkg.info.nsfw));
+        public bool placeholder=>main.placeholder;
+        public string Display=>title??Data.name;
+        public void SetTitle(Settings settings)
+        {
+            title=Titles.Display(Data.name,settings);
+            sortTitle=First(Data.sortTitle,Titles.Sort(title));
+            pickerSearch=Titles.Search(string.Join(" ",parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.sortTitle}))+ " "+CreditLine);
+        }
         public bool Present=>status=="Installed" || status==InstallReport.Modified;
         public string Classification=>main.Category+(main.Compatibility=="Universal"?"":"  ·  "+SDK(main.Compatibility));
         public List<Tutorial> videos=new();
@@ -31,18 +40,21 @@ namespace Rycia.Toolbox
         public IEnumerable<string> Folders => parts.SelectMany(p=>new[]{p.Folder}.Concat(p.data.locations.Select(p.Resolve))).Distinct(CI);
         public IEnumerable<Dependency> Requirements => parts.SelectMany(p=>p.data.dependencies);
 
-        public void Combine()
+        public void Combine(bool allowAdult=false)
         {
             Sensitive=parts.Any(p=>Split(p.data.tags).Contains(Filter.Adult,CI) ||
                 (Split(p.defaults).Contains(Filter.Adult,CI) && !Split(p.data.suppressed).Contains(Filter.Adult,CI)));
-            packages=parts.SelectMany(p=>p.packages).OrderByDescending(p=>Versions.Parse(p.info.version)).ThenBy(p=>p.path,CI).ToList();
+            packages=parts.SelectMany(p=>p.packages).Where(p=>allowAdult || !p.info.nsfw).OrderByDescending(p=>Versions.Parse(p.info.version)).ThenBy(p=>Titles.Sort(Path.GetFileName(p.path)),CI).ToList();
             foreach (var pkg in packages)
-                pkg.requirements=PackageRequirements.Resolve(pkg.owner,pkg.info,pkg.owner.data,pkg);
+                pkg.requirements=PackageRequirements.Resolve(pkg.owner,pkg.info,pkg.owner.data,pkg,allowAdult);
             var primary=main.Resolve(Data.thumbnail);
             var hidden=new HashSet<string>(Data.hidden.Select(main.Resolve),CI);
-            gallery=parts.SelectMany(p=>p.data.images.Select(p.Resolve).Concat(p.images)
+            gallery=parts.SelectMany(p=>p.data.images.Select(p.Resolve).Where(File.Exists).Concat(p.images)
                 .Where(f=>!p.data.hidden.Contains(p.Rel(f),CI))).Where(f=>f!="" && !hidden.Contains(f)).Distinct(CI)
                 .OrderByDescending(f=>CI.Equals(f,primary)).ToList();
+            var known=parts.SelectMany(p=>p.imageHashes).GroupBy(k=>k.Key,CI).ToDictionary(g=>g.Key,g=>g.First().Value,CI);
+            var seenHashes=new HashSet<string>();
+            gallery.RemoveAll(path=>known.TryGetValue(path,out var hash) && !seenHashes.Add(hash));
             motion=gallery.FirstOrDefault(path=>parts.Any(p=>p.moving.Contains(path)));
             videos.Clear();
             foreach (var part in parts)
@@ -59,8 +71,9 @@ namespace Rycia.Toolbox
             }
             relations=parts.SelectMany(p=>p.data.relations).ToList();
             foreach (var part in parts)
-                if (!string.IsNullOrEmpty(part.parent) && !part.data.ignoreParent && !relations.Any(r=>r.id==part.parent))
-                    relations.Add(new Relation { id=part.parent });
+                if (!string.IsNullOrEmpty(part.parent) && !part.data.ignoreParent && !relations.Any(r=>CI.Equals(r.id,part.parent)))
+                    relations.Add(new Relation { id=part.parent,kind="Add-on For" });
+            Titles.Unique(relations);
         }
         public static string Presence(int total,int matched)
         {
@@ -103,7 +116,7 @@ namespace Rycia.Toolbox
                 if (p.files.Any(f=>Regex.IsMatch(f,@"(?i)\.(blend|fbx|spp|psd|obj|kra)$"))) tags.Add("Source Files Included");
                 if (p.unavailable || p.missingPackages || p.data.packages.Any(v=>!p.packages.Any(pkg=>CI.Equals(pkg.info.path,v.path)))) tags.Add("Missing Files");
                 if (p!=main) tags.UnionWith(localTags);
-                foreach (var package in p.packages)
+                foreach (var package in p.packages.Where(pkg=>catalog.allowAdult || !pkg.info.nsfw))
                 {
                     if (package.inspection!=null) tags.UnionWith(package.inspection.features);
                     foreach (var hit in ArchiveDependencies.Detected(package,p.Category))
@@ -120,7 +133,7 @@ namespace Rycia.Toolbox
             if (main.Category!="Avatars") tags.Add("Performance unavailable");
             tags.ExceptWith(Split(Data.suppressed).Select(Label));
             tags.UnionWith(Split(Data.tags).Select(Label));
-            if (Sensitive) tags.Add(Filter.Adult);
+            if (Sensitive || (catalog.allowAdult && HasRestricted)) tags.Add(Filter.Adult);
             if (!tags.Overlaps(new[]{"PC","Android / Quest","iOS","Cross-platform"})) tags.Add("Platform Unknown");
             if (!tags.Overlaps(new[]{"Built-in Render Pipeline","URP","HDRP"})) tags.Add("Rendering Compatibility Unknown");
             license=Data.license!="Auto" ? Data.license :
@@ -158,11 +171,11 @@ namespace Rycia.Toolbox
             dependency=checks.Any(s=>s=="Missing" || s=="Incompatible version") ? "Dependencies Missing" :
                 checks.All(s=>s=="Satisfied") && (checks.Count>0 || Data.requirementsReviewed) ? "Dependencies Met" : "Dependencies Unknown";
             tags.Add(dependency);
-            var keywords = parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.creators,p.data.description,p.data.notes,p.Category,p.data.sources})
+            var keywords = parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.sortTitle,p.data.creators,p.data.description,p.data.notes,p.Category,p.data.sources})
                 .Concat(parts.SelectMany(p=>p.data.contributors.SelectMany(c=>new[]{c.name,c.role})))
                 .Concat(tags).Concat(packages.SelectMany(p=>new[]{Path.GetFileName(p.path),p.info.avatar,p.info.variant}))
                 .Concat(relations.Select(r=>catalog.Find(r.id)).Where(i=>i!=null && !i.Sensitive).Select(i=>i.Data.name));
-            search=string.Join("\n",keywords);
+            search=Titles.Search(string.Join("\n",keywords));
         }
     }
 
@@ -229,9 +242,18 @@ namespace Rycia.Toolbox
         public readonly List<Listing> items=new();
         public string project="Mixed / unknown";
         public Listing Find(string id) => id!=null && byId.TryGetValue(id,out var item) ? item : null;
-        public void Build(Scan scan)
+        public bool allowAdult;
+        public readonly List<Listing> placeholders=new();
+        public void Build(Scan scan,Settings settings=null,bool showAdult=false)
         {
-            byId.Clear(); items.Clear(); owners.Clear();
+            allowAdult=showAdult;
+            byId.Clear(); items.Clear(); owners.Clear(); placeholders.Clear();
+            foreach (var part in scan.placeholders)
+            {
+                var pending=new Listing {main=part,parts=new List<Part>{part}};
+                pending.Combine(showAdult); pending.SetTitle(settings);
+                placeholders.Add(pending);
+            }
             var parts=scan.parts.ToDictionary(p=>p.data.id,CI);
             // Resolve explicit membership first. The automatic layer only joins unclaimed
             // records with an identical nonempty title and main creator. Keep all original IDs.
@@ -263,11 +285,19 @@ namespace Rycia.Toolbox
             }
             foreach (var item in items)
             {
-                item.Combine(); item.Installation();
+                item.SetTitle(settings);
+                item.Combine(showAdult); item.Installation();
+                foreach (var part in item.parts.Where(p=>!p.unavailable && p.data.selection.Count==0 && !string.IsNullOrEmpty(p.data.file)))
+                {
+                    string key=Titles.FolderKey(part.Folder);
+                    if (!byId.ContainsKey(key)) byId.Add(key,item);
+                }
                 foreach (var pkg in item.packages) Map(pkg,item);
             }
             foreach (var item in items)
             {
+                var seen=new HashSet<(Listing,string)>();
+                item.relations.RemoveAll(r=>Find(r.id) is Listing to && (to==item || !seen.Add((to,r.kind))));
                 foreach (var r in item.relations) Find(r.id)?.incoming.AddIfMissing(item);
                 item.Index(this);
             }
@@ -314,7 +344,7 @@ namespace Rycia.Toolbox
         public static readonly string[] Ranks={"Excellent","Good","Medium","Poor","Very Poor","Unknown"};
         public static readonly string[] Compatibility={"Avatars only","Worlds only","Universal","Unknown"};
         public static readonly string[] Licenses={"Licensed","License Missing","License Not Required","License Status Unknown"};
-        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,VRCMods,Patreon,GitHub,Unity Asset Store,Other";
+        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCMods,Patreon,GitHub,Unity Asset Store,Other";
         public static Dictionary<string,string[]> Groups(Settings settings) => new()
         {
             ["Compatibility"]=Compatibility, ["Product type"]=settings.Categories,
@@ -389,10 +419,10 @@ namespace Rycia.Toolbox
         {
             var target=scope=="Auto" ? catalog.project : scope;
             var groups=states.Where(x=>x.Key!=AdultKey).Select(x=>(key:x.Key.Split(new[]{'|'},2),state:x.Value)).Where(x=>x.key.Length==2).GroupBy(x=>x.key[0]).ToArray();
-            var tokens=query.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+            var tokens=Titles.Tokens(query);
             bool Matches(Listing item)
             {
-                if (!Allowed(item) || (ShowAdult && adultOnly && !item.Sensitive)) return false;
+                if (!Allowed(item) || (ShowAdult && adultOnly && !item.Sensitive && !item.HasRestricted)) return false;
                 if ((target=="Avatars" || target=="Worlds") && item.main.Compatibility!="Universal" && item.main.Compatibility!=target+" only") return false;
                 if (category=="Favorites" ? !item.tags.Contains("Favorites") : category!="" && category!=item.main.Category) return false;
                 foreach (var group in groups)
@@ -406,7 +436,7 @@ namespace Rycia.Toolbox
                     }
                     if (yes>0 && (hits==0 || (all && (group.Key is "Custom" or "Features" or "Library") && hits!=yes))) return false;
                 }
-                return tokens.All(t=>item.search.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0);
+                return Titles.Matches(item.search,tokens);
             }
             var results=catalog.items.Where(Matches);
             static long Date(string s) => DateTime.TryParseExact(s,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var dt) ? dt.Ticks : 0;
@@ -418,8 +448,8 @@ namespace Rycia.Toolbox
                 "Added"=>results.OrderByDescending(i=>Date(i.Data.added)), "Updated"=>results.OrderByDescending(i=>Date(i.Data.updated)),
                 "Creator"=>results.OrderBy(i=>i.Data.MainCreator,CI), "Price"=>results.OrderBy(Price),
                 "Installed"=>results.OrderBy(i=>i.status), "Recently viewed"=>results.OrderByDescending(i=>viewed.TryGetValue(i.Data.id,out long t)?t:0),
-                _=>results.OrderBy(i=>i.Data.name,CI) };
-            return ordered.ThenBy(i=>i.Data.name,CI);
+                _=>results.OrderBy(i=>i.sortTitle,CI) };
+            return ordered.ThenBy(i=>i.sortTitle,CI);
         }
     }
 }

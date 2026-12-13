@@ -8,7 +8,7 @@ namespace Rycia.Toolbox
 {
     public sealed partial class ryToolbox
     {
-        [NonSerialized] string jinxxyInput="",gumroadInput="";
+        [NonSerialized] string jinxxyInput="",gumroadInput="",itchInput="";
         readonly Dictionary<string,StoreResult> fetchReports=new();
         readonly Dictionary<string,StoreFact> reading=new();
         Link manualLink;
@@ -19,7 +19,7 @@ namespace Rycia.Toolbox
         void StoreSettings(Settings s)
         {
             if (!Fold("storeKeys","Store connections  ·  API credentials")) return;
-            Text("Only Refresh store info contacts stores. Credentials are encrypted for this Windows account in the local config shown above. Leave a field blank to keep the saved key.");
+            Text("Refresh store info requests listing data and supported preview images. Credentials are encrypted for this Windows account in the local config shown above. Leave a field blank to keep the saved key.");
             Heading("Jinxxy  ·  your own store");
             Text("Open your creator dashboard, create an API key with products_read only, and paste it below. Paste your description as Markdown under Links.");
             if (Button("Jinxxy setup guide")) Application.OpenURL("https://support.jinxxy.com/hc/en-us/articles/28052364650637-How-can-I-access-the-Creator-API");
@@ -28,6 +28,10 @@ namespace Rycia.Toolbox
             Text("In Settings > Advanced, create an application for your account. Use http://127.0.0.1 for the redirect URI, then Generate access token. Paste the token here. Keep the application secret private.");
             if (Button("Gumroad setup guide")) Application.OpenURL("https://gumroad.com/help/article/280-create-application-api");
             Credential("Gumroad token",ref gumroadInput,ref s.gumroadProtected);
+            Heading("itch.io  ·  your own projects");
+            Text("Use a profile:games token or your personal API key. Personal keys have full account access. Toolbox only requests your creator catalog.");
+            if (Button("itch.io API keys")) Application.OpenURL("https://itch.io/user/settings/api-keys");
+            Credential("itch.io API key",ref itchInput,ref s.itchProtected);
             Heading("Rycia  ·  rycia-soulblight.net");
             Text("For credited Rycia products, Refresh store info checks the public shop by title. An explicit /shop/ product link overrides the match. No key required.");
             Heading("BOOTH  ·  public listings");
@@ -54,7 +58,8 @@ namespace Rycia.Toolbox
                 }
                 var j=Seal(jinxxyInput,s.jinxxyProtected);
                 var g=Seal(gumroadInput,s.gumroadProtected);
-                s.jinxxyProtected=j; s.gumroadProtected=g;
+                var itch=Seal(itchInput,s.itchProtected);
+                s.itchProtected=itch; s.jinxxyProtected=j; s.gumroadProtected=g;
                 return true;
             }
             catch { Info("Could not protect the credential. Check the token and Windows account. Settings were not saved."); return false; }
@@ -77,7 +82,7 @@ namespace Rycia.Toolbox
                         else if (count==d.links.Count) Info("These store links are already listed.");
                         else { Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI(); }
                     }
-                    if (GUILayout.Button(Tip(position.width<430?"Refresh":"Refresh store info","Check linked stores and review the draft before saving."),EditorStyles.toolbarButton))
+                    if (GUILayout.Button(Tip(position.width<430?"Refresh":"Refresh store info","Check linked stores and download supported previews into the draft. Save to keep images locally."),EditorStyles.toolbarButton))
                         RefreshStores();
                 }
                 if (GUILayout.Button(Tip("+","Add to "+title),EditorStyles.toolbarButton,W(28)))
@@ -124,12 +129,9 @@ namespace Rycia.Toolbox
             if (source==null)
             {
                 Field(l.type=="Product"?"Platform":"Label",ref l.platform,"Optional display name for this link.");
-                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad and Rycia product pages.");
+                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad, Rycia, itch.io and Neffertity product pages.");
                 return;
             }
-            if (source.platform==RyciaShop.Platform && !RyciaShop.Eligible(d))
-            { Text("Rycia shop refresh requires a Rycia creator or contributor credit."); return; }
-            l.platform=source.platform=="BOOTH"?"Booth":source.platform;
             fetchReports.TryGetValue(source.url,out var report);
             if (report!=null) Text(report.error==""?"Refreshed in this draft.":report.error);
             if (source.platform=="Jinxxy")
@@ -196,7 +198,7 @@ namespace Rycia.Toolbox
             LinkSection(d,"Other","Other links");
             if (d.storeFacts.Count>0 && Fold("storeHistory","Compare store information",true))
             {
-                Text("Default order   Jinxxy  ›  Gumroad  ›  BOOTH  ›  Rycia. Use a version to keep it selected across refreshes. Auto restores store priority.");
+                Text("Default order   Jinxxy  ›  Gumroad  ›  BOOTH  ›  Rycia  ›  itch.io  ›  Neffertity. Release dates use the most sources, then the earliest date. Use a version to keep it selected across refreshes. Auto restores store priority.");
                 foreach (string field in Fields(d))
                 {
                     var count=d.storeFacts.Count(f=>f.field==field && f.origins.Count>0);
@@ -289,7 +291,12 @@ namespace Rycia.Toolbox
             if (field==Metadata.Description) DescriptionView(selected.value,key);
             else
             {
-                Text(selected.value);
+                if (field=="Videos")
+                {
+                    foreach (string url in selected.value.Split('\n'))
+                        if (StoreLink.Web(url)!="") LinkButton("Open video preview in browser",StoreLink.Web(url));
+                }
+                else Text(selected.value);
                 if (editing && Button("Copy value","Copy the selected store value as plain text.",90)) EditorGUIUtility.systemCopyBuffer=selected.value;
             }
             if (editing || field!=Metadata.Description || selected.origins.Any(o=>!string.IsNullOrEmpty(o.markdown)))
@@ -328,6 +335,7 @@ namespace Rycia.Toolbox
                     if (draft!=edit) return;
                     reading.Clear();
                     int loaded=0;
+                    var media=new List<string>();
                     foreach (var (source,result) in reports)
                     {
                         fetchReports[source.url]=result;
@@ -356,6 +364,9 @@ namespace Rycia.Toolbox
                                 link.platform=source.platform=="BOOTH"?"Booth":source.platform;
                                 if (source.platform=="Jinxxy") link.jinxxyId=result.values["Product ID"];
                             }
+                            var urls=GalleryIndex.MediaUrls(source.platform,result);
+                            if (source.platform==RyciaShop.Platform) media.InsertRange(0,urls);
+                            else media.AddRange(urls);
                             loaded++; Changed();
                         }
                         catch { result.error="Could not compare this store’s text."; }
@@ -363,6 +374,7 @@ namespace Rycia.Toolbox
                     scroll=Vector2.zero;
                     Info($"Loaded {loaded} of {reports.Count} links. "+(reports.Any(x=>x.result.error!="")?"Check the messages by each link. ":"")+
                         (loaded>0?"Review the draft and save to keep changes.":""));
+                    FetchGallery(media,true);
                 };
             });
         }

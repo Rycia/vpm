@@ -5,13 +5,84 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
+using System.Security.Cryptography;
 
 namespace Rycia.Toolbox
 {
+    // Keep originals intact. The catalog groups identical files, and the downloader compares
+    // decoded previews too, so a resized storefront cover can reuse an existing local image.
+    internal sealed class GalleryIndex
+    {
+        readonly Dictionary<string,string> hashes=new(Words.CI);
+        readonly List<(string path,byte[] pixels)> stills=new();
+        public static string Hash(string path)
+        {
+            using var sha=SHA256.Create();
+            using var input=File.OpenRead(path);
+            return Store.Hex(sha.ComputeHash(input));
+        }
+        public void Add(string relative,string path,Limits limits)
+        {
+            try
+            {
+                var file=new FileInfo(path);
+                if (!file.Exists || file.Length>limits.fileMB*1048576L || (file.Attributes&FileAttributes.ReparsePoint)!=0) return;
+                string hash=Hash(path);
+                if (hashes.ContainsKey(hash)) return;
+                hashes[hash]=relative;
+                if (!path.EndsWith(".gif",StringComparison.OrdinalIgnoreCase) && !Motion.WebP(path))
+                    stills.Add((relative,Images.Load(path,96,limits)));
+            }
+            catch { } // An unavailable file must not prevent the remaining gallery from loading.
+        }
+        internal static bool Similar(byte[] a,byte[] b)
+        {
+            if (a.Length!=b.Length || !a.Take(8).SequenceEqual(b.Take(8))) return false;
+            long difference=0;
+            for (int i=8;i<a.Length;i++)
+            {
+                int d=Math.Abs(a[i]-b[i]);
+                if (d>35 || (i%4==3 && d>6)) return false;
+                difference+=d;
+            }
+            return difference<=(a.Length-8)*2;
+        }
+        public string Match(GalleryDownload image)
+        {
+            if (hashes.TryGetValue(image.hash,out var match)) return match;
+            if (!image.moving)
+            {
+                foreach (var still in stills)
+                    if (Similar(still.pixels,image.preview)) return still.path;
+                stills.Add((image.name,image.preview));
+            }
+            hashes[image.hash]=image.name;
+            return null;
+        }
+
+        public static IEnumerable<string> MediaUrls(string platform,StoreResult result)
+        {
+            bool Trusted(string host)=>platform switch {
+                RyciaShop.Platform=>host==RyciaShop.Host,
+                "itch.io"=>host=="img.itch.zone" || host=="img.itch.io",
+                "Gumroad"=>host=="gumroad.com" || host.EndsWith(".gumroad.com") || host.EndsWith(".gumroadcdn.com") || host.EndsWith(".gumlet.io"),
+                "Jinxxy"=>host.EndsWith(".jinxxy-cdn.com"),
+                _=>false
+            };
+            foreach (string key in new[]{"Thumbnail","Images"})
+                if (result.values.TryGetValue(key,out string lines))
+                    foreach (string line in lines.Split('\n'))
+                        if (Uri.TryCreate(line,UriKind.Absolute,out var uri) && uri.Scheme=="https" && uri.UserInfo=="" &&
+                            uri.Query=="" && uri.Fragment=="" && uri.IsDefaultPort && Trusted(uri.Host) && !Media.Video(uri.AbsolutePath))
+                            yield return uri.AbsoluteUri;
+        }
+    }
+
     internal sealed class GalleryDownload
     {
         public byte[] bytes, preview;
-        public string name;
+        public string name, hash;
+        public bool moving;
 
         static string Format(byte[] b)
         {
@@ -46,7 +117,9 @@ namespace Rycia.Toolbox
             {
                 var thumb=Images.Load(temp,96,limits,false);
                 if (!Images.Valid(thumb,96)) throw new InvalidDataException();
-                return new GalleryDownload {name=file,bytes=data,preview=thumb};
+                using var sha=SHA256.Create();
+                return new GalleryDownload {name=file,bytes=data,preview=thumb,hash=Store.Hex(sha.ComputeHash(data)),
+                    moving=file.EndsWith(".gif") || Motion.WebP(temp)};
             }
             finally { File.Delete(temp); }
         }

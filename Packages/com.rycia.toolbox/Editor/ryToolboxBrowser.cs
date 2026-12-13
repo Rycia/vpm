@@ -472,6 +472,12 @@ namespace Rycia.Toolbox
             }
         }
         static Color InstalledGreen => EditorGUIUtility.isProSkin ? new Color(.39f,.91f,.57f) : new Color(.05f,.42f,.18f);
+        string ForBase(Listing item)
+        {
+            var bases=item.relations.Where(r=>Words.CI.Equals(r.kind,"Add-on For")).Select(r=>catalog.Find(r.id))
+                .Where(filter.Allowed).Distinct().Take(2).ToArray();
+            return bases.Length==1?"For "+bases[0].Display:"";
+        }
         void Card(Listing item,Rect rect,bool overGrid,bool forceGrid=false)
         {
             var data=item.Data;
@@ -488,7 +494,7 @@ namespace Rycia.Toolbox
             }
             if (e.type==EventType.MouseDown && e.button==0 && rect.Contains(e.mousePosition) && !star.Contains(e.mousePosition))
             { Navigate(item); e.Use(); GUIUtility.ExitGUI(); }
-            GUI.Box(rect,Tip("",data.name+"\n"+item.CreditLine+"\n"+item.status+"  ·  "+item.dependency),EditorStyles.helpBox);
+            GUI.Box(rect,Tip("",item.Display+"\n"+item.CreditLine+"\n"+item.status+"  ·  "+item.dependency),EditorStyles.helpBox);
             Picture(item,new Rect(rect.x+2,rect.y+2,compact?56:rect.width-4,compact?56:rect.height-81),
                 item.PreferredImage,settings.imageSize,false,item.motion,overGrid && rect.Contains(e.mousePosition));
             if (item.Sensitive)
@@ -507,7 +513,15 @@ namespace Rycia.Toolbox
                 GUI.Label(new Rect(x,y,rect.xMax-x-(compact?30:7),18),text,style);
                 y+=18;
             }
-            Line(data.name,cardName);
+            string suffix=ForBase(item);
+            if (suffix!="")
+            {
+                float after=x+cardName.CalcSize(new GUIContent(item.Display)).x+5;
+                float size=EditorStyles.centeredGreyMiniLabel.CalcSize(new GUIContent(suffix)).x+2;
+                if (after+size<rect.xMax-(compact?30:7))
+                    GUI.Label(new Rect(after,y+1,size,17),suffix,EditorStyles.centeredGreyMiniLabel);
+            }
+            Line(item.Display,cardName);
             if (!compact) Line(Words.First(item.CreditLine,"Unknown creator"),EditorStyles.label);
             Line((compact ? item.CreditLine+"  ·  " : "")+item.Classification,muted);
             var badge=new GUIStyle(muted);

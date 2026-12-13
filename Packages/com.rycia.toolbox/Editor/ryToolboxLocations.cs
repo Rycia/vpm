@@ -38,33 +38,73 @@ namespace Rycia.Toolbox
             try { return GalleryDownload.Save(editingPart.Folder,pendingImages.Values,()=>TrySave(edit)); }
             catch { Warn("Could not write the gallery image. Check the product folder and available disk space."); return false; }
         }
-        void FetchImage()
+        void StageImage(GalleryDownload item)
         {
-            string address=imageAddress;
+            var bytes=item.preview;
+            var texture=new Texture2D(BitConverter.ToInt32(bytes,0),BitConverter.ToInt32(bytes,4),TextureFormat.RGBA32,false)
+                {hideFlags=HideFlags.HideAndDontSave};
+            texture.LoadRawTextureData(bytes.Skip(8).ToArray());
+            texture.Apply(false,true);
+            pendingPreviews.Add(item.name,texture);
+            pendingImages.Add(item.name,item);
+            edit.images.AddIfMissing(item.name);
+        }
+
+        void FetchImage()=>FetchGallery(new[]{imageAddress},false);
+        void FetchGallery(IEnumerable<string> addresses,bool store)
+        {
+            var urls=addresses.Distinct(StringComparer.Ordinal).Take(24).ToArray();
+            if (urls.Length==0) return;
             var draft=edit;
+            var owner=editingPart;
             var limits=settings.limits;
-            Begin("Downloading gallery image",token=>{
-                try
+            var pending=pendingImages.Values.ToArray();
+            var local=draft.images.Concat(page.gallery.Select(owner.Rel)).Concat(draft.hidden)
+                .Where(p=>!pendingImages.ContainsKey(p)).Distinct(CI).ToList();
+            string summary=store?notice+" ":"";
+            Begin("Checking gallery images",token=>{
+                var index=new GalleryIndex();
+                foreach (var path in local)
                 {
-                    var item=GalleryDownload.Fetch(address,limits,token);
-                    return ()=>{
-                        if (edit!=draft) return;
-                        if (pendingImages.Values.Sum(x=>x.bytes.Length)+item.bytes.Length>64<<20)
-                        { Info("Save the current gallery before adding more images."); return; }
-                        var bytes=item.preview;
-                        var texture=new Texture2D(BitConverter.ToInt32(bytes,0),BitConverter.ToInt32(bytes,4),TextureFormat.RGBA32,false)
-                            {hideFlags=HideFlags.HideAndDontSave};
-                        texture.LoadRawTextureData(bytes.Skip(8).ToArray());
-                        texture.Apply(false,true);
-                        pendingPreviews.Add(item.name,texture);
-                        pendingImages.Add(item.name,item);
-                        edit.images.Add(item.name);
-                        imageAddress="";
-                        Changed(); Info("Image ready. Save to keep a local copy in this product folder.");
-                    };
+                    token.ThrowIfCancellationRequested();
+                    index.Add(path,owner.Resolve(path),limits);
                 }
-                catch (OperationCanceledException) { throw; }
-                catch { return ()=>Info("Could not read the image. Use a direct public image link up to 16 MB, without redirects."); }
+                foreach (var item in pending) index.Match(item);
+                var added=new List<GalleryDownload>();
+                var order=new List<string>();
+                int failed=0,used=pending.Sum(image=>image.bytes.Length);
+                for (int i=0;i<urls.Length;i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    activity="Downloading gallery image  "+(i+1)+" / "+urls.Length;
+                    try
+                    {
+                        var item=GalleryDownload.Fetch(urls[i],limits,token);
+                        var match=index.Match(item);
+                        if (match!=null) { order.AddIfMissing(match); continue; }
+                        if ((used+=item.bytes.Length)>64<<20) { failed+=urls.Length-i; break; }
+                        added.Add(item); order.Add(item.name);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                    catch { failed++; }
+                }
+                return ()=>{
+                    if (edit!=draft) return;
+                    foreach (var item in added) StageImage(item);
+                    if (store)
+                    {
+                        // Preserve an explicit Primary, hidden images and local files. Prefer the shop's
+                        // first visible preview over incidental pictures found elsewhere in the folder.
+                        string first=order.FirstOrDefault(p=>!draft.hidden.Contains(p,CI));
+                        if (first!=null && (draft.thumbnail=="" || (!pendingImages.ContainsKey(draft.thumbnail) && !File.Exists(owner.Resolve(draft.thumbnail)))) && draft.images.FirstOrDefault()!=first)
+                        { draft.images.RemoveAll(p=>CI.Equals(p,first)); draft.images.Insert(0,first); }
+                    }
+                    else imageAddress="";
+                    SyncDirty();
+                    Info(summary+added.Count+" new images, "+(urls.Length-failed-added.Count)+" duplicates, "+failed+" unavailable."+
+                        (added.Count>0?" Review Media and save to update the gallery.":"")+
+                        (failed>0?" Use direct image URLs up to 16 MB each, 64 MB per draft.":""));
+                };
             });
         }
         void EditMedia()
@@ -164,19 +204,20 @@ namespace Rycia.Toolbox
             Heading("Documentation");
             Paths(edit.documents,false);
             Heading("Package versions");
-            foreach (var old in edit.inventory.Where(v=>!editingPart.packages.Any(p=>CI.Equals(v.path,p.info.path))).ToArray())
+            foreach (var old in edit.inventory.Where(v=>!editingPart.Hidden(v.path,filter.ShowAdult) && !editingPart.packages.Any(p=>CI.Equals(v.path,p.info.path))).ToArray())
             {
                 Text("Missing  ·  "+old.path);
                 if (Button("Forget missing inventory entry")) { edit.inventory.Remove(old); Changed(); GUIUtility.ExitGUI(); }
             }
-            foreach (var v in edit.packages.ToArray())
+            if (page.HasRestricted && !filter.ShowAdult) Text("Enable NSFW products under Content to manage hidden packages.");
+            foreach (var v in edit.packages.Where(p=>!editingPart.Hidden(p.path,filter.ShowAdult)).ToArray())
             {
-                if (!Fold("editpkg"+v.path,Path.GetFileName(v.path))) continue;
+                if (!Fold("editpkg"+v.path,(v.nsfw?"NSFW   ·   ":"")+Path.GetFileName(v.path))) continue;
                 var pkg=editingPart.packages.Find(p=>CI.Equals(p.info.path,v.path));
                 if (pkg==null)
                 {
                     Text("Missing file. Reassign its metadata to a renamed package below.");
-                    foreach (var other in editingPart.packages)
+                    foreach (var other in editingPart.packages.Where(p=>filter.ShowAdult || !p.info.nsfw))
                         if (Button("Use "+Path.GetFileName(other.path)) &&
                             EditorUtility.DisplayDialog(Title,"Replace the selected file’s package metadata with this record?","Reassign","Cancel"))
                         {
@@ -185,6 +226,7 @@ namespace Rycia.Toolbox
                         }
                     if (Button("Forget missing file")) { edit.packages.Remove(v); Changed(); GUIUtility.ExitGUI(); }
                 }
+                v.nsfw=EditorGUILayout.ToggleLeft(Tip("NSFW package","Hide this file until NSFW products are enabled. Takes effect on Save."),v.nsfw);
                 Field("Version",ref v.version); Field("Variant",ref v.variant);
                 DateField("Release date",ref v.date); Field("Avatar",ref v.avatar);
                 Pick("Platform",ref v.platform,new[]{"","PC","Android / Quest","iOS","Cross-platform"});
@@ -237,12 +279,13 @@ namespace Rycia.Toolbox
                 if (Button("Restore independent listing")) { edit.merged.Remove(id); Changed(); GUIUtility.ExitGUI(); }
             }
             lookup=EditorGUILayout.TextField(lookup,EditorStyles.toolbarSearchField);
+            var lookupTokens=Titles.Tokens(lookup);
             foreach (var item in catalog.items.Where(i=>i!=page && filter.Allowed(i) && !i.main.unavailable && i.parts.Count==1 &&
-                !edit.merged.Contains(i.Data.id) && i.search.IndexOf(lookup,StringComparison.OrdinalIgnoreCase)>=0).Take(12))
-                if (Button("+  "+item.Data.name+"  ·  "+item.CreditLine)) { edit.merged.Add(item.Data.id); Changed(); GUIUtility.ExitGUI(); }
+                !edit.merged.Contains(i.Data.id) && Titles.Matches(i.search,lookupTokens)).Take(12))
+                if (Button("+  "+item.Display+"  ·  "+item.CreditLine)) { edit.merged.Add(item.Data.id); Changed(); GUIUtility.ExitGUI(); }
             Heading("Split packages");
             Text("Select files from this folder. Split saves the current edits and creates a separate sidecar with a copy of this product’s metadata.");
-            foreach (var pkg in editingPart.packages.Where(p=>CI.Equals(Path.GetDirectoryName(p.path),editingPart.Folder)))
+            foreach (var pkg in editingPart.packages.Where(p=>(filter.ShowAdult || !p.info.nsfw) && CI.Equals(Path.GetDirectoryName(p.path),editingPart.Folder)))
             {
                 bool selected=split.Contains(pkg.info.path);
                 if (EditorGUILayout.ToggleLeft(Path.GetFileName(pkg.path),selected)!=selected)
