@@ -228,7 +228,9 @@ namespace Rycia.Toolbox
             foreach (string tag in Filter.Warnings)
             {
                 int value=filter.WarningState(tag);
-                if (value!=0) labels.Add((Filter.Content+"|"+tag,(value>0?"+ ":"− ")+tag));
+                // Keep a positive filter removable if its last match was deleted.
+                if (value>0 || (value<0 && sidebarGroups.TryGetValue(Filter.Content,out var present) && present.Contains(tag)))
+                    labels.Add((Filter.Content+"|"+tag,(value>0?"+ ":"− ")+tag));
             }
             if (labels.Count==0)
             {
@@ -294,6 +296,7 @@ namespace Rycia.Toolbox
             int fixedWidth=clearSearch+viewMode+scopeWidth+sortWidth+clearFilters+gap*(showSize?6:5);
             bool oneRow=budget>=fixedWidth+(showSize?minSlider:0);
             GUILayout.Space(5);
+            var previousFilter=filter;
             EditorGUI.BeginChangeCheck();
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -330,7 +333,8 @@ namespace Rycia.Toolbox
             }
             if (sizeChanged && Event.current.rawType==EventType.MouseUp) { TrySave(settings); sizeChanged=false; }
             ActiveFilters();
-            if (EditorGUI.EndChangeCheck()) Results();
+            // Search, sort and size changes reuse the inventory. Clear filters resets warning visibility.
+            if (EditorGUI.EndChangeCheck()) Results(updateSidebar:filter!=previousFilter);
             BrowserPanes(narrow,show);
         }
         bool sizeChanged;
@@ -444,9 +448,13 @@ namespace Rycia.Toolbox
                 padding=new RectOffset(9,4,1,1),fixedHeight=22,stretchWidth=true };
             tagQuery=EditorGUILayout.TextField(tagQuery,EditorStyles.toolbarSearchField,W(width-33));
             GUI.Label(GUILayoutUtility.GetLastRect(),Tip("","Search filter options by name, such as VN3, Android or NSFW."),GUIStyle.none);
+            var groups=sidebarGroups;
             if (tagQuery=="" && Fold("categories","Browse",true))
             {
-                foreach (var label in new[]{"All Assets","Favorites"}.Concat(settings.Categories))
+                var browse=new List<string>{"All Assets"};
+                if (groups.TryGetValue("Library",out var attributes) && attributes.Contains("Favorites")) browse.Add("Favorites");
+                if (groups.TryGetValue("Product type",out var categories)) browse.AddRange(categories);
+                foreach (var label in browse)
                 {
                     var category=label=="All Assets" ? "" : label;
                     using var categoryRow=new EditorGUILayout.HorizontalScope(W(width-33));
@@ -466,13 +474,10 @@ namespace Rycia.Toolbox
                 }
             }
             GUILayout.Space(5);
-            var groups=Filter.Groups(settings);
-            var predefined=new HashSet<string>(groups.Values.SelectMany(x=>x),Words.CI);
-            groups["Custom"]=groups["Custom"].Concat(manualTags.Where(t=>!predefined.Contains(t))).ToArray();
             bool licenseOpen=false;
             foreach (var group in groups)
             {
-                if (group.Key=="Product type" && tagQuery=="") continue;
+                if (group.Value.Length==0 || (group.Key=="Product type" && tagQuery=="")) continue;
                 var matches=group.Value.Where(t=>Words.Caption(t).IndexOf(tagQuery,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
                 bool subLicense=group.Key is "License type" or "Usage terms" or "Commercial use" or "Public uploads";
                 string heading=group.Key=="Library"?"Attributes":Words.Caption(group.Key);
@@ -484,7 +489,7 @@ namespace Rycia.Toolbox
                         if (!licenseOpen) continue;
                         GUILayout.Label(group.Key=="Licensing"?"License Status":heading,EditorStyles.miniBoldLabel);
                     }
-                    else if (matches.Length==0 || !Fold("filters"+group.Key,heading)) continue;
+                    else if (!Fold("filters"+group.Key,heading)) continue;
                 }
                 else if (matches.Length==0) continue;
                 else Heading(heading);

@@ -26,7 +26,7 @@ namespace Rycia.Toolbox
         Part editingPart;
         Filter filter=new();
         string notice="", prefsKey, selectedId;
-        string[] manualTags=Array.Empty<string>();
+        Dictionary<string,string[]> sidebarGroups=new();
         bool blocked, dirty, refreshProject, forceInspect;
         double nextScan, nextPrefs;
         Vector2 scroll, browserScroll, sideScroll;
@@ -197,12 +197,11 @@ namespace Rycia.Toolbox
             if (page!=null && !filter.Allowed(page)) { page=null; selectedId=null; viewer.Dispose(); }
             Results(false);
         }
-        void Results(bool reset=true)
+        void Results(bool reset=true,bool updateSidebar=true)
         {
             if (reset) { gridWheel.Stop(); pendingCard=null; }
             if (catalog.allowAdult!=filter.ShowAdult) { Rebuild(); if (reset) browserScroll=Vector2.zero; return; }
-            manualTags=catalog.items.Where(filter.Allowed).SelectMany(i=>i.parts).SelectMany(p=>Split(p.data.tags))
-                .Select(Label).Distinct(CI).OrderBy(v=>v,CI).ToArray();
+            if (updateSidebar) sidebarGroups=filter.SidebarGroups(catalog,settings);
             visible=filter.Results(catalog,viewed).ToList();
             if (reset) browserScroll=Vector2.zero;
             nextPrefs=EditorApplication.timeSinceStartup+1;

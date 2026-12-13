@@ -510,6 +510,59 @@ namespace Rycia.Toolbox
             if (group=="Product type") category="";
             states[key]=state==0 ? 1 : -1;
         }
+        string Rank(Listing item)=>platform=="PC" ? item.Data.rankPC : platform=="iOS" ? item.Data.rankIOS : item.Data.rankAndroid;
+        static bool MatchesRank(string rank,string tag)
+        {
+            int i=Array.IndexOf(Ranks,rank);
+            return tag.EndsWith(" or better") ? i>=0 && i<=Array.IndexOf(Ranks,tag.Replace(" or better","")) : rank==tag;
+        }
+
+        // Inventory the library once per results update, independent of search, scope
+        // and category selection. Keep the complete Groups list for product editing.
+        public Dictionary<string,string[]> SidebarGroups(Catalog catalog,Settings settings)
+        {
+            var groups=Groups(settings);
+            var tags=new HashSet<string>(CI);
+            var manual=new HashSet<string>(CI);
+            var warnings=new HashSet<string>();
+            var categories=new HashSet<string>();
+            var compatibility=new HashSet<string>();
+            var licenses=new HashSet<string>();
+            var dependencies=new HashSet<string>();
+            var ranks=new HashSet<string>();
+            foreach (var item in catalog.items)
+            {
+                // Keep controls to reveal hidden content, including restricted variants.
+                warnings.UnionWith(item.warnings);
+                if (!warnings.Contains(Adult) && item.HasRestricted) warnings.Add(Adult);
+                if (!Allowed(item)) continue;
+                tags.UnionWith(item.tags);
+                var category=item.main.Category;
+                categories.Add(category);
+                compatibility.Add(item.main.Compatibility);
+                licenses.Add(item.license);
+                dependencies.Add(item.dependency);
+                if (category=="Avatars") ranks.Add(Rank(item));
+                foreach (var part in item.parts)
+                    if (!string.IsNullOrWhiteSpace(part.data.tags)) manual.UnionWith(Split(part.data.tags).Select(Label));
+            }
+            manual.ExceptWith(groups.Values.SelectMany(g=>g));
+            groups["Custom"]=groups["Custom"].Concat(manual.OrderBy(t=>t,CI)).ToArray();
+
+            // These groups use structured fields in Has, even if a tag shares the same name.
+            foreach (var key in groups.Keys.ToArray())
+            {
+                var present=key switch {
+                    "Product type"=>categories, "Compatibility"=>compatibility,
+                    "Licensing"=>licenses, "Dependencies"=>dependencies, Content=>warnings, _=>tags
+                };
+                groups[key]=key=="Performance"
+                    ? groups[key].Where(t=>ranks.Any(rank=>MatchesRank(rank,t))).ToArray()
+                    : groups[key].Where(present.Contains).ToArray();
+            }
+            return groups;
+        }
+
         private bool Has(Listing item,string group,string tag)
         {
             if (group=="Compatibility") return item.main.Compatibility==tag;
@@ -519,9 +572,7 @@ namespace Rycia.Toolbox
             if (group=="Performance")
             {
                 if (item.main.Category!="Avatars") return tag=="Unknown";
-                var rank=platform=="PC" ? item.Data.rankPC : platform=="iOS" ? item.Data.rankIOS : item.Data.rankAndroid;
-                int i=Array.IndexOf(Ranks,rank);
-                return tag.EndsWith(" or better") ? i>=0 && i<=Array.IndexOf(Ranks,tag.Replace(" or better","")) : rank==tag;
+                return MatchesRank(Rank(item),tag);
             }
             return item.tags.Contains(tag);
         }

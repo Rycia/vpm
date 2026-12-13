@@ -353,6 +353,52 @@ namespace Rycia.Toolbox
             Expect(Media.VideoIdentity("https://youtu.be/1234567890A")==Media.VideoIdentity("https://www.youtube.com/watch?v=1234567890A&t=12") &&
                 Media.VideoIdentity("https://youtu.be/1234567890A")!=Media.VideoIdentity("https://youtu.be/1234567890a"),"Match YouTube URL variants while preserving ID case");
         }
+        static void CheckSidebar(string dir)
+        {
+            var settings=new Settings {tags="Handmade,Unused",categories="Unused Category"};
+            var scan=new Scan();
+            var catalog=new Catalog();
+            var filter=new Filter {query="no match",category="Worlds",scope="Worlds"};
+            Dictionary<string,string[]> Options()
+            {
+                catalog.Build(scan,settings,filter.ShowAdult);
+                return filter.SidebarGroups(catalog,settings);
+            }
+            Expect(Options().Values.All(list=>list.Length==0),"Empty library has no sidebar categories, tags or warnings");
+            var product=new Product {name="Base",category="Avatars",compatibility="Avatars only",
+                file=Path.Combine(dir,"sidebar.assetinfo"),sources="Booth",tags="Handmade,Stitched,Worlds",
+                suppressed="AudioLink",rankPC="Good",rankAndroid="Very Poor",licenseLabels="MIT"};
+            var part=new Part {data=product,defaults="AudioLink,PhysBones"};
+            scan.parts.Add(part);
+            var groups=Options();
+            Expect(groups["Product type"].SequenceEqual(new[]{"Avatars"}) && groups["Compatibility"].SequenceEqual(new[]{"Avatars only"}) &&
+                groups["Library"].SequenceEqual(new[]{"Recently Added"}),"Sidebar uses actual categories independently of search, scope and same-name tags");
+            Expect(groups["Available from"].SequenceEqual(new[]{"Booth"}) && groups["Acquired from"].Length==0,
+                "Sidebar keeps store sources separate from purchases");
+            Expect(groups["Custom"].SequenceEqual(new[]{"Handmade","Stitched"}) && groups["Features"].SequenceEqual(new[]{"PhysBones"}) &&
+                groups["License type"].SequenceEqual(new[]{"MIT"}) && groups["Commercial use"].Length==0,
+                "Sidebar respects custom, inherited, suppressed and license tags");
+            Expect(groups["Performance"].SequenceEqual(new[]{"Good or better","Medium or better","Poor or better"}),
+                "Sidebar uses matching performance thresholds");
+            product.favorite=true;
+            product.purchases.Add(new Purchase {platform="Jinxxy"});
+            filter.platform="Android / Quest";
+            groups=Options();
+            Expect(groups["Acquired from"].SequenceEqual(new[]{"Acquired · Jinxxy"}) && groups["Library"].Contains("Favorites") &&
+                groups["Performance"].SequenceEqual(new[]{"Very Poor"}),"Sidebar updates when purchases, favorites and platform change");
+            product.purchases.Clear();
+            product.favorite=false;
+            groups=Options();
+            Expect(groups["Acquired from"].Length==0 && !groups["Library"].Contains("Favorites") &&
+                Filter.Groups(settings)["Acquired from"].Contains("Acquired · Jinxxy"),"Sidebar drops last use without changing editor choices");
+            product.tags="Suggestive,Stitched";
+            groups=Options();
+            Expect(groups[Filter.Content].SequenceEqual(new[]{"Suggestive"}) && groups["Custom"].Length==0 &&
+                groups["Product type"].Length==0,"Sidebar can reveal a hidden product without exposing its private tags");
+            filter.Cycle(Filter.Content,"Suggestive");
+            Expect(Options()["Custom"].SequenceEqual(new[]{"Stitched"}),"Sidebar restores allowed product tags");
+        }
+
         static void CheckGrouping(string dir)
         {
             var scan=new Scan();
@@ -825,6 +871,8 @@ namespace Rycia.Toolbox
             var catalog=new Catalog(); catalog.Build(scan);
             var item=catalog.Find(addon.data.id);
             var avatar=catalog.items.Single(i=>Words.CI.Equals(i.main.Folder,baseDir));
+            Expect(new Filter().SidebarGroups(catalog,settings)[Filter.Content].SequenceEqual(new[]{"NSFW"}),
+                "Sidebar offers NSFW for mixed listings with hidden packages");
             Expect(item.HasRestricted && !item.Sensitive && item.packages.Count==1 && !item.Present && !item.search.Contains("privateedition"),"Hidden NSFW variant leaves safe listing, search and installation independent");
             Expect(item.gallery.Count==1 && File.Exists(Path.Combine(coat,"2.png")),"Duplicate local images collapse without deleting either file");
             Expect(avatar.incoming.Single()==item && item.relations.Single(r=>r.id==avatar.Data.id).kind=="Compatible With","Nested add-on has automatic base relationship");
@@ -885,6 +933,7 @@ namespace Rycia.Toolbox
             CheckExporter(dir);
             CheckStores(dir);
             CheckPurchaseFiles(dir);
+            CheckSidebar(dir);
             CheckGrouping(dir);
             if (args.Length>2) CheckRealVariants(args.Skip(2).ToArray());
             string library=Directory.CreateDirectory(Path.Combine(dir,"Products")).FullName;

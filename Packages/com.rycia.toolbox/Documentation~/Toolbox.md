@@ -322,6 +322,8 @@ The footer shows progress between the product count and project mode. Hover over
 
 ## Filters, credits and content warnings
 
+The sidebar shows categories and tags used in your library. **Acquired From** shows stores recorded in purchases, while **Available From** uses product sources. Empty sections disappear. Saving a product or rescanning updates the choices. Searching or selecting a category keeps the other choices available. Hidden listings contribute only their content warnings until you allow them. Edit Mode still offers the full set of tags.
+
 The strip below the sort controls keeps a fixed height. Click any active category or tag to remove only that choice. Use **more** for overflow. The sidebar's search includes licensing and permission tags. **Licensing** separates verification status, license type, usage notes, commercial use and public uploads. Record only known terms. Empty fields leave permission unspecified. The fair use label is a manual note. Original documents remain available under Information.
 
 In **Edit Mode > Basic Information**, set the main creator, then expand **Additional Creators & Contributors** to add named collaborators and optional roles. Existing comma-separated credits remain searchable. Saving in the editor converts the additional names into credit rows. The main creator determines automatic matches.
