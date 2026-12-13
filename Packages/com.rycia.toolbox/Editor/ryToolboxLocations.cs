@@ -288,7 +288,12 @@ namespace Rycia.Toolbox
                 v.nsfw=EditorGUILayout.ToggleLeft(Tip("NSFW package","Hide this file until NSFW products are enabled. Takes effect on Save."),v.nsfw);
                 Field("Version",ref v.version); Field("Variant",ref v.variant);
                 DateField("Release date",ref v.date); Field("Avatar",ref v.avatar);
-                Pick("Platform",ref v.platform,new[]{""}.Concat(Filter.Targets).Append("Cross-platform"));
+                // Show the preferred label, but keep the original value until the user changes it.
+                var map=catalog.tagMap;
+                var platforms=new[]{""}.Concat(Filter.Targets).Append("Cross-platform").Append(map.Key(v.platform)).Distinct(CI).ToList();
+                int current=platforms.FindIndex(t=>CI.Equals(t,map.Key(v.platform)));
+                int picked=EditorGUILayout.Popup("Platform",current,platforms.Select(t=>map.Display(t).Replace("/","∕")).ToArray());
+                if (picked!=current) v.platform=platforms[picked];
                 Area("Package notes",ref v.notes);
                 if (Button(edit.preferred==v.path ? "Clear preference" : "Use as preferred package"))
                 { edit.preferred=edit.preferred==v.path ? "" : v.path; Changed(); }

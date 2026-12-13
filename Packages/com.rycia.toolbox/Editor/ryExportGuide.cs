@@ -182,7 +182,7 @@ namespace Rycia.Toolbox
             {
                 string family=ExportGuide.Family(Path.GetFileNameWithoutExtension(v.path));
                 result.prior=draft.packages.Where(p=>(allowAdult || !p.nsfw) && p.dependencies.Count>0 && Versions.Newer(v.version,p.version) &&
-                    CI.Equals(v.variant,p.variant) && CI.Equals(v.avatar,p.avatar) && CI.Equals(Tag(v.platform),Tag(p.platform)) &&
+                    CI.Equals(v.variant,p.variant) && CI.Equals(v.avatar,p.avatar) && CI.Equals(part.tagMap.Key(v.platform),part.tagMap.Key(p.platform)) &&
                     CI.Equals(family,ExportGuide.Family(Path.GetFileNameWithoutExtension(p.path))))
                     .OrderByDescending(p=>Versions.Parse(p.version)).FirstOrDefault();
                 if (result.prior!=null)

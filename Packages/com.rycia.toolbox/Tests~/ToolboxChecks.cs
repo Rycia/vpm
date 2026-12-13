@@ -399,11 +399,67 @@ namespace Rycia.Toolbox
             Expect(Options()["Custom"].SequenceEqual(new[]{"Stitched"}),"Sidebar restores allowed product tags");
         }
 
+        static void CheckTagRules(string dir)
+        {
+            var settings=Store.Parse<Settings>("{}");
+            var original=settings.tagAliases.Single(r=>r.preferred=="Android");
+            Expect(Words.Split(original.aliases).Contains("Quest") && settings.creatorAliases.Count==0,"Old profiles receive editable default tag rules");
+            var draft=Store.Copy(settings);
+            draft.tagAliases.Single(r=>r.preferred=="Android").RenameTag("Headset");
+            var hats=new AliasRule {preferred="Hats",aliases="Headwear, Caps"};
+            draft.tagAliases.Insert(0,hats);
+            draft.tagAliases.Add(new AliasRule {preferred="Helmets",aliases="Caps, Armour"});
+            draft.tags="Headwear, Caps, hats";
+            Expect(original.preferred=="Android" && settings.tagAliases.Count+2==draft.tagAliases.Count,"Tag rule drafts stay isolated until save");
+            draft.file=Path.Combine(dir,"tag-rules.json");
+            Store.Save(draft);
+            var saved=Store.Load<Settings>(draft.file);
+            var map=new TagMap(saved.tagAliases);
+            Expect(map.error=="" && map.conflicts.SequenceEqual(new[]{"Caps"}) && map.Key(" CAPS ")=="Hats" &&
+                map.Key("capsule")=="capsule" && map.Key("Armour")=="Helmets","Tag rules round-trip with whole-name matches and first priority");
+            Expect(map.Key("Quest")=="Android" && map.Display("Android")=="Headset" &&
+                Filter.Display(map,"Performance","Android · Good or better")=="Headset · Good or better",
+                "Renamed platform aliases preserve rank identity");
+            var scan=new Scan();
+            var part=new Part {data=new Product {name="One",file=Path.Combine(dir,"tags.assetinfo"),category="Avatars",
+                rankAndroid="Good",tags="Caps, Headwear, Quest",suppressed="Helmets"},defaults="Armour"};
+            scan.parts.Add(part);
+            var catalog=new Catalog();
+            catalog.Build(scan,saved);
+            var item=catalog.items.Single();
+            var filter=new Filter();
+            filter.states["Custom|Caps"]=1;
+            filter.Restore(false,saved);
+            var options=filter.SidebarGroups(catalog,saved);
+            Expect(options["Custom"].SequenceEqual(new[]{"Hats"}) && item.tags.Contains("Hats") &&
+                !item.tags.Overlaps(new[]{"Headwear","Caps","Helmets","Armour"}),"Tag rules collapse manual, default and suppressed values");
+            filter.query="caps headwear hats headset";
+            filter.Cycle("Performance","Android · Good or better");
+            Expect(filter.states.ContainsKey("Custom|Hats") && filter.Results(catalog,new Dictionary<string,long>()).Single()==item,
+                "Saved filters, preferred tag and alias searches match the grouped product");
+            var last=saved.tagAliases.Last();
+            saved.tagAliases.Remove(last); saved.tagAliases.Insert(0,last);
+            Expect(new TagMap(saved.tagAliases).Key("caps")=="Helmets","Reordering tag rules changes priority");
+            saved.tagAliases.Clear();
+            Store.Save(saved);
+            saved=Store.Load<Settings>(saved.file);
+            catalog.Build(scan,saved);
+            item=catalog.items.Single();
+            Expect(saved.tagAliases.Count==0 && catalog.tagMap.Key("Quest")=="Quest" &&
+                item.tags.IsSupersetOf(new[]{"Headwear","Caps","Quest"}) && !item.tags.Contains("Hats") &&
+                part.data.tags=="Caps, Headwear, Quest","Removing tag rules restores source tags and stays removed after reload");
+            saved.tagAliases=TagMap.DefaultRules();
+            Expect(new TagMap(saved.tagAliases).Key("Quest")=="Android","Restore original tag aliases");
+            Expect(new TagMap(new[]{new AliasRule {preferred="Ordinary",aliases="NSFW"}}).error!="" &&
+                new TagMap(new[]{new AliasRule {preferred="PC",aliases="iOS"}}).error!="",
+                "Tag rule validation protects content warnings and independent platform ranks");
+        }
+
         static void CheckPlatformTags(string dir)
         {
             var settings=new Settings {tags="Quest, Android / Quest, PCVR, ModularAvatar, PhysBone, Embroidery"};
             settings.Validate();
-            Expect(settings.tags=="Android, PC, Modular Avatar, PhysBones, Embroidery" &&
+            Expect(settings.tags.StartsWith("Quest, Android / Quest, PCVR") &&
                 Filter.Groups(settings)["Custom"].SequenceEqual(new[]{"Embroidery"}),"Aliases appear once under built-in groups");
             var scan=new Scan();
             var catalog=new Catalog();
@@ -414,9 +470,9 @@ namespace Rycia.Toolbox
             var variant=new Variant {platform="android / QUEST",variant="Quest",path="Quest.unitypackage"};
             a.packages.Add(variant);
             a.Validate();
-            Expect(variant.platform=="Android" && variant.variant=="Quest" && variant.path=="Quest.unitypackage" &&
-                a.tags=="Android, Full Body Tracking, VRCFury, Face Tracking" && a.suppressed=="PhysBones",
-                "Normalize platform tags without rewriting variant identifiers or file names");
+            Expect(TagMap.Default.Key(variant.platform)=="Android" && variant.variant=="Quest" && variant.path=="Quest.unitypackage" &&
+                a.tags.Contains("Quest") && a.suppressed=="PhysBone",
+                "Normalize platform tags without rewriting original metadata or file names");
             var part=new Part {data=a,defaults="Oculus Quest, Phys Bones"};
             scan.parts.Add(part);
             scan.parts.Add(new Part {data=b});
@@ -732,8 +788,8 @@ namespace Rycia.Toolbox
             extra.images.Clear(); extra.data.hidden.Clear();
             var aliases=new Settings();
             Expect(aliases.blurAdult && aliases.creatorAliases.Count==0,"Fresh profiles blur NSFW and start without creator aliases");
-            aliases.creatorAliases.Add(new CreatorRule {preferred="Studio",aliases="Alternate, Second"});
-            aliases.creatorAliases.Add(new CreatorRule {preferred="Other",aliases="Second"});
+            aliases.creatorAliases.Add(new AliasRule {preferred="Studio",aliases="Alternate, Second"});
+            aliases.creatorAliases.Add(new AliasRule {preferred="Other",aliases="Second"});
             Expect(aliases.Creator("second")=="Studio" && aliases.Creator("Unrelated")=="Unrelated","Creator rules are ordered and match whole names");
             var legacy=new List<Relation> {new() {kind="Associated",id=d.id},new(){kind="Related To",id=d.id},
                 new() {kind="Add-on For",id=d.id},new(){id=d.id},new(){kind="Remaster Of",id=d.id},new(){kind="Material or Texture For",id=d.id}};
@@ -999,6 +1055,7 @@ namespace Rycia.Toolbox
             CheckPurchaseFiles(dir);
             CheckSidebar(dir);
             CheckPlatformTags(dir);
+            CheckTagRules(dir);
             CheckGrouping(dir);
             if (args.Length>2) CheckRealVariants(args.Skip(2).ToArray());
             string library=Directory.CreateDirectory(Path.Combine(dir,"Products")).FullName;

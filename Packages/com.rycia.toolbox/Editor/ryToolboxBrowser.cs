@@ -224,7 +224,10 @@ namespace Rycia.Toolbox
             var labels=new List<(string key,string title)>();
             if (filter.category!="") labels.Add((null,filter.category));
             foreach (var kv in filter.states)
-                labels.Add((kv.Key,(kv.Value>0?"+ ":"− ")+Words.Caption(kv.Key.Substring(kv.Key.IndexOf('|')+1))));
+            {
+                int separator=kv.Key.IndexOf('|');
+                labels.Add((kv.Key,(kv.Value>0?"+ ":"− ")+Filter.Display(catalog.tagMap,kv.Key.Substring(0,separator),kv.Key.Substring(separator+1))));
+            }
             foreach (string tag in Filter.Warnings)
             {
                 int value=filter.WarningState(tag);
@@ -329,7 +332,7 @@ namespace Rycia.Toolbox
                 }
                 if (!oneRow) GUILayout.FlexibleSpace();
                 if (Button("Clear filters","Reset search, project scope and filters, including the default content warnings.",oneRow?clearFilters:85))
-                { filter=new Filter {sort=filter.sort,adultConfirmed=SessionState.GetBool(AgeKey,false)}; GUI.FocusControl(null); GUI.changed=true; }
+                { filter=new Filter {sort=filter.sort,adultConfirmed=SessionState.GetBool(AgeKey,false)}; filter.Bind(settings,catalog.tagMap); GUI.FocusControl(null); GUI.changed=true; }
             }
             if (sizeChanged && Event.current.rawType==EventType.MouseUp) { TrySave(settings); sizeChanged=false; }
             ActiveFilters();
@@ -475,12 +478,14 @@ namespace Rycia.Toolbox
             }
             GUILayout.Space(5);
             bool licenseOpen=false;
-            string tagSearch=Words.Tag(tagQuery);
+            var map=catalog.tagMap;
+            string tagSearch=map.Display(map.Key(tagQuery));
             foreach (var group in groups)
             {
                 if (group.Value.Length==0 || (group.Key=="Product type" && tagQuery=="")) continue;
-                var matches=group.Value.Where(t=>Words.Caption(t).IndexOf(tagQuery,StringComparison.OrdinalIgnoreCase)>=0 ||
-                    Words.Caption(t).IndexOf(tagSearch,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+                string TitleFor(string t)=>Filter.Display(map,group.Key,t);
+                var matches=group.Value.Where(t=>TitleFor(t).IndexOf(tagQuery,StringComparison.OrdinalIgnoreCase)>=0 ||
+                    TitleFor(t).IndexOf(tagSearch,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
                 bool subLicense=group.Key is "License type" or "Usage terms" or "Commercial use" or "Public uploads";
                 string heading=group.Key=="Library"?"Attributes":Words.Caption(group.Key);
                 if (tagQuery=="")
@@ -502,11 +507,11 @@ namespace Rycia.Toolbox
                     if (warning) value=filter.WarningState(tag);
                     string tip=warning
                         ? Filter.WarningText(tag)+"\n− Hide   · Show alongside other results   + Match this warning"
-                        : group.Key=="Performance" ? tag+"\nSelect one rank per platform. Different platforms must all match."
-                        : Words.Caption(tag)+"  ·  Include → Exclude → Neutral";
+                        : group.Key=="Performance" ? TitleFor(tag)+"\nSelect one rank per platform. Different platforms must all match."
+                        : TitleFor(tag)+"  ·  Include → Exclude → Neutral";
                     var old=GUI.backgroundColor;
                     if (value!=0) GUI.backgroundColor=value>0 ? new Color(.48f,.9f,.73f) : new Color(1f,.55f,.44f);
-                    if (GUILayout.Button(Tip((value==1 ? "+  " : value<0 ? "−  " : "·  ")+Words.Caption(tag),tip),button,W(width-33)))
+                    if (GUILayout.Button(Tip((value==1 ? "+  " : value<0 ? "−  " : "·  ")+TitleFor(tag),tip),button,W(width-33)))
                     { CycleTag(group.Key,tag); }
                     GUI.backgroundColor=old;
                 }

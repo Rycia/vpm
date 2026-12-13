@@ -82,10 +82,10 @@ namespace Rycia.Toolbox
                 foreach (var kv in Store.Parse<Dictionary<string,long>>(EditorPrefs.GetString(prefsKey+".history","{}"))) viewed[kv.Key]=kv.Value;
             }
             catch { filter=new Filter(); }
-            filter.Restore(SessionState.GetBool(AgeKey,false));
+            ReadSettings();
+            filter.Restore(SessionState.GetBool(AgeKey,false),settings);
             EditorApplication.update+=Tick;
             EditorApplication.projectChanged+=ProjectChanged;
-            ReadSettings();
             Project();
             if (!blocked && settings.roots.Any(r=>r.enabled)) Refresh();
         }
@@ -192,6 +192,7 @@ namespace Rycia.Toolbox
         void Rebuild()
         {
             catalog.Build(scan,settings,filter.ShowAdult);
+            filter.Bind(settings,catalog.tagMap);
 
             page=catalog.Find(selectedId);
             if (page!=null && !filter.Allowed(page)) { page=null; selectedId=null; viewer.Dispose(); }

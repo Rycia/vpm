@@ -115,6 +115,17 @@ Open **Packages** to see the names of Unity packages inside a ZIP. **Extract ZIP
 
 After hashing, identical Unity packages in a product share one entry. **Files & Listings** keeps the physical files available for organization. Different versions still have their own entries.
 
+### Group equivalent tags
+
+Open **Settings → Tag Aliases** to review the built-in rules or add your own.
+
+1. Expand an existing rule or click **+ Add tag rule**. Enter a **Preferred tag**, such as `Hats`, and press Enter.
+2. Enter comma-separated **Aliases**, such as `Headwear, Caps`, or use **Choose from library** to select the preferred tag or toggle individual spellings.
+3. Use **↑** and **↓** to set priority. Rules match whole tags regardless of case. The first match wins. If an earlier rule claims another rule’s preferred name, the later rule is skipped.
+4. Click **Save**. The sidebar, product tags and search now group those spellings. Searching for `Caps` also finds products tagged `Headwear`.
+
+Renaming a preferred tag keeps the old name as an alias. Use **−** to remove a rule or **Restore defaults** to replace the list with the built-in rules. **Cancel** discards the draft. Changes apply across projects sharing your local Toolbox settings. They leave original product tags and package files intact. A spelling already replaced by an older version cannot be recovered. Content warnings stay separate, and distinct platform ranks keep their own identities.
+
 ### Creators, connections and visibility
 
 Under **Settings → Creator Aliases**, add a preferred name, choose variants from your library or type comma-separated aliases and move higher-priority rules up. The first case-insensitive whole-name match wins. A new profile has no rules. Original credits stay in the product files. **More from the creator** includes products from primary creators and contributors.
@@ -324,7 +335,7 @@ The footer shows progress between the product count and project mode. Hover over
 
 Use **Platforms** to find PC, Android or iOS products. Under **Performance**, select a rank tag for each platform you care about. For example, selecting **PC · Good or better** and **Android · Medium or better** finds avatars meeting both limits. Changing the PC limit keeps the Android limit. An avatar needs a platform tag to appear under that platform’s **Unknown** rank. Record measured ranks under **Edit Mode → Basic Information → Performance**.
 
-**Quest** and **Android / Quest** become **Android** automatically. Searching for Quest still finds Android products. A recorded rank or a package variant named for a platform adds its tag. An explicit package platform takes priority over the variant name. Filenames and variant names stay unchanged. Other aliases include PCVR → PC, PhysBone → PhysBones, FBT → Full Body Tracking and VRC Fury → VRCFury. Mobile stays separate because it could refer to Android or iOS.
+With the default [tag aliases](#group-equivalent-tags), **Quest** and **Android / Quest** appear as **Android** automatically. Searching for Quest still finds Android products. A recorded rank or a package variant named for a platform adds its tag. An explicit package platform takes priority over the variant name. Filenames and variant names stay unchanged. Other aliases include PCVR → PC, PhysBone → PhysBones, FBT → Full Body Tracking and VRC Fury → VRCFury. Mobile stays separate because it could refer to Android or iOS.
 
 The sidebar shows categories and tags used in your library. **Acquired From** shows stores recorded in purchases, while **Available From** uses product sources. Empty sections disappear. Saving a product or rescanning updates the choices. Searching or selecting a category keeps the other choices available. Hidden listings contribute only their content warnings until you allow them. Edit Mode still offers the full set of tags.
 

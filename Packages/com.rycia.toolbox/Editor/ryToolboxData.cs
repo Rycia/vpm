@@ -26,7 +26,8 @@ namespace Rycia.Toolbox
         public int refreshMinutes = 10, cardSize = 215, imageSize = 320;
         public bool list, sidebarRight;
         public bool blurAdult=true, blurWarnings=true;
-        public List<CreatorRule> creatorAliases=new();
+        public List<AliasRule> creatorAliases=new();
+        public List<AliasRule> tagAliases=TagMap.DefaultRules();
         public string Creator(string name)
         {
             foreach (var rule in creatorAliases)
@@ -39,8 +40,7 @@ namespace Rycia.Toolbox
         public void Validate()
         {
             if (roots.Any(r => r == null) || limits == null || creatorAliases.Any(r=>r==null)) throw new InvalidDataException();
-            tags=Words.TagList(tags);
-            foreach (var root in roots) root.tags=Words.TagList(root.tags);
+            if (tagAliases==null || tagAliases.Any(r=>r==null)) throw new InvalidDataException();
             limits.Clamp();
             refreshMinutes = Math.Clamp(refreshMinutes, 0, 1440);
             cardSize = Math.Clamp(cardSize, 160, 360);
@@ -66,7 +66,89 @@ namespace Rycia.Toolbox
         }
     }
 
-    internal sealed class CreatorRule { public string preferred="", aliases=""; }
+    internal sealed class AliasRule
+    {
+        public string preferred="", aliases="";
+        public void RenameTag(string name)
+        {
+            name=name.Trim();
+            if (name.Length>0 && preferred.Trim().Length>0 && !Words.CI.Equals(name,preferred.Trim()))
+                aliases=string.Join(", ",Words.Split(aliases).Append(preferred.Trim()).Where(a=>!Words.CI.Equals(a,name)).Distinct(Words.CI));
+            preferred=name;
+        }
+    }
+
+    // Compile a separate map per catalog. Rules are applied to indexed values only,
+    // so changing a rule never rewrites source tags across the library.
+    internal sealed class TagMap
+    {
+        public static List<AliasRule> DefaultRules()
+        {
+            var rules=new List<AliasRule>();
+            void Add(string tag,params string[] aliases)=>rules.Add(new AliasRule {preferred=tag,aliases=string.Join(", ",aliases)});
+            Add("Android","Quest","Meta Quest","Oculus Quest","Android / Quest","Quest / Android",
+                "Android/Quest","Quest/Android","Android & Quest","Quest & Android");
+            Add("PC","PCVR","PC VR");
+            Add("iOS");
+            Add("Cross-platform","Cross Platform","CrossPlatform");
+            Add("PhysBones","PhysBone","Phys Bones","VRCPhysBone","VRCPhysBones");
+            Add("Contacts","VRCContact","VRC Contacts","VRCContacts");
+            Add("Constraints","Constraint");
+            Add("Face Tracking","FaceTracking","Facial Tracking");
+            Add("Full Body Tracking","Full-Body Tracking","FullBodyTracking","FBT");
+            Add("Modular Avatar","ModularAvatar");
+            Add("VRCFury","VRC Fury");
+            Add("AudioLink","Audio Link");
+            Add("FinalIK","Final IK");
+            Add("Built-in Render Pipeline","Built-In RP","BiRP");
+            Add("URP","Universal Render Pipeline");
+            Add("HDRP","High Definition Render Pipeline");
+            return rules;
+        }
+        static readonly string[] FixedKeys={"PC","Android","iOS","Cross-platform","Built-in Render Pipeline","URP","HDRP"};
+        public static readonly TagMap Default=new(DefaultRules());
+        readonly Dictionary<string,string> keys=new(Words.CI), names=new(Words.CI);
+        public readonly List<string> conflicts=new();
+        public string error {get;private set;}="";
+        static string Clean(string value)=>Words.Label(value).Trim();
+        public TagMap(IEnumerable<AliasRule> rules)
+        {
+            foreach (var rule in rules)
+            {
+                string preferred=Clean(rule.preferred);
+                if (preferred=="" || preferred.IndexOfAny(new[]{',','\r','\n'})>=0)
+                { error="Enter one preferred tag for each rule or remove the empty rule."; continue; }
+                var terms=Words.Split(rule.aliases).Prepend(preferred).Select(Clean).Distinct(Words.CI).ToList();
+                if (terms.Any(t=>Filter.Warnings.Contains(t,Words.CI)))
+                { error="Keep content warnings separate from tag aliases so their visibility controls always apply."; continue; }
+                // The first matching rule owns a spelling. Never chain a later rule
+                // through a preferred label already claimed as someone else's alias.
+                if (keys.TryGetValue(preferred,out var owner) && !Words.CI.Equals(names[owner],preferred))
+                { conflicts.Add(preferred); continue; }
+                var available=terms.Where(t=>!keys.ContainsKey(t)).ToList();
+                var fixedKeys=FixedKeys.Where(k=>available.Contains(k,Words.CI)).ToArray();
+                if (fixedKeys.Length>1 || (owner!=null && fixedKeys.Length!=0))
+                { error="Use separate rules for distinct platforms and render pipelines."; continue; }
+                // A display rename must not change platform rank or rendering identity.
+                string key=owner??fixedKeys.FirstOrDefault()??preferred;
+                if (owner==null) names[key]=preferred;
+                foreach (string term in terms)
+                {
+                    if (!keys.TryGetValue(term,out var existing)) keys[term]=key;
+                    else if (!Words.CI.Equals(existing,key)) conflicts.Add(term);
+                }
+            }
+        }
+        public string Key(string text)
+        {
+            text=Clean(text);
+            return keys.TryGetValue(text,out var key)?key:text;
+        }
+        public IEnumerable<string> PreferredKeys=>names.Keys;
+        public string Display(string key)=>Words.Caption(names.TryGetValue(key,out var name)?name:key);
+        public IEnumerable<string> SearchAliases(HashSet<string> tags)=>
+            keys.Where(pair=>pair.Key!=pair.Value && tags.Contains(pair.Value)).Select(pair=>pair.Key);
+    }
     internal sealed class Root
     {
         public string name = "", path = "", category = "Miscellaneous", compatibility = "Unknown",
@@ -134,9 +216,6 @@ namespace Rycia.Toolbox
                 storeBindings == null || storeFacts.Any(f => f.origins == null || f.origins.Contains(null)) ||
                 versionRules==null || versionRules.Any(r=>r==null || r.removed==null || r.added==null || r.added.Contains(null)) ||
                 packages.Any(v => v.dependencies == null || v.dependencies.Contains(null) || v.ignoredDetections==null)) throw new InvalidDataException();
-            tags=Words.TagList(tags);
-            suppressed=Words.TagList(suppressed);
-            foreach (var package in packages) package.platform=Words.Tag(package.platform);
             Titles.Unique(relations);
         }
     }
@@ -225,45 +304,6 @@ namespace Rycia.Toolbox
     {
         public const string Wearables="Clothing & Accessories";
         public static string Label(string value)=>System.Text.RegularExpressions.Regex.Replace(value??"", @"\band\b","&",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        // Match complete tag labels only. Keep creator text, product names, variant
-        // identifiers and actual filenames intact.
-        static readonly Dictionary<string,string> Aliases=BuildAliases();
-        static Dictionary<string,string> BuildAliases()
-        {
-            var names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-            void Add(string tag,params string[] aliases)
-            {
-                names.Add(tag,tag);
-                foreach (string alias in aliases) names.Add(alias,tag);
-            }
-            Add("Android","Quest","Meta Quest","Oculus Quest","Android / Quest","Quest / Android",
-                "Android/Quest","Quest/Android","Android & Quest","Quest & Android");
-            Add("PC","PCVR","PC VR");
-            Add("iOS");
-            Add("Cross-platform","Cross Platform","CrossPlatform");
-            Add("PhysBones","PhysBone","Phys Bones","VRCPhysBone","VRCPhysBones");
-            Add("Contacts","VRCContact","VRC Contacts","VRCContacts");
-            Add("Constraints","Constraint");
-            Add("Face Tracking","FaceTracking","Facial Tracking");
-            Add("Full Body Tracking","Full-Body Tracking","FullBodyTracking","FBT");
-            Add("Modular Avatar","ModularAvatar");
-            Add("VRCFury","VRC Fury");
-            Add("AudioLink","Audio Link");
-            Add("FinalIK","Final IK");
-            Add("Built-in Render Pipeline","Built-In RP","BiRP");
-            Add("URP","Universal Render Pipeline");
-            Add("HDRP","High Definition Render Pipeline");
-            return names;
-        }
-        public static string Tag(string value)
-        {
-            string text=Label(value).Trim();
-            return Aliases.TryGetValue(text,out var canonical) ? canonical : text;
-        }
-        public static string TagList(string text)=>string.IsNullOrWhiteSpace(text) ? "" :
-            string.Join(", ",Split(text).Select(Tag).Distinct(CI));
-        public static IEnumerable<string> SearchAliases(HashSet<string> tags)=>
-            Aliases.Where(pair=>pair.Key!=pair.Value && !pair.Key.Contains("&") && tags.Contains(pair.Value)).Select(pair=>pair.Key);
         public const string Surfaces="Materials & Textures";
         public static string Category(string category)
         {

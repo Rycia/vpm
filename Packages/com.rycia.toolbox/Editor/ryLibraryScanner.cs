@@ -12,6 +12,7 @@ namespace Rycia.Toolbox
     internal sealed class Part
     {
         public Product data;
+        public TagMap tagMap=TagMap.Default;
         public string category, compatibility, parent, defaults;
         public bool unavailable, missingPackages, placeholder;
         public bool Hidden(string relative,bool allow)=>!allow && data.packages.Any(v=>v.nsfw && CI.Equals(v.path,relative));

@@ -163,7 +163,7 @@ namespace Rycia.Toolbox
         bool tagsExpanded;
         void TagChips(float width)
         {
-            var labels=page.tags.Select(Caption).Distinct(CI).OrderBy(s=>s,CI).ToArray();
+            var labels=page.tags.Select(catalog.tagMap.Display).Distinct(CI).OrderBy(s=>s,CI).ToArray();
             if (labels.Length==0) return;
             var chip=new GUIStyle(EditorStyles.miniButton){alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip,fixedHeight=19};
             var sizes=labels.Select(t=>Mathf.Ceil(chip.CalcSize(new GUIContent(t)).x)+12).ToArray();
@@ -262,7 +262,7 @@ namespace Rycia.Toolbox
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
                 Text((v.nsfw?"NSFW   ·   ":"")+(CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path));
                 if (page.parts.Count>1) Text("Location  ·  "+First(VisibleProduct(p.owner.parent)?.Display,p.owner.data.name));
-                Text(string.Join("  ·  ",new[]{v.version==""?"Version unknown":"v"+v.version,v.variant,v.avatar,v.platform,v.date,EditorUtility.FormatBytes(p.size),
+                Text(string.Join("  ·  ",new[]{v.version==""?"Version unknown":"v"+v.version,v.variant,v.avatar,catalog.tagMap.Display(catalog.tagMap.Key(v.platform)),v.date,EditorUtility.FormatBytes(p.size),
                     p.versionGroup==null?"":$"{1+p.versionGroup.Count(ch=>ch==',')} known versions"}.Where(s=>s!="")));
                 var statusStyle=new GUIStyle(EditorStyles.boldLabel);
                 if (p.status=="Installed") statusStyle.normal.textColor=InstalledGreen;
@@ -425,7 +425,7 @@ namespace Rycia.Toolbox
                 }
                 Text(string.Join("  ·  ",new[]{d.release==""?"":"Released "+d.release,d.updated==""?"":"Updated "+d.updated,d.added==""?"":"Added "+d.added,d.version==""?"":"v"+d.version}.Where(v=>v!="")));
                 Text(d.metrics);
-                if (part.Category=="Avatars") Text($"PC {d.rankPC}  ·  Android {d.rankAndroid}  ·  iOS {d.rankIOS}");
+                if (part.Category=="Avatars") Text($"{catalog.tagMap.Display("PC")} {d.rankPC}  ·  {catalog.tagMap.Display("Android")} {d.rankAndroid}  ·  {catalog.tagMap.Display("iOS")} {d.rankIOS}");
                 Text(d.sources);
                 if (d.storeFacts.Count>0 && Fold("stores"+d.id,"Compare Store Information"))
                     foreach (string field in Fields(d)) Compare(d,field,false);

@@ -61,6 +61,7 @@ namespace Rycia.Toolbox
             expandedEntries.Clear(); baseline=null;
             openLinks.Clear(); folds.Remove("previewTextsource"); folds.Remove("previewTextlocal"); markdownCache.Clear();
             manualLink=null; fetchReports.Clear(); reading.Clear();
+            openAliases.Clear();
             preferences=null; edit=null; editingPart=null;
             revealed.Clear(); split.Clear(); scroll=Vector2.zero;
             documents.Clear();
@@ -106,6 +107,8 @@ namespace Rycia.Toolbox
         {
             if (preferences!=null)
             {
+                var tagMap=new TagMap(preferences.tagAliases);
+                if (tagMap.error!="") { Info(tagMap.error); return false; }
                 try
                 {
                     var seen=new HashSet<string>(CI);
@@ -148,7 +151,8 @@ namespace Rycia.Toolbox
             Text(Store.Config);
             BatchSettings();
             StoreSettings(s);
-            CreatorRules(s);
+            AliasRules(s,false);
+            AliasRules(s,true);
             LibraryPaths(s);
             Heading("Categories & Tags");
             Field("Custom categories",ref s.categories,"Comma separated, e.g. Hair, Vehicles");
@@ -291,20 +295,22 @@ namespace Rycia.Toolbox
                     Pair(()=>Field("Version",ref d.version),()=>d.favorite=EditorGUILayout.Toggle(Tip("Favorite","Show this product in Favorites across projects."),d.favorite));
                     EditDescription(ref d.description,"local");
                     Heading("Tags");
-                    Field("Manual tags",ref d.tags,"Separate tags with commas. Quest saves as Android. Duplicate tags are combined.");
+                    Field("Manual tags",ref d.tags,"Separate tags with commas. Settings → Tag Aliases groups equivalent names without changing these spellings.");
                     Field("Suppress tags",ref d.suppressed,"Hide inherited or detected tags, e.g. AudioLink, PC");
                     Heading(Filter.Content);
                     foreach (string warning in Filter.Warnings)
                         ToggleTag(ref d.tags,warning,Filter.WarningText(warning)+" Applies to the entire merged product.");
                     if (Fold("tagpicker","Choose manual tags"))
                     {
-                        foreach (var group in Filter.Groups(settings).Where(g=>g.Key is "Custom" or "Features" or "Platforms" or "Rendering" or "Library"))
+                        var map=catalog.tagMap;
+                        foreach (var group in Filter.Groups(settings,map).Where(g=>g.Key is "Custom" or "Features" or "Platforms" or "Rendering" or "Library"))
                             foreach (string tag in group.Value)
                             {
-                                var tags=Split(d.tags).Select(Tag).Distinct(CI).ToList();
-                                bool has=tags.Contains(tag,CI);
-                                if (EditorGUILayout.ToggleLeft(Caption(tag),has)!=has)
-                                { if (has) tags.RemoveAll(t=>CI.Equals(t,tag)); else tags.Add(tag); d.tags=string.Join(", ",tags); }
+                                var tags=Split(d.tags).ToList();
+                                bool Matches(string text)=>CI.Equals(map.Key(text),tag);
+                                bool has=tags.Any(Matches);
+                                if (EditorGUILayout.ToggleLeft(map.Display(tag),has)!=has)
+                                { if (has) tags.RemoveAll(Matches); else tags.Add(tag); d.tags=string.Join(", ",tags); }
                             }
                     }
                     if (Fold("dates","Release Dates"))
@@ -316,9 +322,9 @@ namespace Rycia.Toolbox
                     {
                         if (First(d.category,editingPart.category)=="Avatars")
                         {
-                            Pick("PC rank",ref d.rankPC,Filter.Ranks);
-                            Pick("Android rank",ref d.rankAndroid,Filter.Ranks);
-                            Pick("iOS rank",ref d.rankIOS,Filter.Ranks);
+                            Pick(catalog.tagMap.Display("PC")+" rank",ref d.rankPC,Filter.Ranks);
+                            Pick(catalog.tagMap.Display("Android")+" rank",ref d.rankAndroid,Filter.Ranks);
+                            Pick(catalog.tagMap.Display("iOS")+" rank",ref d.rankIOS,Filter.Ranks);
                         }
                         Area("Performance metrics",ref d.metrics);
                     }

@@ -115,7 +115,7 @@ namespace Rycia.Toolbox
             var confirmed=packages.Where(p=>p.exact).ToList();
             installed=confirmed.Select(p=>p.info.version).Where(s=>s!="").Distinct().Count()==1 ? confirmed.First(p=>p.info.version!="").info.version : "";
             update=installed!="" && confirmed.Any(a=>packages.Any(b=>!b.exact && Versions.Newer(b.info.version,a.info.version) &&
-                CI.Equals(a.info.variant,b.info.variant) && CI.Equals(Tag(a.info.platform),Tag(b.info.platform)) && CI.Equals(a.info.avatar,b.info.avatar)));
+                CI.Equals(a.info.variant,b.info.variant) && CI.Equals(main.tagMap.Key(a.info.platform),main.tagMap.Key(b.info.platform)) && CI.Equals(a.info.avatar,b.info.avatar)));
             status=packages.Any(p=>p.status=="Installed") ? "Installed" :
                 packages.Any(p=>p.status==InstallReport.Modified) ? InstallReport.Modified :
                 packages.Any(p=>p.status=="Partially installed") ? "Partially installed" :
@@ -124,6 +124,7 @@ namespace Rycia.Toolbox
         public void Index(Catalog catalog)
         {
             tags.Clear();
+            var map=catalog.tagMap;
 
             tags.Add(main.Category);
             tags.Add(main.Compatibility);
@@ -133,8 +134,8 @@ namespace Rycia.Toolbox
             bool source=false;
             foreach (var p in parts)
             {
-                var localTags=Split(p.data.tags).Select(Tag).ToList();
-                tags.UnionWith(Split(p.defaults).Select(Tag).Except(Split(p.data.suppressed).Select(Tag),CI));
+                var localTags=Split(p.data.tags).Select(map.Key).ToList();
+                tags.UnionWith(Split(p.defaults).Select(map.Key).Except(Split(p.data.suppressed).Select(map.Key),CI));
                 tags.UnionWith(Split(p.data.licenseLabels).Concat(Split(RyciaShop.LicenseName(p.data))).Select(Label));
                 if (p.data.publicUploads!="") tags.Add(p.data.publicUploads);
                 if (p.data.commercialUse!="") tags.Add(p.data.commercialUse);
@@ -147,18 +148,18 @@ namespace Rycia.Toolbox
                 if (p!=main) tags.UnionWith(localTags);
                 foreach (var package in p.packages.Where(pkg=>catalog.allowAdult || !pkg.info.nsfw))
                 {
-                    if (package.inspection!=null) tags.UnionWith(package.inspection.features.Select(Tag));
+                    if (package.inspection!=null) tags.UnionWith(package.inspection.features.Select(map.Key));
                     foreach (var hit in ArchiveDependencies.Detected(package,p.Category))
                     {
                         if (package.info.ignoredDetections.Any(key=>KnownAssets.Equivalent(key,hit.package))) continue;
-                        tags.Add(KnownAssets.Names[hit.package]);
+                        tags.Add(map.Key(KnownAssets.Names[hit.package]));
                         if (hit.package==KnownAssets.Pro && package.inspection.detected.ContainsKey(KnownAssets.Toon))
-                            tags.Add(KnownAssets.Names[KnownAssets.Toon]);
+                            tags.Add(map.Key(KnownAssets.Names[KnownAssets.Toon]));
                     }
-                    if (package.info.platform!="") tags.Add(Tag(package.info.platform));
+                    if (package.info.platform!="") tags.Add(map.Key(package.info.platform));
                     else if (package.info.variant!="")
                     {
-                        string target=Tag(package.info.variant);
+                        string target=map.Key(package.info.variant);
                         if (Filter.Targets.Contains(target)) tags.Add(target);
                     }
                 }
@@ -167,8 +168,8 @@ namespace Rycia.Toolbox
             if (main.Category!="Avatars") tags.Add("Performance unavailable");
             else foreach (string target in Filter.Targets)
                 if (Filter.Measured(Data,target)) tags.Add(target);
-            tags.ExceptWith(Split(Data.suppressed).Select(Tag));
-            tags.UnionWith(Split(Data.tags).Select(Tag));
+            tags.ExceptWith(Split(Data.suppressed).Select(map.Key));
+            tags.UnionWith(Split(Data.tags).Select(map.Key));
             tags.UnionWith(warnings);
             if (catalog.allowAdult && HasRestricted) tags.Add(Filter.Adult);
             if (tags.Overlaps(Filter.Targets) || tags.Contains("Cross-platform")) tags.Remove("Platform Unknown");
@@ -211,7 +212,7 @@ namespace Rycia.Toolbox
             tags.Add(dependency);
             var keywords = parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.sortTitle,p.data.creators,p.data.description,p.data.notes,p.Category,p.data.sources})
                 .Concat(parts.SelectMany(p=>p.data.contributors.SelectMany(c=>new[]{c.name,c.role})))
-                .Concat(creators).Concat(tags).Concat(SearchAliases(tags)).Concat(packages.SelectMany(p=>new[]{Path.GetFileName(p.path),p.info.avatar,p.info.variant}))
+                .Concat(creators).Concat(tags).Concat(map.SearchAliases(tags)).Concat(packages.SelectMany(p=>new[]{Path.GetFileName(p.path),p.info.avatar,p.info.variant}))
                 .Concat(relations.Select(r=>catalog.Find(r.id)).Where(i=>i!=null && i.warnings.Length==0).Select(i=>i.Data.name));
             search=Titles.Search(string.Join("\n",keywords));
         }
@@ -285,10 +286,13 @@ namespace Rycia.Toolbox
         public string project="Mixed / unknown";
         public Listing Find(string id) => id!=null && byId.TryGetValue(id,out var item) ? item : null;
         public bool allowAdult;
+        public TagMap tagMap=TagMap.Default;
         public readonly List<Listing> placeholders=new();
         public void Build(Scan scan,Settings settings=null,bool showAdult=false)
         {
             allowAdult=showAdult;
+            tagMap=settings==null ? TagMap.Default : new TagMap(settings.tagAliases);
+            foreach (var part in scan.parts) part.tagMap=tagMap;
             byId.Clear(); byCreator.Clear(); items.Clear(); owners.Clear(); placeholders.Clear();
             foreach (var part in scan.placeholders)
             {
@@ -423,8 +427,9 @@ namespace Rycia.Toolbox
         static readonly Dictionary<string,(string target,string threshold)> Performance=Targets
             .SelectMany(target=>Thresholds.Select(threshold=>(target,threshold)))
             .ToDictionary(pair=>pair.target+" · "+pair.threshold);
-        public static Dictionary<string,string[]> Groups(Settings settings)
+        public static Dictionary<string,string[]> Groups(Settings settings,TagMap map=null)
         {
+            map??=new TagMap(settings.tagAliases);
             var groups=new Dictionary<string,string[]> {
                 ["Compatibility"]=Compatibility, ["Product type"]=settings.Categories,
                 ["Available from"]=Split(Platforms+",Unknown Source").ToArray(),
@@ -441,14 +446,23 @@ namespace Rycia.Toolbox
                 ["Dependencies"]=Split("Dependencies Met,Dependencies Missing,Dependencies Unknown").ToArray(),
                 ["Library"]=Split("Free,Paid,Favorites,Recently Added,Source Files Included,Documentation Included,Archived,Deprecated,Missing Files,Requires Setup").ToArray(),
             };
+            groups["Features"]=groups["Features"].Select(map.Key).Distinct(CI)
+                .Except(groups["Platforms"].Concat(groups["Rendering"]),CI).ToArray();
             groups["Custom"]=Split(settings.tags+","+string.Join(",",settings.roots.Select(x=>x.tags)))
-                .Select(Tag).Except(groups.Values.SelectMany(values=>values),CI).ToArray();
+                .Select(map.Key).Concat(map.PreferredKeys).Except(groups.Values.SelectMany(values=>values),CI).ToArray();
             return groups;
         }
         private static readonly HashSet<string> Exclusive=new(){"Licensing","Commercial use","Public uploads","Performance","Installation","Dependencies"};
         public Dictionary<string,int> states=new();
         public string query="", category="", scope="Auto", sort="Newest first";
-        [Newtonsoft.Json.JsonProperty("platform")] string LegacyPlatform { set=>legacyTarget=Tag(value); }
+        [Newtonsoft.Json.JsonProperty("platform")] string LegacyPlatform { set=>legacyTarget=TagMap.Default.Key(value); }
+        TagMap aliases=TagMap.Default;
+        public static string Display(TagMap map,string group,string tag)
+        {
+            if (group=="Performance" && Performance.TryGetValue(tag,out var rank))
+                return map.Display(rank.target)+" · "+rank.threshold;
+            return group is "Platforms" or "Features" or "Rendering" or "Custom" ? map.Display(tag) : Caption(tag);
+        }
         string legacyTarget="PC";
         public bool all, adultOnly;
         [Newtonsoft.Json.JsonIgnore] public bool adultConfirmed;
@@ -477,7 +491,7 @@ namespace Rycia.Toolbox
             }
             else states.Remove(key);
         }
-        public void Restore(bool confirmed)
+        public void Restore(bool confirmed,Settings settings=null)
         {
             adultConfirmed=confirmed;
             // Migrate the original Content filter and the separate 1.9.2 Only buttons.
@@ -498,9 +512,14 @@ namespace Rycia.Toolbox
             adultOnly=false;
             if (!confirmed) warningStates.Remove(Adult);
             category=Category(category);
+            Bind(settings??new Settings());
+        }
+        public void Bind(Settings settings,TagMap map=null)
+        {
+            aliases=map??new TagMap(settings.tagAliases);
             var previousStates=states;
             states=new Dictionary<string,int>();
-            var builtins=Groups(new Settings());
+            var builtins=Groups(settings,aliases);
             foreach (var pair in previousStates)
             {
                 var parts=pair.Key.Split(new[]{'|'},2);
@@ -511,10 +530,13 @@ namespace Rycia.Toolbox
                 else if (group=="Product type") tag=Category(tag);
                 else if (group is "Custom" or "Platforms" or "Features" or "Rendering")
                 {
-                    tag=Tag(tag);
-                    if (group=="Custom")
-                        foreach (string candidate in new[]{"Platforms","Features","Rendering","Library"})
-                            if (builtins[candidate].Contains(tag,CI)) { group=candidate; break; }
+                    tag=aliases.Key(tag);
+                    group="Custom";
+                    foreach (string candidate in new[]{"Platforms","Features","Rendering","Library"})
+                    {
+                        var match=builtins[candidate].FirstOrDefault(t=>CI.Equals(t,tag));
+                        if (match!=null) { group=candidate; tag=match; break; }
+                    }
                 }
                 string key=group+"|"+Label(tag);
                 // Preserve exclusions when multiple legacy names collapse into one.
@@ -532,7 +554,7 @@ namespace Rycia.Toolbox
                 return;
             }
             if (group=="Product type") tag=Category(tag);
-            if (group is "Platforms" or "Features" or "Rendering" or "Custom") tag=Tag(tag);
+            if (group is "Platforms" or "Features" or "Rendering" or "Custom") tag=aliases.Key(tag);
             var key=group+"|"+tag;
             int state=states.TryGetValue(key,out int n) ? n : 0;
             if (state==-1) { Remove(key); return; }
@@ -563,7 +585,7 @@ namespace Rycia.Toolbox
         // and category selection. Keep the complete Groups list for product editing.
         public Dictionary<string,string[]> SidebarGroups(Catalog catalog,Settings settings)
         {
-            var groups=Groups(settings);
+            var groups=Groups(settings,catalog.tagMap);
             var tags=new HashSet<string>(CI);
             var manual=new HashSet<string>(CI);
             var warnings=new HashSet<string>();
@@ -588,7 +610,7 @@ namespace Rycia.Toolbox
                     foreach (string target in Targets)
                         if (item.tags.Contains(target)) ranks[target].Add(Rank(item.Data,target));
                 foreach (var part in item.parts)
-                    if (!string.IsNullOrWhiteSpace(part.data.tags)) manual.UnionWith(Split(part.data.tags).Select(Tag));
+                    if (!string.IsNullOrWhiteSpace(part.data.tags)) manual.UnionWith(Split(part.data.tags).Select(catalog.tagMap.Key));
             }
             manual.ExceptWith(groups.Values.SelectMany(g=>g));
             groups["Custom"]=groups["Custom"].Concat(manual.OrderBy(t=>t,CI)).ToArray();

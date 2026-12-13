@@ -120,54 +120,101 @@ namespace Rycia.Toolbox
             var root=s.roots[from];
             s.roots.RemoveAt(from); s.roots.Insert(to,root); Changed(); GUIUtility.ExitGUI();
         }
-        readonly HashSet<CreatorRule> openCreators=new();
-        void CreatorRules(Settings s)
+        readonly HashSet<AliasRule> openAliases=new();
+        void AliasRules(Settings s,bool tags)
         {
-            var rules=s.creatorAliases;
-            if (!Fold("creatorNames","Creator Aliases  ·  "+rules.Count)) return;
-            Text("The first matching rule wins. Preferred names group creator credits across the library. Original credits remain searchable.");
-            foreach (var rule in rules.ToArray())
+            var rules=tags?s.tagAliases:s.creatorAliases;
+            string kind=tags?"tag":"creator";
+            if (!Fold(tags?"tagNames":"creatorNames",(tags?"Tag":"Creator")+" Aliases  ·  "+rules.Count)) return;
+            Text(tags
+                ? "The first matching rule wins. Group whole tags regardless of capitalization. Original spellings remain searchable. Save to update the library."
+                : "The first matching rule wins. Preferred names group creator credits across the library. Original credits remain searchable.");
+            void AddRule()
             {
-                int i=rules.IndexOf(rule);
+                var rule=new AliasRule();
+                if (tags) rules.Insert(0,rule); else rules.Add(rule);
+                openAliases.Add(rule); Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI();
+            }
+            if (tags)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (Button("+ Add tag rule","Insert a new rule at the highest priority.")) AddRule();
+                    if (Button("Restore defaults…","Replace the draft tag rules with the original set.") &&
+                        EditorUtility.DisplayDialog(Title,"Replace all tag rules, including custom rules, with the defaults? You can still cancel Settings.","Restore defaults","Keep rules"))
+                    {
+                        openAliases.ExceptWith(rules); s.tagAliases=TagMap.DefaultRules();
+                        Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI();
+                    }
+                }
+                var preview=new TagMap(rules);
+                if (preview.error!="") EditorGUILayout.HelpBox(preview.error,MessageType.Info);
+                if (preview.conflicts.Count>0)
+                    EditorGUILayout.HelpBox("Earlier rules already claim these spellings. Move the intended rule up. If its preferred tag is taken, the whole rule is skipped.\n"+
+                        string.Join(", ",preview.conflicts.Distinct(CI)),MessageType.Warning);
+            }
+            for (int i=0;i<rules.Count;i++)
+            {
+                var rule=rules[i];
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    bool open=openCreators.Contains(rule);
+                    bool open=openAliases.Contains(rule);
                     bool was=GUI.changed;
-                    bool next=GUILayout.Toggle(open,Words.First(rule.preferred,"New creator")+"   ·   "+Words.Split(rule.aliases).Count()+" aliases",EditorStyles.foldoutHeader);
+                    int count=Split(rule.aliases).Count();
+                    string summary=First(rule.preferred,"New "+kind)+"   ·   "+count+(count==1?" alias":" aliases");
+                    bool next=GUILayout.Toggle(open,Tip(summary,rule.aliases),EditorStyles.foldoutHeader);
                     GUI.changed=was;
-                    if (open!=next && !openCreators.Add(rule)) openCreators.Remove(rule);
+                    if (open!=next && !openAliases.Add(rule)) openAliases.Remove(rule);
                     void Move(int step)
                     {
                         rules.RemoveAt(i);
-                        if (step!=0) rules.Insert(i+step,rule); else openCreators.Remove(rule);
+                        if (step!=0) rules.Insert(i+step,rule); else openAliases.Remove(rule);
                         Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI();
                     }
                     using(new EditorGUI.DisabledScope(i==0)) if (Button("↑","Higher priority",27)) Move(-1);
                     using(new EditorGUI.DisabledScope(i==rules.Count-1)) if (Button("↓","Lower priority",27)) Move(1);
                     if (Button("−","Remove alias rule",27)) Move(0);
                 }
-                if (!openCreators.Contains(rule)) continue;
-                Field("Preferred name",ref rule.preferred,"One display name for these credits.");
-                Field("Aliases",ref rule.aliases,"Comma-separated names. Exact matches ignore capitalization.");
-                if (Button("Choose from library…","Choose the preferred name or add a spelling to this rule."))
+                if (!openAliases.Contains(rule)) continue;
+                if (tags)
+                {
+                    var preferred=EditorGUILayout.DelayedTextField(Tip("Preferred tag","Press Enter to rename. The old name becomes an alias."),rule.preferred);
+                    if (preferred!=rule.preferred) rule.RenameTag(preferred);
+                }
+                else Field("Preferred name",ref rule.preferred,"One display name for these credits.");
+                Field("Aliases",ref rule.aliases,"Comma-separated spellings. Exact matches ignore capitalization.");
+                if (Button("Choose from library…","Choose the preferred "+kind+" or toggle an alias."))
                 {
                     var menu=new GenericMenu();
-                    foreach (string credit in scan.parts.SelectMany(p=>p.data.Credits()).Distinct(Words.CI).OrderBy(v=>v,Words.CI))
+                    var values=tags ? LibraryTags(s) : scan.parts.SelectMany(p=>p.data.Credits());
+                    foreach (string value in values.Distinct(CI).OrderBy(v=>v,CI))
                     {
-                        string label=credit.Replace("/","∕");
-                        menu.AddItem(new GUIContent("Preferred/"+label),Words.CI.Equals(credit,rule.preferred),()=>{rule.preferred=credit;Changed();});
-                        menu.AddItem(new GUIContent("Alias/"+label),Words.Split(rule.aliases).Contains(credit,Words.CI),()=>{
-                            var names=Words.Split(rule.aliases).ToList();
-                            if(names.RemoveAll(x=>Words.CI.Equals(x,credit))==0) names.Add(credit);
+                        string label=value.Replace("/","∕");
+                        menu.AddItem(new GUIContent("Preferred/"+label),CI.Equals(value,rule.preferred),()=>{
+                            if (tags) rule.RenameTag(value); else rule.preferred=value;
+                            Changed();
+                        });
+                        menu.AddItem(new GUIContent("Alias/"+label),Split(rule.aliases).Contains(value,CI),()=>{
+                            var names=Split(rule.aliases).ToList();
+                            if (names.RemoveAll(x=>CI.Equals(x,value))==0) names.Add(value);
                             rule.aliases=string.Join(", ",names); Changed();
                         });
                     }
+                    if (menu.GetItemCount()==0) menu.AddDisabledItem(new GUIContent("No "+kind+" names found"));
                     menu.ShowAsContext();
                 }
             }
-            if (Button("+ Add creator rule"))
-            { var rule=new CreatorRule(); rules.Add(rule);openCreators.Add(rule);Changed();GUIUtility.ExitGUI(); }
+            if (!tags && Button("+ Add creator rule")) AddRule();
+        }
+        IEnumerable<string> LibraryTags(Settings s)
+        {
+            var source=catalog.items.Where(filter.Allowed).SelectMany(i=>i.parts)
+                .SelectMany(p=>Split(p.data.tags).Concat(Split(p.defaults)));
+            return source.Concat(Split(s.tags)).Concat(s.roots.SelectMany(r=>Split(r.tags)))
+                .Concat(s.tagAliases.Select(r=>r.preferred).Where(t=>!string.IsNullOrWhiteSpace(t)))
+                .Concat(sidebarGroups.Where(g=>g.Key is "Custom" or "Features" or "Platforms" or "Rendering").SelectMany(g=>g.Value))
+                .Except(Filter.Warnings,CI);
         }
 
         void Maintenance()
