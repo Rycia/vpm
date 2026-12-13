@@ -256,7 +256,7 @@ namespace Rycia.Toolbox
             Field("Matching title",ref edit.matchName,"Optional shared title for variants. Leave blank to match the product name and main creator exactly.");
             if (page.automatic.Count>0)
             {
-                Text("Matched by title and main creator or by identical package contents. To detach another location, open Information, edit that location and select Keep this product separate.");
+                Text("Matched by title and main creator or by identical or linked package versions. To detach another location, open Information, edit that location and select Keep this product separate.");
                 foreach (var part in page.parts.Where(p=>page.automatic.Contains(p.data.id))) Text(part.data.name+"  ·  "+part.Folder);
             }
             if (editingPart!=page.main) { Text("Manage the group from its primary product."); return; }

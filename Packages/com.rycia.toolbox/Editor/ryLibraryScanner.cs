@@ -33,7 +33,7 @@ namespace Rycia.Toolbox
         public Part owner;
         public Variant info;
         public PackageRequirements requirements=new();
-        public string path, suggestedVersion, suggestedVariant, sha256;
+        public string path, suggestedVersion, suggestedVariant, sha256, versionGroup;
         public long size, stamp;
         public string Signature => path + "|" + size + "|" + stamp;
         public Inspection inspection;

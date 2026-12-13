@@ -237,7 +237,8 @@ namespace Rycia.Toolbox
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
                 Text((v.nsfw?"NSFW   ·   ":"")+(CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path));
                 if (page.parts.Count>1) Text("Location  ·  "+First(VisibleProduct(p.owner.parent)?.Display,p.owner.data.name));
-                Text(string.Join("  ·  ",new[]{v.version==""?"Version unknown":"v"+v.version,v.variant,v.avatar,v.platform,v.date,EditorUtility.FormatBytes(p.size)}.Where(s=>s!="")));
+                Text(string.Join("  ·  ",new[]{v.version==""?"Version unknown":"v"+v.version,v.variant,v.avatar,v.platform,v.date,EditorUtility.FormatBytes(p.size),
+                    p.versionGroup==null?"":$"{1+p.versionGroup.Count(ch=>ch==',')} known versions"}.Where(s=>s!="")));
                 var statusStyle=new GUIStyle(EditorStyles.boldLabel);
                 if (p.status=="Installed") statusStyle.normal.textColor=InstalledGreen;
                 GUILayout.Label(p.status+(p.exact?"  ·  Content match":""),statusStyle);

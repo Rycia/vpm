@@ -469,13 +469,16 @@ namespace Rycia.Toolbox
         }
         static void CheckPackageLinks(string dir)
         {
-            string index=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"package-links.json");
-            if (File.Exists(index))
+            string index=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"package-links");
+            if (Directory.Exists(index))
             {
-                var text=File.ReadAllText(index);
-                var keys=Newtonsoft.Json.Linq.JObject.Parse(text).Properties().Select(p=>p.Name).ToArray();
-                Expect(PackageLinks.Parse(text).Count==keys.Length && keys.SequenceEqual(keys.OrderBy(k=>k,StringComparer.Ordinal)),
-                    "Repository database contains sorted SHA-256 keys and canonical product URLs");
+                var records=Directory.GetFiles(index,"*.json").ToDictionary(f=>Path.GetFileNameWithoutExtension(f),
+                    f=>PackageLinks.Parse(Path.GetFileNameWithoutExtension(f),File.ReadAllText(f)));
+                var prefixes=records.Keys.Select(k=>k.Substring(0,12)).Distinct().OrderBy(k=>k,StringComparer.Ordinal);
+                Expect(records.Count>0 && prefixes.SequenceEqual(File.ReadAllLines(Path.Combine(index,"prefixes.txt"))),
+                    "Repository hash index covers every canonical product file");
+                Expect(records.All(pair=>pair.Value.linkedHashes.All(h=>records[h].VersionKey(h)==pair.Value.VersionKey(pair.Key)
+                    && records[h].links.SequenceEqual(pair.Value.links))),"All version links are reciprocal with identical purchase pages");
             }
             var scan=new Scan();
             Package Make(string title,string body)
@@ -502,11 +505,32 @@ namespace Rycia.Toolbox
             Expect(cat.items.Count==3,"A shared archive alone cannot combine different package sets");
             b.owner.packages.Remove(c);
             string url="https://jinxxy.com/Rycia/sombre";
-            string json=Store.Json(new Dictionary<string,string[]> { [a.sha256]=new[]{url,"https://rycia-soulblight.net/shop/sombre"} });
-            var file=Path.Combine(dir,"match-directory");
-            string called="";
-            var db=PackageLinks.Load(true,default,file,new StoreStub { send=req=>{called=req.RequestUri.AbsoluteUri; return json;} });
-            Expect(called==PackageLinks.Address && db.Count==1,"Lookup only downloads the fixed database URL");
+            string[] links={url,"https://rycia-soulblight.net/shop/sombre"};
+            string json=Store.Json(new {links,linkedHashes=new[]{c.sha256}});
+            string second=Store.Json(new {links,linkedHashes=new[]{a.sha256}});
+            var calls=new List<string>();
+            var stub=new StoreStub { send=req=>{
+                var address=req.RequestUri.AbsoluteUri;
+                calls.Add(address);
+                if (req.Headers.Authorization!=null || req.Headers.Contains("x-api-key")) throw new Exception();
+                if (address==PackageLinks.Address+"prefixes.txt") return a.sha256.Substring(0,12)+"\n"+c.sha256.Substring(0,12);
+                if (address==PackageLinks.Address+a.sha256+".json") return json;
+                if (address==PackageLinks.Address+c.sha256+".json") return second;
+                throw new Exception();
+            } };
+            var db=PackageLinks.Load(true,default,stub);
+            Expect(db.Resolve(new string('0',64),default,stub)==null && calls.Count==1,
+                "No request for a private hash absent from the prefix index");
+            var first=db.Resolve(a.sha256,default,stub);
+            Expect(first!=null && first==db.Resolve(b.sha256,default,stub) && calls.Count==2 && db.Count==1,
+                "One hash file per match with in-memory reuse and no linked downloads");
+            a.versionGroup=b.versionGroup=first.VersionKey(a.sha256);
+            c.versionGroup=db.Resolve(c.sha256,default,stub).VersionKey(c.sha256);
+            cat.Build(scan);
+            Expect(cat.items.Count==1 && cat.items[0].parts.Count==3 && calls.Count==3,
+                "Reciprocal version links group different hashes and preserve separate locations");
+            c.owner.data.keepSeparate=true; cat.Build(scan);
+            Expect(cat.items.Count==2,"Manual separation wins over linked versions");
             var d=new Product();
             d.links.Add(new Link {type="Documentation",url="https://example.com/help"});
             Expect(db.Append(d,new[]{a.sha256,b.sha256},true)==2 && d.links.Count==3 &&
@@ -516,8 +540,16 @@ namespace Rycia.Toolbox
             Expect(db.Append(d,new[]{a.sha256},true)==0 && db.Append(d,new[]{a.sha256},false)==1 &&
                 db.Append(d,new[]{a.sha256},false)==0 && d.links.Count==3,"Manual fetch appends only missing canonical product URLs");
             Expect(db.Append(new Product{skipAutoLinks=true},new[]{a.sha256},true)==0,"Remember explicitly removed product links");
-            var fallback=PackageLinks.Load(true,default,file,new StoreStub {send=req=>json.Replace(url,"https://example.com/download")});
-            Expect(fallback.stale && fallback.Lookup(new[]{a.sha256}).First()==url,"Invalid database retains last validated copy");
+            var fallback=PackageLinks.Load(true,default,new StoreStub {send=req=>null});
+            Expect(fallback.stale && fallback.Count==0 && fallback.Resolve(a.sha256,default,stub)==null && calls.Count==3,
+                "Offline index prevents per-hash requests");
+            foreach (string bad in new[]{json.Replace(url,"https://example.com/download"),json.Replace(c.sha256,a.sha256),
+                json.Replace(c.sha256,"../secret"),json.Replace(url,"https://jinxxy.com/Rycia/sombre?private=1")})
+            {
+                bool rejected=false;
+                try { PackageLinks.Parse(a.sha256,bad); } catch (InvalidDataException) { rejected=true; }
+                Expect(rejected,"Reject malformed hash links and noncanonical URLs");
+            }
             var source=StoreLink.Read(d.links[1]);
             Metadata.Record(d,"Jinxxy",source.url,new Dictionary<string,string>{{Metadata.Description,"Keep this"}});
             var result=new StoreResult();

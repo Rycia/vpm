@@ -99,7 +99,7 @@ namespace Rycia.Toolbox
                     else if (count==d.links.Count) Info("These product links are already listed.");
                     else { Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI(); }
                 }
-                if (Button("Fetch store links","Compare package hashes locally with the latest public directory. Append missing product pages to this draft."))
+                if (Button("Fetch store links","Check the latest index. GitHub Pages sees the full hash for possible matches. Only missing URLs are appended."))
                     FetchPackageLinks();
                 if (Button(position.width<430?"Refresh":"Refresh store info","Read linked product pages and supported previews. Save to keep the changes."))
                     RefreshStores();

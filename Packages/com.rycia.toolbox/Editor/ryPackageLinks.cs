@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -11,76 +12,101 @@ using Newtonsoft.Json.Linq;
 
 namespace Rycia.Toolbox
 {
-    // Public data is a sorted object of SHA-256 -> storefront URLs. Queries never leave this PC.
+    // Keep only a short membership filter and records actually used during this editor session.
     internal sealed class PackageLinks
     {
-        public const string Address="https://rycia.github.io/vpm/package-links.json";
-        const int Limit=4<<20;
+        public const string Address="https://rycia.github.io/vpm/package-links/";
+        const int Limit=1<<20;
         static readonly Regex Key=new(@"\A[0-9a-f]{64}\z",RegexOptions.CultureInvariant);
-        readonly Dictionary<string,string[]> rows=new(StringComparer.Ordinal);
-        public bool stale;
+        internal sealed class Entry
+        {
+            public string[] links,linkedHashes;
+            public string VersionKey(string hash)=>linkedHashes.Length==0?null:
+                string.Join(",",linkedHashes.Append(hash).OrderBy(v=>v,StringComparer.Ordinal));
+        }
+        readonly HashSet<string> prefixes=new(StringComparer.Ordinal);
+        readonly ConcurrentDictionary<string,Entry> rows=new(StringComparer.Ordinal);
+        static readonly object gate=new();
+        static PackageLinks session;
+        readonly DateTime created=DateTime.UtcNow;
+        public volatile bool stale;
         public int Count=>rows.Count;
-        public static PackageLinks Parse(string json)
+        public static Entry Parse(string hash,string json)
         {
-            if (string.IsNullOrEmpty(json) || json.Length>Limit) throw new InvalidDataException();
-            var result=new PackageLinks();
-            var doc=JObject.Parse(json,new Newtonsoft.Json.Linq.JsonLoadSettings {
-                DuplicatePropertyNameHandling=DuplicatePropertyNameHandling.Error });
-            foreach (var row in doc.Properties())
+            if (!Key.IsMatch(hash) || string.IsNullOrEmpty(json) || json.Length>32768) throw new InvalidDataException();
+            var doc=JObject.Parse(json,new JsonLoadSettings {DuplicatePropertyNameHandling=DuplicatePropertyNameHandling.Error});
+            string[] Values(string field,int max)
             {
-                if (!Key.IsMatch(row.Name) || !(row.Value is JArray values) || values.Count<1 || values.Count>12)
+                if (!(doc[field] is JArray items) || items.Count>max || items.Any(i=>i.Type!=JTokenType.String))
                     throw new InvalidDataException();
-                var links=new List<string>();
-                foreach (var token in values)
-                {
-                    if (token.Type!=JTokenType.String) throw new InvalidDataException();
-                    string url=(string)token;
-                    if (url.Length>1024 || !url.StartsWith("https://",StringComparison.Ordinal) ||
-                        StoreLink.Read(new Link{url=url})?.url!=url || links.Contains(url,Words.CI)) throw new InvalidDataException();
-                    links.Add(url);
-                }
-                result.rows.Add(row.Name,links.ToArray());
+                var values=items.Select(i=>(string)i).ToArray();
+                if (values.Distinct(Words.CI).Count()!=values.Length) throw new InvalidDataException();
+                return values;
             }
-            if (result.Count==0) throw new InvalidDataException();
-            return result;
+            var row=new Entry {links=Values("links",12),linkedHashes=Values("linkedHashes",128)};
+            if (doc.Count!=2 || row.links.Length==0 || row.linkedHashes.Any(h=>h==hash || !Key.IsMatch(h)))
+                throw new InvalidDataException();
+            foreach (string url in row.links)
+                if (url.Length>1024 || !url.StartsWith("https://",StringComparison.Ordinal) ||
+                    StoreLink.Read(new Link{url=url})?.url!=url) throw new InvalidDataException();
+            return row;
         }
-        public static PackageLinks Load(bool force,CancellationToken token,string cache=null,HttpMessageHandler transport=null)
+        static string Read(string file,int limit,CancellationToken token,HttpMessageHandler transport)
         {
-            cache??=Store.Cached("LibraryIndex","store-directory-v1");
-            PackageLinks prior=null;
-            try
+            using var http=new HttpClient(transport??new StoreHttps(limit),transport==null){Timeout=TimeSpan.FromSeconds(15)};
+            http.DefaultRequestHeaders.Accept.ParseAdd(file.EndsWith(".json")?"application/json":"text/plain");
+            using var response=http.GetAsync(Address+file,token).GetAwaiter().GetResult();
+            response.EnsureSuccessStatusCode();
+            var bytes=response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+            if (bytes.Length>limit) throw new InvalidDataException();
+            token.ThrowIfCancellationRequested();
+            return Encoding.UTF8.GetString(bytes);
+        }
+        public static PackageLinks Load(bool force,CancellationToken token,HttpMessageHandler transport=null)
+        {
+            token.ThrowIfCancellationRequested();
+            lock (gate)
             {
-                if (File.Exists(cache))
+                if (transport==null && !force && session!=null && DateTime.UtcNow-session.created<TimeSpan.FromHours(24))
+                    return session;
+                var result=new PackageLinks();
+                try
                 {
-                    prior=Parse(Store.Read(cache,Limit));
-                    var age=DateTime.UtcNow-File.GetLastWriteTimeUtc(cache);
-                    if (!force && age>=TimeSpan.Zero && age<TimeSpan.FromHours(24)) return prior;
+                    var text=Read("prefixes.txt",Limit,token,transport);
+                    foreach (var prefix in text.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (!Regex.IsMatch(prefix,@"\A[0-9a-f]{12}\z") || !result.prefixes.Add(prefix))
+                            throw new InvalidDataException();
+                    }
+                    if (result.prefixes.Count==0) throw new InvalidDataException();
+                    if (transport==null) session=result;
+                    return result;
+                }
+                catch when (!token.IsCancellationRequested)
+                {
+                    // A partial or unavailable filter must never trigger requests for arbitrary hashes.
+                    return new PackageLinks {stale=true};
                 }
             }
-            catch { prior=null; }
+        }
+        public Entry Resolve(string hash,CancellationToken token,HttpMessageHandler transport=null)
+        {
             token.ThrowIfCancellationRequested();
-            try
+            if (hash==null || !Key.IsMatch(hash) || !prefixes.Contains(hash.Substring(0,12))) return null;
+            lock (rows)
             {
-                using var http=new HttpClient(transport??new StoreHttps(Limit)){Timeout=TimeSpan.FromSeconds(20)};
-                http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-                using var response=http.GetAsync(Address,token).GetAwaiter().GetResult();
-                response.EnsureSuccessStatusCode();
-                var bytes=response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
-                if (bytes.Length>Limit) throw new InvalidDataException();
-                var current=Parse(Encoding.UTF8.GetString(bytes));
-                token.ThrowIfCancellationRequested();
-                Store.CacheBytes(cache,bytes);
-                return current;
-            }
-            catch when (!token.IsCancellationRequested)
-            {
-                prior??=new PackageLinks();
-                prior.stale=true;
-                return prior;
+                if (rows.TryGetValue(hash,out var existing)) return existing;
+                try
+                {
+                    var entry=Parse(hash,Read(hash+".json",32768,token,transport));
+                    rows.TryAdd(hash,entry);
+                    return entry;
+                }
+                catch when (!token.IsCancellationRequested) { stale=true; return null; }
             }
         }
-        public IEnumerable<string> Lookup(IEnumerable<string> hashes)=>hashes.Where(h=>h!=null && rows.ContainsKey(h))
-            .SelectMany(h=>rows[h]).Distinct(Words.CI);
+        public IEnumerable<string> Lookup(IEnumerable<string> hashes)=>hashes
+            .SelectMany(h=>h!=null && rows.TryGetValue(h,out var row)?row.links:Array.Empty<string>()).Distinct(Words.CI);
         public int Append(Product product,IEnumerable<string> hashes,bool onlyEmpty)
         {
             if (onlyEmpty && (product.skipAutoLinks || product.links.Any(l=>l.type=="Product" && !string.IsNullOrWhiteSpace(l.url)))) return 0;
@@ -122,7 +148,7 @@ namespace Rycia.Toolbox
         {
             if (p.unavailable || p.data.keepSeparate || p.data.selection.Count!=0 || p.data.merged.Count!=0 ||
                 p.missingPackages || p.packages.Count==0 || p.packages.Any(pkg=>string.IsNullOrEmpty(pkg.sha256))) return "";
-            return string.Join("|",p.packages.Select(pkg=>pkg.sha256).Distinct().OrderBy(s=>s,StringComparer.Ordinal));
+            return string.Join("|",p.packages.Select(pkg=>pkg.versionGroup??pkg.sha256).Distinct().OrderBy(s=>s,StringComparer.Ordinal));
         }
         public static void FillBlanks(Product d,StoreLink source,StoreResult result)
         {

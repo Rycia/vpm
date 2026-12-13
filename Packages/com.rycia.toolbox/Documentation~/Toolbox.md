@@ -136,14 +136,27 @@ In **Edit Mode**, the tabs stay visible as you scroll. **Product** holds the des
 
 ### Find a product by package
 
-If you already have a `.unitypackage`, open **Edit Mode > Links > Fetch store links**. This compares the visible packages in the selected location with the latest [public directory](https://rycia.github.io/vpm/package-links.json) and appends missing purchase pages to your draft. Review them, optionally **Refresh store info** for descriptions and images, then **Save**. A purchase page is a hint about the file’s source. Always verify the creator and your license.
+If you already have a `.unitypackage`, open **Edit Mode > Links > Fetch store links**. This compares the visible packages in the selected location with the latest [public directory](https://github.com/Rycia/vpm/tree/main/docs/package-links) and appends missing purchase pages to your draft. Review them, optionally **Refresh store info** for descriptions and images, then **Save**. A purchase page is a hint about the file’s source. Always verify the creator and your license.
 
 Under **Settings > Browsing & scanning** both options start enabled.
 
-- **Find product links automatically** downloads the directory when needed, reusing a validated copy for 24 hours or while offline. Matching runs locally. GitHub Pages receives a normal request for the same file from everyone. No package hashes, filenames, library paths, receipts or API keys are sent to it. Toolbox saves matches directly in records without a product URL. Removing the last product link opts that record out. Use **Fetch store links** to restore a match.
+- **Find product links automatically** reads a small [prefix list](https://rycia.github.io/vpm/package-links/prefixes.txt) from GitHub Pages. For each possible match, Toolbox requests just that SHA-256 file. **GitHub can see your IP address and the full hash in each requested filename.** A matching hash can identify the product. Files with no matching prefix generate no individual request. Toolbox sends no package bytes, local paths, API keys or receipts to GitHub. Turn this setting off to disable automatic directory requests. **Fetch store links** still works on demand and uses the same request format.
+- The index and matching records stay in memory for up to 24 hours or until a Unity script reload. **Fetch store links** requests fresh data. Product links you keep, including automatic matches, remain in your local product records. Removing the final product link opts that location out of automatic matching. Offline, saved links and ordinary duplicate detection continue to work. Toolbox 1.5 may have left a generated directory cache on disk. This version ignores it.
 - **Fill blank fields after import** uses matched product URLs and your configured connections after a successful import to add missing links and text. Existing values are preserved. Turn this option off to keep store requests manual. For imports started outside Toolbox, Unity can report only a name. Toolbox requires one matching library package and an exact installed-file check. Partial imports and ambiguous names can be skipped. Open Toolbox in the same Unity session to process pending matches.
 
 The first scan reads archive bytes in the background. Allow extra time on large libraries. Later scans reuse SHA-256 values for unchanged paths, sizes and modification times. **Rebuild index** recomputes them. Repacking or editing a file changes its hash. Extract ZIP downloads to expose their `.unitypackage` files. A missing match simply means you can add the URL by hand.
+
+### Maintaining the public directory
+
+In a checkout of [Rycia/vpm](https://github.com/Rycia/vpm), use PowerShell 7 to add a verified direct listing. Each record in `docs/package-links/` is named after the SHA-256 of the exact archive. Only associate storefronts selling the same product. Exclude personalized copies, unrelated bundles, dependencies and separate add-ons.
+
+```powershell
+./scripts/Add-PackageLinks.ps1 -Package 'D:\Downloads\Item-v1.unitypackage' -Url 'https://jinxxy.com/Shop/Item'
+$previous = (Get-FileHash -LiteralPath 'D:\Downloads\Item-v1.unitypackage').Hash.ToLowerInvariant()
+./scripts/Add-PackageLinks.ps1 -Package 'D:\Downloads\Item-v2.unitypackage' -LinkVersions -LinkedHash $previous
+```
+
+**LinkVersions** is explicit. It synchronizes verified purchase links and reciprocal version references across that group. Leave it off for independent packages. Review the changed JSON files and `prefixes.txt` together before publishing to GitHub Pages. The VPM package needs no rebuild for directory-only edits. The legacy `package-links.json` exists for 1.5 clients only.
 
 ### Descriptions and Markdown
 
@@ -274,7 +287,7 @@ Products tagged **NSFW** are hidden by default, including from related products 
 
 ## Grouping and paths
 
-Locations with identical complete sets of package SHA-256 hashes can share one card even if their filenames and creators differ. Two different sets that share a bonus file stay separate under this rule. Files remain in place. Explicit splits and **Keep this product separate** take precedence.
+Locations with identical complete sets of package SHA-256 hashes can share one card even if their filenames and creators differ. Explicitly linked releases of the same package also group together once matched. The package row shows the number of known versions. Only your local files can be imported. A shared purchase page or bonus archive alone does not establish that two releases belong together. Files remain in place. Explicit splits and **Keep this product separate** take precedence.
 
 Identical nonempty product titles and main creators form one listing across folders, ignoring capitalization and surrounding spaces. Each original record retains its own ID, package files, metadata and avatar associations. Use **Edit Mode > Merge / split > Matching title** to give differently named variants a shared title for matching. Original names remain intact. For example, a product titled “Cape for Base A” can use “Cape” as its matching title. A blank matching title uses the displayed product name. Use **Keep this product separate** on a location to opt out. **Information** lets you edit individual grouped locations. Manually split package records remain separate.
 

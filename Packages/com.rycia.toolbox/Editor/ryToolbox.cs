@@ -180,7 +180,7 @@ namespace Rycia.Toolbox
                         .GroupBy(p=>p.Signature).ToDictionary(g=>g.Key,g=>g.First());
                     foreach (var p in result.parts.SelectMany(i=>i.packages))
                         if (!rebuild && known.TryGetValue(p.Signature,out var source))
-                        { p.sha256=source.sha256; p.inspection=source.inspection; p.status=source.status; p.exact=source.exact; p.report=source.report; }
+                        { p.sha256=source.sha256; p.versionGroup=settings.lookupPackageLinks?source.versionGroup:null; p.inspection=source.inspection; p.status=source.status; p.exact=source.exact; p.report=source.report; }
                     tree=null; branches=null; documents.Clear(); viewer.Dispose();
                     if (root!=null) result.placeholders.AddRange(scan.placeholders.Where(p=>!Under(p.Folder,root)));
                     scan=result;

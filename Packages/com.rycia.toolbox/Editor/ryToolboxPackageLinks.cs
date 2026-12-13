@@ -53,13 +53,15 @@ namespace Rycia.Toolbox
         sealed class Fingerprints
         {
             public readonly CancellationTokenSource stop=new();
-            public readonly ConcurrentQueue<(Package package,string hash)> ready=new();
+            public readonly ConcurrentQueue<(Package package,string hash,string group)> ready=new();
             public volatile string status="Checking package hashes";
             public PackageLinks directory;
             public Task work;
             public double updateAt;
             public int skipped;
             public HashSet<long> possibleDuplicates;
+            public readonly HashSet<Part> pending=new();
+            public readonly HashSet<Package> checkedFiles=new();
         }
         Fingerprints fingerprints;
         Package verifyExternal;
@@ -74,8 +76,9 @@ namespace Rycia.Toolbox
             var packages=scan.parts.Where(p=>!p.unavailable).SelectMany(p=>p.packages)
                 .GroupBy(p=>p.size).OrderByDescending(g=>g.Count()).SelectMany(g=>g).ToArray();
             if (packages.Length==0) return;
-            bool lookup=settings.lookupPackageLinks && packages.Any(p=>!p.owner.data.skipAutoLinks &&
-                !p.owner.data.links.Any(l=>l.type=="Product" && !string.IsNullOrWhiteSpace(l.url)));
+            bool lookup=settings.lookupPackageLinks;
+            var eligible=new HashSet<Package>(packages.Where(p=>!p.owner.data.skipAutoLinks &&
+                (!p.info.nsfw || filter.ShowAdult) && filter.Allowed(catalog.Find(p.owner.data.id))));
             var sizes=packages.GroupBy(p=>p.size).Where(g=>g.Skip(1).Any()).Select(g=>g.Key);
             var job=fingerprints=new Fingerprints { possibleDuplicates=new HashSet<long>(sizes) };
             if (!lookup) packages=packages.Where(p=>job.possibleDuplicates.Contains(p.size)).ToArray();
@@ -90,7 +93,9 @@ namespace Rycia.Toolbox
                     try
                     {
                         string hash=force?PackageLinks.Digest(p,token,true):p.sha256??PackageLinks.Digest(p,token);
-                        if (hash!=null) job.ready.Enqueue((p,hash)); else job.skipped++;
+                        if (hash==null) { job.skipped++; continue; }
+                        var record=eligible.Contains(p)?job.directory?.Resolve(hash,token):null;
+                        job.ready.Enqueue((p,hash,record?.VersionKey(hash)));
                     }
                     catch (IOException) { job.skipped++; }
                     catch (UnauthorizedAccessException) { job.skipped++; }
@@ -103,23 +108,29 @@ namespace Rycia.Toolbox
             if (job==null || (!job.work.IsCompleted && now<job.updateAt)) return;
             job.updateAt=now+4;
             bool done=job.work.IsCompleted, changed=false;
-            var found=new HashSet<Part>();
+            var found=job.pending;
             while (job.ready.TryDequeue(out var entry))
             {
                 var p=entry.package;
                 if (!p.Current()) continue;
+                if (p.versionGroup!=entry.group) { p.versionGroup=entry.group; changed=true; }
                 if (p.sha256!=entry.hash)
                 {
                     changed|=p.sha256!=null || job.possibleDuplicates.Contains(p.size);
                     p.sha256=entry.hash;
                 }
-                if (job.directory!=null) found.Add(p.owner);
+                if (job.directory!=null) { job.checkedFiles.Add(p); found.Add(p.owner); }
             }
-            foreach (var part in found)
+            foreach (var part in found.ToArray())
             {
-                var hashes=part.packages.Where(p=>!p.info.nsfw || filter.ShowAdult).Select(p=>p.sha256).ToArray();
-                if (part.data.skipAutoLinks || part.data.links.Any(l=>l.type=="Product" && !string.IsNullOrWhiteSpace(l.url)) || !filter.Allowed(catalog.Find(part.data.id)) ||
-                    (!done && hashes.Contains(null)) || !job.directory.Lookup(hashes).Any()) continue;
+                var hashes=part.packages.Where(p=>job.checkedFiles.Contains(p) && (!p.info.nsfw || filter.ShowAdult)).Select(p=>p.sha256).ToArray();
+                if (part.data.skipAutoLinks || part.data.links.Any(l=>l.type=="Product" && !string.IsNullOrWhiteSpace(l.url)) ||
+                    !filter.Allowed(catalog.Find(part.data.id))) { found.Remove(part); continue; }
+                // A cached SHA can predate this lookup. Wait until all files in this location
+                // have been checked, so a first match cannot suppress later product links.
+                if (!done && part.packages.Any(p=>!job.checkedFiles.Contains(p))) continue;
+                found.Remove(part);
+                if (!job.directory.Lookup(hashes).Any()) continue;
                 var copy=Store.Copy(part.data);
                 if (job.directory.Append(copy,hashes,true)>0 &&
                     TrySave(copy)) { part.data=copy; changed=true; }
@@ -168,6 +179,7 @@ namespace Rycia.Toolbox
                 var hash=PackageLinks.Digest(p,token,true);
                 if (hash==null) return null;
                 var directory=PackageLinks.Load(false,token);
+                if (directory.Resolve(hash,token)==null) return null;
                 var urls=directory.Lookup(new[]{hash}).ToArray();
                 if (urls.Length==0) return null;
                 int added=directory.Append(copy,new[]{hash},false);
@@ -203,11 +215,12 @@ namespace Rycia.Toolbox
             Begin("Fetching store links",token=>{
                 var directory=PackageLinks.Load(true,token);
                 var hashes=packages.Select(p=>PackageLinks.Digest(p,token,true)).Where(h=>h!=null).ToArray();
+                foreach (var hash in hashes.Distinct()) directory.Resolve(hash,token);
                 return ()=>{
                     if (edit!=draft) return;
                     int count=directory.Append(draft,hashes,false);
                     if (count>0) { draft.skipAutoLinks=false; Changed(); }
-                    Info((directory.stale?"Directory offline. ":"")+(directory.Count==0?"No cached directory available.":
+                    Info((directory.stale?"Directory offline. ":"")+(directory.stale && directory.Count==0?"Try again when connected.":
                         count>0?$"Added {count} product links to the draft. Save to keep them.":
                         directory.Lookup(hashes).Any()?"All matching product links are already listed.":"No matching packages found."));
                 };
