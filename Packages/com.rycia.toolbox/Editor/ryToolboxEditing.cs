@@ -306,6 +306,7 @@ namespace Rycia.Toolbox
                         foreach (var group in Filter.Groups(settings,map).Where(g=>g.Key is "Custom" or "Features" or "Platforms" or "Rendering" or "Library"))
                             foreach (string tag in group.Value)
                             {
+                                if (group.Key=="Library" && tag==Filter.StoreLinks) continue;
                                 var tags=Split(d.tags).ToList();
                                 bool Matches(string text)=>CI.Equals(map.Key(text),tag);
                                 bool has=tags.Any(Matches);

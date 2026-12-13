@@ -372,7 +372,7 @@ namespace Rycia.Toolbox
             scan.parts.Add(part);
             var groups=Options();
             Expect(groups["Product type"].SequenceEqual(new[]{"Avatars"}) && groups["Compatibility"].SequenceEqual(new[]{"Avatars only"}) &&
-                groups["Library"].SequenceEqual(new[]{"Recently Added"}),"Sidebar uses actual categories independently of search, scope and same-name tags");
+                groups["Library"].SequenceEqual(new[]{"Recently Added",Filter.StoreLinks}),"Sidebar uses actual categories independently of search, scope and same-name tags");
             Expect(groups["Available from"].SequenceEqual(new[]{"Booth"}) && groups["Acquired from"].Length==0,
                 "Sidebar keeps store sources separate from purchases");
             Expect(groups["Custom"].SequenceEqual(new[]{"Handmade","Stitched"}) && groups["Features"].SequenceEqual(new[]{"PhysBones"}) &&
@@ -397,6 +397,59 @@ namespace Rycia.Toolbox
                 groups["Product type"].Length==0,"Sidebar can reveal a hidden product without exposing its private tags");
             filter.Cycle(Filter.Content,"Suggestive");
             Expect(Options()["Custom"].SequenceEqual(new[]{"Stitched"}),"Sidebar restores allowed product tags");
+        }
+
+        static void CheckStoreLinks(string dir)
+        {
+            var settings=new Settings();
+            var scan=new Scan();
+            var catalog=new Catalog();
+            var filter=new Filter {scope="All"};
+            Product Add(string name)
+            {
+                var p=new Product {name=name,file=Path.Combine(dir,name+".assetinfo")};
+                scan.parts.Add(new Part { data=p });
+                return p;
+            }
+            var missing=Add("Missing");
+            missing.sources="Jinxxy";
+            missing.tags="Store Links";
+            missing.purchases.Add(new Purchase {platform="Booth"});
+            foreach (var type in new[]{"Creator","Documentation","License","Other"})
+                missing.links.Add(new Link {type=type,url="https://example.org/page"});
+            missing.links.Add(new Link {url=" "});
+            missing.links.Add(new Link {url="malformed address"});
+            missing.favorite=true;
+            var single=Add("Direct");
+            var merged=Add("Merged");
+            var child=Add("Secondary");
+            merged.merged.Add(child.id);
+            catalog.Build(scan,settings);
+            Expect(filter.SidebarGroups(catalog,settings)["Library"].Contains(Filter.StoreLinks),
+                "Store Links filter remains usable when every listing is missing links");
+            single.links.Add(new Link {url="jinxxy.com/Shop/Item"});
+            child.links.Add(new Link {url="https://custom.example.org/product"});
+            catalog.Build(scan,settings);
+            string Matches()=>string.Join(",",filter.Results(catalog,new Dictionary<string,long>()).Select(i=>i.Data.name).OrderBy(n=>n));
+            void Cycle()=>filter.Cycle("Library",Filter.StoreLinks);
+            Cycle();
+            Expect(Matches()=="Direct,Merged","Positive Store Links includes custom shops and secondary merged locations");
+            filter.Cycle("Library","Favorites");
+            Expect(Matches()=="","Store Links narrows other attributes independently");
+            filter.Remove("Library|Favorites");
+            Cycle();
+            Expect(Matches()=="Missing","Negative Store Links ignores purchases, tags, other references and malformed URLs");
+            filter=Store.Parse<Filter>(Store.Json(filter));
+            filter.Restore(false,settings);
+            Expect(Matches()=="Missing","Negative Store Links survives preference reload");
+            missing.links.Add(new Link {url="https://booth.pm/items/12345"});
+            catalog.Build(scan,settings);
+            Expect(Matches()=="","Store Links updates after saving a product link");
+            child.links.Clear();
+            catalog.Build(scan,settings);
+            Expect(Matches()=="Merged","Store Links detects removal of the last merged product link");
+            Cycle();
+            Expect(Matches()=="Direct,Merged,Missing","Neutral Store Links returns linked and unlinked products");
         }
 
         static void CheckTagRules(string dir)
@@ -1056,6 +1109,7 @@ namespace Rycia.Toolbox
             CheckSidebar(dir);
             CheckPlatformTags(dir);
             CheckTagRules(dir);
+            CheckStoreLinks(dir);
             CheckGrouping(dir);
             if (args.Length>2) CheckRealVariants(args.Skip(2).ToArray());
             string library=Directory.CreateDirectory(Path.Combine(dir,"Products")).FullName;

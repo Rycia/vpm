@@ -20,6 +20,7 @@ namespace Rycia.Toolbox
         public HashSet<string> tags = new(CI);
         public string search, status, dependency, installed, license;
         public bool update;
+        public bool HasStoreLinks {get;private set;}
         public string[] warnings=Array.Empty<string>();
         public bool Sensitive=>Array.IndexOf(warnings,Filter.Adult)>=0;
         public bool Flashing=>Array.IndexOf(warnings,Filter.Flashing)>=0;
@@ -124,6 +125,8 @@ namespace Rycia.Toolbox
         public void Index(Catalog catalog)
         {
             tags.Clear();
+            // Product references can also point to shops without a metadata provider.
+            HasStoreLinks=parts.Any(p=>p.data.links.Any(l=>l.type=="Product" && StoreLink.Web(l.url)!=""));
             var map=catalog.tagMap;
 
             tags.Add(main.Category);
@@ -403,6 +406,7 @@ namespace Rycia.Toolbox
 
     internal sealed class Filter
     {
+        public const string StoreLinks="Store Links";
         public const string Content="Content Warnings", Adult="NSFW", AdultKey=Content+"|"+Adult, Flashing="Epileptic";
         public static readonly string[] Warnings={Adult,Flashing,"Suggestive","Horror","Violent"};
         public static bool DefaultVisible(string tag)=>tag is Flashing or "Horror";
@@ -444,7 +448,7 @@ namespace Rycia.Toolbox
                 ["Installation"]=Split("In Project,Not In Project,Installed but modified,Partially installed,Installation unknown").ToArray(),
                 ["Versions"]=Split("Update Available,Installed Version Unknown").ToArray(),
                 ["Dependencies"]=Split("Dependencies Met,Dependencies Missing,Dependencies Unknown").ToArray(),
-                ["Library"]=Split("Free,Paid,Favorites,Recently Added,Source Files Included,Documentation Included,Archived,Deprecated,Missing Files,Requires Setup").ToArray(),
+                ["Library"]=Split("Free,Paid,Favorites,Recently Added,Source Files Included,Documentation Included,Archived,Deprecated,Missing Files,Requires Setup").Append(StoreLinks).ToArray(),
             };
             groups["Features"]=groups["Features"].Select(map.Key).Distinct(CI)
                 .Except(groups["Platforms"].Concat(groups["Rendering"]),CI).ToArray();
@@ -612,6 +616,8 @@ namespace Rycia.Toolbox
                 foreach (var part in item.parts)
                     if (!string.IsNullOrWhiteSpace(part.data.tags)) manual.UnionWith(Split(part.data.tags).Select(catalog.tagMap.Key));
             }
+            // The negative filter is useful even when every visible product lacks a link.
+            if (categories.Count>0) tags.Add(StoreLinks);
             manual.ExceptWith(groups.Values.SelectMany(g=>g));
             groups["Custom"]=groups["Custom"].Concat(manual.OrderBy(t=>t,CI)).ToArray();
 
@@ -631,6 +637,7 @@ namespace Rycia.Toolbox
 
         private bool Has(Listing item,string group,string tag)
         {
+            if (group=="Library" && tag==StoreLinks) return item.HasStoreLinks;
             if (group=="Compatibility") return item.main.Compatibility==tag;
             if (group=="Licensing") return item.license==tag;
             if (group=="Dependencies") return item.dependency==tag;
@@ -646,9 +653,14 @@ namespace Rycia.Toolbox
         {
             var target=scope=="Auto" ? catalog.project : scope;
             var included=Warnings.Where(tag=>WarningState(tag)>0).ToArray();
-            // Each performance target is independent. Two positive targets require both ranks.
+            // Link presence and each performance target narrow other selections independently.
+            static string Criterion(string group,string tag)
+            {
+                if (group=="Library" && tag==StoreLinks) return StoreLinks;
+                return group=="Performance" && Performance.TryGetValue(tag,out var rule) ? rule.target : "";
+            }
             var groups=states.Select(x=>(key:x.Key.Split(new[]{'|'},2),state:x.Value)).Where(x=>x.key.Length==2)
-                .GroupBy(x=>(name:x.key[0],target:x.key[0]=="Performance" && Performance.TryGetValue(x.key[1],out var rule) ? rule.target : "")).ToArray();
+                .GroupBy(x=>(name:x.key[0],target:Criterion(x.key[0],x.key[1]))).ToArray();
             var tokens=Titles.Tokens(query);
             bool Matches(Listing item)
             {

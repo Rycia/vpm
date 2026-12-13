@@ -507,6 +507,8 @@ namespace Rycia.Toolbox
                     if (warning) value=filter.WarningState(tag);
                     string tip=warning
                         ? Filter.WarningText(tag)+"\n− Hide   · Show alongside other results   + Match this warning"
+                        : group.Key=="Library" && tag==Filter.StoreLinks
+                            ? "Checks References → Product across all merged locations.\n+ Has a product link   − Missing product links   · Any"
                         : group.Key=="Performance" ? TitleFor(tag)+"\nSelect one rank per platform. Different platforms must all match."
                         : TitleFor(tag)+"  ·  Include → Exclude → Neutral";
                     var old=GUI.backgroundColor;
