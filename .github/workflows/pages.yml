@@ -18,14 +18,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check releases and package references
         run: python3 scripts/Build-Site.py
       - name: Check listing JavaScript
         run: node --check site/listing.js
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: dist/pages
@@ -44,7 +44,7 @@ jobs:
       group: github-pages
       cancel-in-progress: false
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deploy
         with:
           # GitHub sometimes needs more than ten minutes to sync the per-hash files.
