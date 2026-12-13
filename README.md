@@ -1,6 +1,6 @@
 # Rycia
 
-One shared VPM repository for Rycia’s public Unity editor packages.
+[Browse Rycia’s VPM repository](https://rycia.github.io/vpm/) to install Unity editor tools, read the guides or download a specific version.
 
 **Repository URL**
 

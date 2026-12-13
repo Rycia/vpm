@@ -1,49 +1,96 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Add Rycia's public Unity packages to ALCOM or VRChat Creator Companion.">
-<title>Rycia · Unity packages</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#10131c;color:#ebefff;font:17px/1.6 system-ui,sans-serif}
-main{width:min(42rem,90%);margin:10vh auto}small{color:#85ded3;font-weight:650;letter-spacing:.12em}
-h1{font-size:clamp(3rem,10vw,5rem);letter-spacing:-.06em;margin:.1em 0;line-height:1.2}
-p{color:#bec6dc}a{color:#93e6de;text-underline-offset:4px}section{margin-top:2.5rem;border-top:1px solid #333a51;padding-top:1rem}
-code{overflow-wrap:anywhere;font-size: .94em}button,.install{font:inherit;display:inline-block;border:1px solid #424861;color:inherit;background:#202536;border-radius:8px;padding:.55em 1em;cursor:pointer;text-decoration:none;margin:.35em .5em .35em 0}
-.install{background:#92e7d9;color:#112729;border-color:transparent;font-weight:600}button:hover,.install:hover{filter:brightness(1.16)}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rycia’s VPM Repository</title>
+  <meta name="description" content="Install Rycia’s Toolbox and Package Exporter for Unity with VRChat Creator Companion or ALCOM. Browse releases, documentation and downloads.">
+  <meta name="theme-color" content="#0b0d14">
+  <meta property="og:image" content="https://rycia.github.io/vpm/cyber-running.webp">
+  <link rel="icon" href="rycia.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="listing.css">
+  <script defer src="listing.js"></script>
 </head>
 <body>
-<main>
-<small>UNITY PACKAGES &nbsp; / &nbsp; VPM</small>
-<h1>Rycia</h1>
-<p>Add this repository once in ALCOM or VRChat Creator Companion. Then manage your project and choose a package from the Rycia source.</p>
-<p><a href="index.json"><code id="url">https://rycia.github.io/vpm/index.json</code></a></p>
-<a class="install" href="vcc://vpm/addRepo?url=https%3A%2F%2Frycia.github.io%2Fvpm%2Findex.json">Add repository</a>
-<button id="copy">Copy URL</button>
-<section>
-<h2>Rycia's Package Exporter</h2>
-<p>Save export rules for each product. Pick up new files automatically, keep source files out and see which prefab or material needs a dependency you excluded.</p>
-<p>Review locked materials before sharing. Recognized shader caches stay out by default. Use <code>&lt;version&gt;</code> to number each release and optionally generate installation instructions.</p>
-<p>Open <strong>Rycia → Package Exporter</strong> in Unity.</p>
-<p>Unity 2022.3 or later · No VRChat SDK required</p>
-<a href="https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md#your-first-export">Make your first export</a> &nbsp; · &nbsp; <a href="https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md#check-for-locked-shaders">Shader checks</a>
-</section>
-<section>
-<h2>Rycia's Toolbox</h2>
-<p>Organize your local asset library, preview packages and check what’s installed before importing. Start in <strong>Rycia → Toolbox</strong>.</p>
-<p>Windows · Unity 2022.3 or later</p>
-<a href="https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.toolbox/Documentation~/Toolbox.md">User guide</a> &nbsp; · &nbsp; <a href="https://github.com/Rycia/vpm">GitHub</a>
-</section>
-</main>
-<script>
-const button=document.getElementById('copy');
-button.onclick=async()=>{
-  try{await navigator.clipboard.writeText(document.getElementById('url').textContent);button.textContent='Copied'}
-  catch{button.textContent='Select the URL above'}
-  setTimeout(()=>button.textContent='Copy URL',2500);
-};
-</script>
+  <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6c-2-2-6-2-10-2v14c4 0 8 0 10 2 2-2 6-2 10-2V4c-4 0-8 0-10 2Zm0 0v14"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 20V12l9-5m-9 5L3 7"/></symbol>
+    <symbol id="toolbox" viewBox="0 0 32 32"><path d="M10 10V7q0-2 2-2h8q2 0 2 2v3M3 17v8q0 2 2 2h22q2 0 2-2v-8"/><rect x="2" y="10" width="28" height="8" rx="2"/><path d="M10 16v5m12-5v5"/></symbol>
+    <symbol id="export" viewBox="0 0 32 32"><path d="m15 4-12 6v13l12 6 12-6v-8M3 10l12 6 4-2m-4 2v13M9 7l7 3.5M20 12 29 3m-8 0h8v8"/></symbol>
+  </svg>
+  <header>
+    <a class="brand" href="./"><img src="rycia.svg" alt="" width="35" height="35">Rycia</a>
+    <nav>
+      <button class="subtle" id="instructions"><svg><use href="#book"/></svg>Install guide</button>
+      <a href="https://github.com/Rycia/vpm">GitHub<svg><use href="#external"/></svg></a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <img src="cyber-running.webp" alt="Rycia in a neon city, illustrated by Arankay" fetchpriority="high" width="3000" height="1000">
+      <div class="intro">
+        <div class="eyebrow">Unity editor tools</div>
+        <h1>Rycia’s VPM</h1>
+        <p>Add this repository to VRChat Creator Companion or ALCOM to install and update my Unity packages.</p>
+        <div class="actions">
+          <a class="button accent" href="vcc://vpm/addRepo?url=https%3A%2F%2Frycia.github.io%2Fvpm%2Findex.json"><svg><use href="#plus"/></svg>Add to VCC</a>
+          <button class="button" data-copy="url" title="https://rycia.github.io/vpm/index.json"><svg><use href="#copy"/></svg><span aria-live="polite">Copy URL</span></button>
+        </div>
+      </div>
+    </section>
+    <section aria-labelledby="heading">
+      <div class="tools">
+        <h2 id="heading">Packages <span id="count"></span></h2>
+        <label><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="search" type="search" placeholder="Search packages…" aria-label="Search packages" disabled>
+        </label>
+      </div>
+      <div id="packages"></div>
+      <p id="status" role="status"></p>
+      <noscript>Enable JavaScript to browse versions or open the <a href="https://github.com/Rycia/vpm#rycia">package guides on GitHub</a>.</noscript>
+    </section>
+  </main>
+  <footer><span>Banner art by Arankay</span><a href="https://github.com/Rycia/vpm/issues">Report an issue <svg><use href="#external"/></svg></a></footer>
+  <template id="card">
+    <article>
+      <div class="title"><div class="icon"><svg><use/></svg></div><div><h3></h3><code></code></div></div>
+      <p></p>
+      <div class="meta"><span class="version"></span><span class="unity"></span><span class="platform"></span></div>
+      <div class="links">
+        <a class="guide"><svg><use href="#book"/></svg>Documentation</a>
+        <button class="subtle details">Package details <svg><use href="#arrow"/></svg></button>
+      </div>
+    </article>
+  </template>
+  <dialog id="help" aria-labelledby="how">
+    <button class="close subtle" aria-label="Close"><svg><use href="#close"/></svg></button>
+    <h2 id="how">Install packages</h2>
+    <p>Use <strong>Add to VCC</strong> and confirm the Rycia repository in your package manager. If the app doesn’t open, copy this URL.</p>
+    <div class="copyrow"><input id="url" aria-label="Repository URL" value="https://rycia.github.io/vpm/index.json" readonly><button data-copy="url" class="button"><svg><use href="#copy"/></svg><span aria-live="polite">Copy URL</span></button></div>
+    <h3>VRChat Creator Companion</h3>
+    <p>Open Settings → Packages → Add Repository. Paste the URL, choose Add and confirm the listing.</p>
+    <h3>ALCOM</h3>
+    <p>Open Repositories → Add Repository. Paste the URL and confirm the Rycia source.</p>
+    <h3>In your project</h3>
+    <p>Manage your project, find the package and install it. In Unity, open the <strong>Rycia</strong> menu to start using the tool.</p>
+  </dialog>
+  <dialog id="package" aria-labelledby="name">
+    <button class="close subtle" aria-label="Close"><svg><use href="#close"/></svg></button>
+    <h2 id="name"></h2>
+    <code id="identifier"></code>
+    <p id="description"></p>
+    <div class="actions"><select id="versions" aria-label="Package version"></select>
+      <a class="button accent" id="zip"><svg><use href="#download"/></svg>Download ZIP</a></div>
+    <div id="requirements"></div>
+    <details><summary>Dependencies</summary><dl></dl></details>
+    <details><summary>SHA-256 checksum</summary><code id="hash"></code></details>
+    <div class="links"><a id="documentation">Documentation <svg><use href="#external"/></svg></a><a id="source">Source <svg><use href="#external"/></svg></a></div>
+  </dialog>
 </body>
 </html>
