@@ -39,6 +39,8 @@ namespace Rycia.Toolbox
             "Currency"=>"Currency for this purchase, such as USD or JPY.",
             "Reference"=>"Optional receipt or order ID. Stored in the local sidecar.",
             "Variant or purchase"=>"Identify the package or order this key belongs to.",
+            "Purchase license"=>"The license tier for this purchase. Leave blank if unspecified. This does not change the product’s usage permissions.",
+            "Purchase note"=>"Optional private context for this purchase, such as who supplied it and for which commission.",
             "Kind"=>"Choose where this link should appear in the product information.",
             "URL" or "Source URL"=>"Web address to open on demand, such as https://example.com/product",
             "Title"=>"Label shown for the tutorial in the product gallery.",

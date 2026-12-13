@@ -175,8 +175,8 @@ namespace Rycia.Toolbox
                         foreach (var detail in p.report.details) Text(detail);
                 }
                 Text(v.notes); Text(p.problem);
-                if (v.dependencies.Count>0)
-                    Text(string.Join("  ·  ",v.dependencies.Where(d=>catalog.Find(d.id)==null || VisibleProduct(d.id)!=null).Select(d=>First(d.name,catalog.Find(d.id)?.Data.name,d.package,"Dependency")+"  "+catalog.Check(d))));
+                if (p.requirements.dependencies.Count>0)
+                    Text(string.Join("  ·  ",p.requirements.dependencies.Where(d=>catalog.Find(d.id)==null || VisibleProduct(d.id)!=null).Select(d=>First(d.name,catalog.Find(d.id)?.Data.name,d.package,"Dependency")+"  "+catalog.Check(d))));
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (Button("Reveal")) Reveal(p.path);
@@ -247,8 +247,10 @@ namespace Rycia.Toolbox
         }
         void Dependencies()
         {
-            Heading(page.dependency);
-            Text("Only recorded requirements count toward status. Archive references are suggestions until reviewed.");
+            Heading("Product · "+page.dependency);
+            Text("Required packages from exported guides and local edits count toward status. Archive references are suggestions.");
+            if (page.packages.Count>0)
+                versionFilter=Choice(versionFilter,new[]{"All versions"}.Concat(page.packages.Select(p=>First(p.info.version,"Unknown"))));
             void Requirement(Dependency d)
             {
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
@@ -256,15 +258,31 @@ namespace Rycia.Toolbox
                 if (item!=null && !filter.Allowed(item)) return;
                 Text(First(d.name,item?.Data.name,d.package,"Unresolved product")+"  "+d.range+"  ·  "+catalog.Check(d)+(d.optional?"  ·  Optional":""));
                 if (item!=null) ProductButton(item,"Open");
+                if (d.package!="")
+                    Text(d.package+(catalog.registry.TryGetValue(d.package,out var installedVersion)?"  ·  Project "+installedVersion:""));
                 foreach (var alt in Split(d.alternatives))
-                    if (catalog.Find(alt)!=null) ProductButton(catalog.Find(alt),"OR"); else Text("OR  "+alt);
+                    if (catalog.Find(alt)!=null) ProductButton(catalog.Find(alt),"OR"); else Text("OR  "+alt+(catalog.registry.TryGetValue(alt,out var otherVersion)?"  ·  Project "+otherVersion:""));
                 Text(d.variants); Text(d.notes); LinkButton("Source",d.url);
             }
             foreach (var d in page.Requirements) Requirement(d);
+            foreach (var orphan in page.parts.SelectMany(part=>part.guides).Where(g=>!page.packages.Any(p=>p.requirements.guide==g || p.requirements.list==g)))
+            {
+                if (versionFilter!="All versions" && !PackageRequirements.Same(versionFilter,orphan.version)) continue;
+                Heading("Unmatched export · "+orphan.stem);
+                GuideDetails(orphan.guide==""?null:orphan,orphan.list==""?null:orphan,"");
+                foreach (var d in orphan.entries) Requirement(d);
+            }
             foreach (var p in page.packages)
             {
-                if (p.info.dependencies.Count>0) Heading(Path.GetFileName(p.path));
-                foreach (var d in p.info.dependencies) Requirement(d);
+                if (versionFilter!="All versions" && First(p.info.version,"Unknown")!=versionFilter) continue;
+                var set=p.requirements;
+                Heading(Path.GetFileName(p.path));
+                GuideDetails(set.guide,set.list,p.info.version);
+                if (set.prior!=null) Text("Using file requirements from "+Path.GetFileName(set.prior.path));
+                if (set.rules!=null && !PackageRequirements.Same(set.rules.version,p.info.version))
+                    Text("Using dependency changes from version "+set.rules.version);
+                foreach (var d in set.dependencies) Requirement(d);
+                if (set.dependencies.Count==0) Text(set.guide==null?"No package requirements recorded.":"No additional requirements for this package.");
                 if (p.inspection==null) continue;
                 if (p.inspection.declared.Count>0)
                 {
@@ -297,24 +315,26 @@ namespace Rycia.Toolbox
                 Text(d.sources);
                 if (d.storeFacts.Count>0 && Fold("stores"+d.id,"Compare store information"))
                     foreach (string field in Fields(d)) Compare(d,field,false);
-                foreach (var link in d.links) LinkButton(link.type+"  ·  "+link.platform,link.url);
+                foreach (var link in d.links) LinkButton(link.type+"  ·  "+link.platform,First(StoreLink.Web(link.url),link.url));
                 if (d.purchases.Count>0 && Fold("purchase"+d.id,"Acquisition history"))
                     foreach (var p in d.purchases)
                     {
-                        Text($"{p.platform}   {p.date}   {p.price} {p.currency}   {p.reference}");
+                        Text(string.Join("  ·  ",new[]{p.platform,p.date,p.gift?"Gift":"",p.tier==""?"":p.tier+" license",
+                            p.price==""?"":(p.price+" "+p.currency).Trim(),p.reference}.Where(x=>!string.IsNullOrWhiteSpace(x))));
+                        Text(p.note);
                         PurchaseFiles(p,false);
                     }
                 if (d.notes!="") { Heading("Notes"); Text(d.notes); }
                 if (Fold("license"+d.id,"Licensing"))
                 {
-                    Text(d.licenseType);
+                    Text(RyciaShop.LicenseName(d));
                     Text(string.Join("  ·  ",new[]{d.commercialUse,d.publicUploads,d.licenseLabels}.Where(t=>t!="")));
                     foreach (var key in d.keys) { Text(key.association); KeyGUI(key,false); }
                     if (part.candidates.Any(f=>!d.keys.Any(k=>k.source==part.Rel(f)) && !d.ignoredKeys.Contains(part.Rel(f)))) Text("Possible key detected. Confirm or ignore it in Edit Mode.");
                     foreach (var doc in part.licenses) Document(doc);
                     if (d.terms!="") { Heading("Recorded terms"); Text(d.terms); }
                     if (d.licenseNotes!="") { Heading("Your licensing notes"); Text(d.licenseNotes); }
-                    LinkButton("Licensing terms",d.licenseUrl);
+                    LinkButton("Licensing terms",RyciaShop.LicenseTerms(d));
                 }
                 if (part.docs.Count+d.documents.Count>0 || d.documentation!="")
                 {

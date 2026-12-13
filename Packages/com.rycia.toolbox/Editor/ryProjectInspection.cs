@@ -183,7 +183,7 @@ namespace Rycia.Toolbox
             listing.Index(catalog);
             if (inspectionQueue.Count==0)
             {
-                foreach (var item in catalog.items.Where(i=>i.Requirements.Any() || i.packages.Any(pkg=>pkg.info.dependencies.Count>0))) item.Index(catalog);
+                foreach (var item in catalog.items.Where(i=>i.Requirements.Any() || i.packages.Any(pkg=>pkg.requirements.dependencies.Count>0))) item.Index(catalog);
                 Results(false);
             }
             Repaint();

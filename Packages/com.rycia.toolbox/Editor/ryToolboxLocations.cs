@@ -24,6 +24,49 @@ namespace Rycia.Toolbox
             if (Button(show ? "Hide" : "Reveal")) { if (show) revealed.Remove(key); else revealed.Add(key); }
             if (Button("Copy License Key","Copy to the system clipboard")) EditorGUIUtility.systemCopyBuffer=key.value;
         }
+        [NonSerialized] string imageAddress="";
+        readonly Dictionary<string,GalleryDownload> pendingImages=new(CI);
+        readonly Dictionary<string,Texture2D> pendingPreviews=new(CI);
+        void ClearDownloads()
+        {
+            foreach (var texture in pendingPreviews.Values) DestroyImmediate(texture);
+            pendingPreviews.Clear();
+            pendingImages.Clear();
+        }
+        bool SaveWithImages()
+        {
+            try { return GalleryDownload.Save(editingPart.Folder,pendingImages.Values,()=>TrySave(edit)); }
+            catch { Warn("Could not write the gallery image. Check the product folder and available disk space."); return false; }
+        }
+        void FetchImage()
+        {
+            string address=imageAddress;
+            var draft=edit;
+            var limits=settings.limits;
+            Begin("Downloading gallery image",token=>{
+                try
+                {
+                    var item=GalleryDownload.Fetch(address,limits,token);
+                    return ()=>{
+                        if (edit!=draft) return;
+                        if (pendingImages.Values.Sum(x=>x.bytes.Length)+item.bytes.Length>64<<20)
+                        { Info("Save the current gallery before adding more images."); return; }
+                        var bytes=item.preview;
+                        var texture=new Texture2D(BitConverter.ToInt32(bytes,0),BitConverter.ToInt32(bytes,4),TextureFormat.RGBA32,false)
+                            {hideFlags=HideFlags.HideAndDontSave};
+                        texture.LoadRawTextureData(bytes.Skip(8).ToArray());
+                        texture.Apply(false,true);
+                        pendingPreviews.Add(item.name,texture);
+                        pendingImages.Add(item.name,item);
+                        edit.images.Add(item.name);
+                        imageAddress="";
+                        Changed(); Info("Image ready. Save to keep a local copy in this product folder.");
+                    };
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { return ()=>Info("Could not read the image. Use a direct public image link up to 16 MB, without redirects."); }
+            });
+        }
         void EditMedia()
         {
             var d=edit;
@@ -50,6 +93,12 @@ namespace Rycia.Toolbox
             });
             Text("Local videos are also discovered automatically. YouTube loads in a browser only when you choose to play it.");
             Heading("Gallery");
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                Field("Image URL",ref imageAddress,"Direct public image address. Save keeps the image locally without the URL.");
+                using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(imageAddress)))
+                    if (Button("Add from URL","Download and preview a local copy. Up to 16 MB.",104)) { GUI.FocusControl(null); FetchImage(); }
+            }
             if (Button("+  Associate image…"))
             {
                 var file=EditorUtility.OpenFilePanelWithFilters("Image",editingPart.Folder,new[]{"Images","jpg,jpeg,png,ico,webp,gif,bmp,tiff"});
@@ -63,7 +112,19 @@ namespace Rycia.Toolbox
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
                 Text(path);
                 using var row=new EditorGUILayout.HorizontalScope();
-                Picture(page,GUILayoutUtility.GetRect(50,50,W(50),H(50)),editingPart.Resolve(path),96);
+                var rect=GUILayoutUtility.GetRect(50,50,W(50),H(50));
+                if (pendingPreviews.TryGetValue(path,out var preview))
+                {
+                    GUI.DrawTexture(rect,preview,ScaleMode.ScaleToFit);
+                    if (Button("Remove","Discard this pending download",68))
+                    {
+                        DestroyImmediate(preview); pendingPreviews.Remove(path); pendingImages.Remove(path);
+                        d.images.Remove(path); d.hidden.Remove(path);
+                        if (d.thumbnail==path) d.thumbnail="";
+                        Changed(); GUIUtility.ExitGUI();
+                    }
+                }
+                else Picture(page,rect,editingPart.Resolve(path),96);
                 if (Button("↑","Move earlier",24) && i>0)
                 { paths.RemoveAt(i); paths.Insert(i-1,path); d.images=paths; Changed(); GUIUtility.ExitGUI(); }
                 if (Button("↓","Move later",24) && i+1<paths.Count)
@@ -177,7 +238,12 @@ namespace Rycia.Toolbox
             using (new EditorGUI.DisabledScope(split.Count==0 || edit.selection.Count>0))
                 if (Button("Split selected packages…") && EditorUtility.DisplayDialog(Title,"Save edits and create an independent listing for the selected files?","Save and split","Cancel"))
                 {
-                    if (edit.purchases.Any(p=>p.attachments.Any(f=>f.pending!="")) && !TrySave(edit)) return;
+                    if (!ApplyStorePaste(edit)) return;
+                    if (pendingImages.Count>0 || edit.purchases.Any(p=>p.attachments.Any(f=>f.pending!="")))
+                    {
+                        if (!SaveWithImages()) return;
+                        ClearDownloads();
+                    }
                     var child=Store.Copy(edit);
                     child.id=Guid.NewGuid().ToString("N"); child.revision=null;
                     child.name=Path.GetFileNameWithoutExtension(split.First());

@@ -36,6 +36,8 @@ namespace Rycia.Toolbox
             Sensitive=parts.Any(p=>Split(p.data.tags).Contains(Filter.Adult,CI) ||
                 (Split(p.defaults).Contains(Filter.Adult,CI) && !Split(p.data.suppressed).Contains(Filter.Adult,CI)));
             packages=parts.SelectMany(p=>p.packages).OrderByDescending(p=>Versions.Parse(p.info.version)).ThenBy(p=>p.path,CI).ToList();
+            foreach (var pkg in packages)
+                pkg.requirements=PackageRequirements.Resolve(pkg.owner,pkg.info,pkg.owner.data);
             var primary=main.Resolve(Data.thumbnail);
             var hidden=new HashSet<string>(Data.hidden.Select(main.Resolve),CI);
             gallery=parts.SelectMany(p=>p.data.images.Select(p.Resolve).Concat(p.images)
@@ -91,7 +93,7 @@ namespace Rycia.Toolbox
             {
                 var localTags=Split(p.data.tags).Select(Label).ToList();
                 tags.UnionWith(Split(p.defaults).Select(Label).Except(Split(p.data.suppressed).Select(Label),CI));
-                tags.UnionWith(Split(p.data.licenseLabels).Concat(Split(p.data.licenseType)).Select(Label));
+                tags.UnionWith(Split(p.data.licenseLabels).Concat(Split(RyciaShop.LicenseName(p.data))).Select(Label));
                 if (p.data.publicUploads!="") tags.Add(p.data.publicUploads);
                 if (p.data.commercialUse!="") tags.Add(p.data.commercialUse);
                 foreach (var value in Split(p.data.sources).Concat(p.data.links.Select(l=>l.platform)).Where(s=>s!=""))
@@ -134,8 +136,17 @@ namespace Rycia.Toolbox
                 var chosen=packages.Where(p=>CI.Equals(p.path,main.Resolve(Data.preferred))).ToList();
                 if (chosen.Count==0) chosen=packages.Where(p=>p.Present).ToList();
                 if (chosen.Count==0 && packages.Count==1) chosen.Add(packages[0]);
-                foreach (var pkg in chosen) checks.AddRange(pkg.info.dependencies.Where(d=>!d.optional).Select(catalog.Check));
-                if (chosen.Count==0 && packages.Any(p=>p.info.dependencies.Any(d=>!d.optional))) checks.Add("Unknown");
+                if (chosen.Count==0 && packages.Any(p=>p.requirements.guide!=null || p.requirements.rules!=null || p.requirements.prior!=null))
+                {
+                    var latest=packages.Where(p=>PackageRequirements.Same(p.info.version,packages[0].info.version)).ToList();
+                    if (latest.Count==1) chosen=latest;
+                }
+                foreach (var pkg in chosen)
+                {
+                    checks.AddRange(pkg.requirements.dependencies.Where(d=>!d.optional).Select(catalog.Check));
+                    if (pkg.requirements.guide!=null && !pkg.requirements.dependencies.Any(d=>!d.optional)) checks.Add("Satisfied");
+                }
+                if (chosen.Count==0 && packages.Any(p=>p.requirements.dependencies.Any(d=>!d.optional))) checks.Add("Unknown");
             }
             dependency=checks.Any(s=>s=="Missing" || s=="Incompatible version") ? "Dependencies Missing" :
                 checks.All(s=>s=="Satisfied") && (checks.Count>0 || Data.requirementsReviewed) ? "Dependencies Met" : "Dependencies Unknown";
@@ -157,9 +168,33 @@ namespace Rycia.Toolbox
                 Version.TryParse(string.Join(".",parts.Concat(Enumerable.Repeat("0",4-parts.Length))),out var version) ? version : null;
         }
         public static bool Newer(string a,string b) => Parse(a)!=null && Parse(b)!=null && Parse(a)>Parse(b);
+        static string Minimum(string installed,string minimum)
+        {
+            (Version core,string[] pre) Parts(string value)
+            {
+                var parts=value.Split('+')[0].Split(new[]{'-'},2);
+                return (Parse(parts[0]),parts.Length==1?Array.Empty<string>():parts[1].Split('.'));
+            }
+            var a=Parts(installed); var b=Parts(minimum);
+            if (a.core==null || b.core==null) return "Unknown";
+            const string ok="Satisfied",bad="Incompatible version";
+            if (a.core!=b.core) return a.core>b.core?ok:bad;
+            if (a.pre.Length==0) return ok;
+            if (b.pre.Length==0) return bad;
+            for (int i=0;i<Math.Min(a.pre.Length,b.pre.Length);i++)
+            {
+                bool x=int.TryParse(a.pre[i],out int m),y=int.TryParse(b.pre[i],out int n);
+                int cmp=x && y?m.CompareTo(n):x?-1:y?1:string.CompareOrdinal(a.pre[i],b.pre[i]);
+                if (cmp!=0) return cmp>0?ok:bad;
+            }
+            return a.pre.Length>=b.pre.Length?ok:bad;
+        }
         public static string Check(string installed,string range)
         {
             if (string.IsNullOrWhiteSpace(range) || range=="*") return "Satisfied";
+            if (string.IsNullOrWhiteSpace(installed)) return "Unknown";
+            if (Regex.IsMatch(range,@"^>=v?[\d.]+(?:-[\w.-]+)?(?:\+[\w.-]+)?$"))
+                return Minimum(installed,range.Substring(2));
             var value=Parse(installed);
             if (value==null) return "Unknown";
             foreach (string term in range.Split(new[]{' ',','},StringSplitOptions.RemoveEmptyEntries))
@@ -245,7 +280,7 @@ namespace Rycia.Toolbox
                 if (item!=null) return item.Present ? Versions.Check(item.installed,d.range) :
                     item.status=="Not installed" ? "Missing" : "Unknown";
                 if (Guid.TryParse(id,out _) || string.IsNullOrEmpty(id)) return "Unknown";
-                return registry.TryGetValue(id,out string v) ? Versions.Check(v,d.range) : "Missing";
+                return registry.TryGetValue(id,out string v) ? Versions.Check(v,d.unversionedAlternative && !CI.Equals(id,d.package)?"":d.range) : "Missing";
             }
             var states=Split(First(d.id,d.package)+","+d.alternatives).Select(CheckOne).ToList();
             if (states.Contains("Satisfied")) return "Satisfied";
@@ -258,7 +293,7 @@ namespace Rycia.Toolbox
     internal sealed class Filter
     {
         public const string Adult="NSFW", AdultKey="Content|NSFW";
-        public static readonly string[] LicenseTypes=Split("VN3 License,MIT,Apache 2.0,BSD 2-Clause,BSD 3-Clause,GPL v3,CC0,CC BY,CC BY-SA,CC BY-NC,CC BY-NC-SA,CC BY-ND,CC BY-NC-ND,Unity Asset Store EULA,Personal License,Commercial License,Custom license").ToArray();
+        public static readonly string[] LicenseTypes=Split(RyciaShop.License+",VN3 License,MIT,Apache 2.0,BSD 2-Clause,BSD 3-Clause,GPL v3,CC0,CC BY,CC BY-SA,CC BY-NC,CC BY-ND,CC BY-NC-SA,CC BY-NC-ND,Unity Asset Store EULA,Personal License,Commercial License,Custom license").ToArray();
         public static readonly string[] Rights=Split("Fair use,Attribution required,Redistribution allowed,Redistribution denied,Modifications allowed,Modifications denied").ToArray();
         public static readonly string[] Commercial={"Commercial allowed","Commercial denied"};
         public static readonly string[] Uploads={"Public uploads allowed","Public uploads denied"};

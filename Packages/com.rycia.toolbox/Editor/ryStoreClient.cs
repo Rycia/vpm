@@ -18,9 +18,54 @@ namespace Rycia.Toolbox
         public string platform,url,slug,shop,id;
         public string[] titles=Array.Empty<string>();
         static bool Segment(string s)=>Regex.IsMatch(s,@"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,159}$");
+        public static string Web(string input)
+        {
+            var value=(input??"").Trim();
+            if (value.StartsWith("//")) value="https:"+value;
+            if (!value.Contains("://")) value="https://"+value;
+            if (value.Contains("\\") || value.Any(char.IsWhiteSpace) ||
+                !Uri.TryCreate(value,UriKind.Absolute,out var uri) || (uri.Scheme!="https" && uri.Scheme!="http") ||
+                uri.UserInfo!="" || !uri.IsDefaultPort || uri.HostNameType!=UriHostNameType.Dns || !uri.Host.Contains(".")) return "";
+            return new UriBuilder(uri){Scheme="https",Port=-1}.Uri.AbsoluteUri;
+        }
+
+        // Accept one URL per line, a space-separated paste or a JSON array of URL strings.
+        public static string[] Pasted(string text)
+        {
+            text=(text??"").Trim();
+            if (text.StartsWith("[") && text.EndsWith("]"))
+            {
+                try { return Store.Parse<string[]>(text).Where(s=>!string.IsNullOrWhiteSpace(s)).ToArray(); }
+                catch { return Array.Empty<string>(); }
+            }
+            return Regex.Split(text,@"[\s,;]+").Where(s=>s.Length>0).ToArray();
+        }
+        public static void Normalize(Link link)
+        {
+            string address=Web(link.url);
+            if (address=="") return;
+            link.url=address;
+            var store=Read(link);
+            if (store==null) return;
+            link.url=store.url;
+            link.platform=store.platform=="BOOTH"?"Booth":store.platform;
+        }
+        public static bool AddProducts(Product product,string text)
+        {
+            var values=Pasted(text);
+            if (values.Length==0 || values.Any(v=>Web(v)=="")) return false;
+            foreach (var value in values)
+            {
+                var link=new Link {url=value};
+                Normalize(link);
+                if (!product.links.Any(l=>l.type=="Product" && (Read(l)?.url??Web(l.url))==link.url))
+                    product.links.Add(link);
+            }
+            return true;
+        }
         public static StoreLink Read(Link link)
         {
-            if (link.type!="Product" || !Uri.TryCreate(link.url.Trim(),UriKind.Absolute,out var uri) ||
+            if (link.type!="Product" || !Uri.TryCreate(Web(link.url),UriKind.Absolute,out var uri) ||
                 uri.Scheme!="https" || uri.UserInfo!="" || !uri.IsDefaultPort || link.url.Contains("\\")) return null;
             string host=uri.IdnHost.ToLowerInvariant();
             if (host.StartsWith("www.",StringComparison.Ordinal)) host=host.Substring(4);

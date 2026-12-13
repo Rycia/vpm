@@ -12,6 +12,10 @@ namespace Rycia.Toolbox
     internal static class RyciaShop
     {
         public const string Host="rycia-soulblight.net", Platform="Rycia", Catalog="https://"+Host+"/shop";
+        public const string License="Rycia's License", Terms="https://"+Host+"/license/latest/terms-of-use-personal/";
+        public static bool Listed(Product d)=>d.links.Any(l=>StoreLink.Read(l)?.platform==Platform);
+        public static string LicenseName(Product d)=>Words.First(d.licenseType,Listed(d)?License:"");
+        public static string LicenseTerms(Product d)=>Words.First(d.licenseUrl,LicenseName(d)==License?Terms:"");
         static readonly TimeSpan Limit=TimeSpan.FromMilliseconds(800);
         const RegexOptions Options=RegexOptions.IgnoreCase|RegexOptions.Singleline|RegexOptions.CultureInvariant;
         static string Part(string html,string pattern)=>Regex.Match(html,pattern,Options,Limit).Groups[1].Value;

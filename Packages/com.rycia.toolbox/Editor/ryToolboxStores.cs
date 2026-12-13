@@ -12,7 +12,16 @@ namespace Rycia.Toolbox
         readonly Dictionary<string,StoreResult> fetchReports=new();
         readonly Dictionary<string,StoreFact> reading=new();
         Link manualLink;
-        string manualValue="";
+        string manualValue="", storePaste="";
+        bool ApplyStorePaste(Product d)
+        {
+            if (string.IsNullOrWhiteSpace(storePaste)) return true;
+            if (!StoreLink.AddProducts(d,storePaste)) { Info("Check the product addresses. Separate links with spaces or new lines."); return false; }
+            storePaste="";
+            GUI.FocusControl(null);
+            Changed();
+            return true;
+        }
         int manualField;
 
         void StoreSettings(Settings s)
@@ -63,26 +72,32 @@ namespace Rycia.Toolbox
         {
             Heading("Store information");
             if (manualLink!=null && !d.links.Contains(manualLink)) { manualLink=null; manualValue=""; }
-            Text("Add HTTPS product links below. Refresh checks this location’s linked stores. Review the draft, then Save or Cancel. Blank fields and unpinned store values update automatically. Your own edits stay in place.");
-            using (new EditorGUI.DisabledScope(Busy))
-                if (Button("Refresh store info","Look up the product links below. No license keys, purchases or files are sent.")) RefreshStores();
+            GUILayout.Label(Tip("Product links","Paste one or more store pages separated by spaces, commas or new lines. Example: jinxxy.com/Rycia/sombre rycia-soulblight.net/shop/sombre/"));
+            storePaste=EditorGUILayout.TextArea(storePaste,GUILayout.MinHeight(36));
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(storePaste)))
+                    if (Button("+ Add links","Create a separate editable entry for each product link.") && ApplyStorePaste(d))
+                        GUIUtility.ExitGUI();
+                if (Button("Refresh store info","Check linked stores and review the draft before saving. No license keys, purchases or files are sent.") && ApplyStorePaste(d))
+                    RefreshStores();
+            }
             if (RyciaShop.Eligible(d))
             {
-                Text("Rycia credit detected. Refresh also checks rycia-soulblight.net/shop by name unless you add an exact product URL.");
                 foreach (var report in fetchReports.Where(p=>p.Key.StartsWith(RyciaShop.Catalog,StringComparison.Ordinal) && p.Value.error!=""))
                     Text(report.Value.error);
             }
-            Field("Available from",ref d.sources,"Comma separated, e.g. Booth, Jinxxy");
+            Field("Other stores",ref d.sources,"Optional extra platform labels without a product link. Separate names with commas.");
             Rows(d.links,"Store & documentation links",l=>{
                 using (new EditorGUI.DisabledScope(manualLink==l))
                     Pick("Kind",ref l.type,new[]{"Product","Creator","Documentation","License","Other"});
                 using (new EditorGUI.DisabledScope(manualLink==l))
-                    Field("URL",ref l.url,"Public product page such as https://booth.pm/en/items/12345, https://jinxxy.com/Shop/Item or https://shop.gumroad.com/l/item");
+                    Field("URL",ref l.url,"Example: booth.pm/en/items/12345, jinxxy.com/Shop/Item or shop.gumroad.com/l/item");
                 var source=StoreLink.Read(l);
                 if (source==null)
                 {
                     Field("Platform",ref l.platform);
-                    if (l.type=="Product") Text("Enter a supported BOOTH, Jinxxy, Gumroad or Rycia shop HTTPS link for refresh.");
+                    if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad and Rycia product pages.");
                     return;
                 }
                 if (source.platform==RyciaShop.Platform && !RyciaShop.Eligible(d))
@@ -193,7 +208,7 @@ namespace Rycia.Toolbox
             var draft=edit;
             var sources=RyciaShop.Sources(draft);
             if (sources.Length==0 || sources.Length>12)
-            { Info("Provide 1–12 supported HTTPS product links for this location."); return; }
+            { Info("Provide 1–12 supported product links for this location."); return; }
             Settings config;
             try { config=Store.Configuration(); }
             catch { Info("Could not read local API settings."); return; }

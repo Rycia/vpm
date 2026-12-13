@@ -44,7 +44,8 @@ namespace Rycia.Toolbox
         void EndEdit()
         {
             hasUnsavedChanges=dirty=false;
-            jinxxyInput=gumroadInput=manualValue="";
+            jinxxyInput=gumroadInput=manualValue=storePaste=imageAddress="";
+            ClearDownloads();
             manualLink=null; fetchReports.Clear(); reading.Clear();
             preferences=null; edit=null; editingPart=null;
             revealed.Clear(); split.Clear(); scroll=Vector2.zero;
@@ -98,8 +99,11 @@ namespace Rycia.Toolbox
             { Info("Enter a YouTube video URL or choose a local video for each tutorial."); return false; }
             if (string.IsNullOrWhiteSpace(edit.name)) { Info("Enter a product name."); return false; }
             edit.contributors.RemoveAll(c=>string.IsNullOrWhiteSpace(c.name));
-            if (!TrySave(edit)) return false;
+            if (!ApplyStorePaste(edit)) return false;
+            foreach (var link in edit.links) StoreLink.Normalize(link);
+            if (!SaveWithImages()) return false;
             editingPart.data=edit;
+            foreach (var path in pendingImages.Keys.Where(Motion.Candidate)) editingPart.moving.Add(editingPart.Resolve(path));
             foreach (var pkg in editingPart.packages)
                 pkg.info=edit.packages.FirstOrDefault(v=>CI.Equals(v.path,pkg.info.path)) ?? pkg.info;
             if (edit.merged.Contains(selectedId)) selectedId=edit.id;
@@ -213,6 +217,8 @@ namespace Rycia.Toolbox
                     Pick("Status",ref d.license,new[]{"Auto"}.Concat(Filter.Licenses));
                     LicenseFields(d);
                     Field("Terms URL",ref d.licenseUrl);
+                    if (RyciaShop.LicenseName(d)==RyciaShop.License && d.licenseUrl=="")
+                        LinkButton("Default · Rycia's License · Latest personal terms",RyciaShop.Terms);
                     Area("Recorded terms",ref d.terms); Area("Your licensing notes",ref d.licenseNotes);
                     Text("Keys and purchase records are stored locally in readable .assetinfo JSON. Keep sidecars private.");
                     foreach (var f in editingPart.candidates)
@@ -234,6 +240,9 @@ namespace Rycia.Toolbox
                     Text("Order attachments are copied locally on Save. Detaching keeps the saved file. No files are sent to stores.");
                     Rows(d.purchases,"Purchase records",p=>{
                         Field("Acquired from",ref p.platform); DateField("Purchased",ref p.date);
+                        p.gift=EditorGUILayout.Toggle(Tip("Received as a gift","Includes items a client purchased for a commission."),p.gift);
+                        Pick("Purchase license",ref p.tier,new[]{"","Personal","Commercial"});
+                        Area("Purchase note",ref p.note);
                         Field("Price",ref p.price,"Decimal amount, e.g. 12.50"); Field("Currency",ref p.currency); Field("Reference",ref p.reference);
                         PurchaseFiles(p,true);
                     });
@@ -249,7 +258,8 @@ namespace Rycia.Toolbox
                     break;
                 case 6:
                     d.requirementsReviewed=EditorGUILayout.ToggleLeft(Tip("Requirements reviewed, including products with none","Confirm you have checked the required assets. An empty list then counts as dependencies met."),d.requirementsReviewed);
-                    Rows(d.dependencies,"Required and optional dependencies",DependencyFields); break;
+                    Rows(d.dependencies,"All versions · Required and optional dependencies",DependencyFields);
+                    EditVersionRules(d); break;
                 case 7: MergeGUI(); break;
             }
         }
@@ -271,7 +281,10 @@ namespace Rycia.Toolbox
         }
         void LicenseFields(Product d)
         {
-            Pick("License type",ref d.licenseType,new[]{""}.Concat(Filter.LicenseTypes));
+            var current=RyciaShop.LicenseName(d);
+            var choice=current;
+            Pick("License type",ref choice,new[]{""}.Concat(Filter.LicenseTypes));
+            if (choice!=current) d.licenseType=choice;
             Field("Custom license",ref d.licenseType,"Edit the selected license or enter an unlisted license name, including its version.");
             Pick("Commercial use",ref d.commercialUse,new[]{""}.Concat(Filter.Commercial));
             Pick("Public uploads",ref d.publicUploads,new[]{""}.Concat(Filter.Uploads));

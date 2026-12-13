@@ -114,6 +114,7 @@ namespace Rycia.Toolbox
         }
         void OnDisable()
         {
+            ClearDownloads();
             EditorApplication.update-=Tick;
             EditorApplication.projectChanged-=ProjectChanged;
             stop?.Cancel(); task=null; pendingImport=null; inspectionQueue.Clear(); checking=null;

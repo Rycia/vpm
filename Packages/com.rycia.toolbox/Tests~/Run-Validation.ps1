@@ -26,9 +26,12 @@ $common = @($compiler,'/nologo','/nostdlib','/langversion:9.0',"@$check\referenc
 & $dotnet @common /target:library "/out:$check\Toolbox.dll" "$src\*.cs"
 if ($LASTEXITCODE) { throw 'Editor assembly compilation failed.' }
 $logic = 'ryLibraryScanner','ryPackageInspection','ryToolboxData','ryToolboxCatalog','ryToolboxImages','ryModelReader','ryToolboxMotion','ryToolboxMedia','ryInstallationEvidence','ryYouTubeSession','ryStoreClient','ryStoreMetadata','ryStoreCredentials','ryStoreHttps','ryToolboxShop' | ForEach-Object { Join-Path $src "$_.cs" }
+$logic += @("$src\ryExportGuide.cs","$src\ryGalleryDownload.cs")
 & $dotnet @common /target:exe /nowarn:0649 "/out:$check\Checks.exe" @logic "$PSScriptRoot\ToolboxChecks.cs"
 if ($LASTEXITCODE) { throw 'Fixture compilation failed.' }
 $arguments = @("$check\Checks.exe")
+$examples=Join-Path $PSScriptRoot '..\..\com.rycia.packageexporter\Documentation~\Examples'
+if (Test-Path -LiteralPath $examples) { Copy-Item -LiteralPath $examples -Destination "$check\Examples" -Recurse }
 if ($SamplePackage) { $arguments += (Resolve-Path -LiteralPath $SamplePackage).Path }
 if ($SamplePackage -and $SampleIcon) { $arguments += (Resolve-Path -LiteralPath $SampleIcon).Path }
 if ($SamplePackage -and $SampleIcon -and $VariantPaths) { $arguments += $VariantPaths }

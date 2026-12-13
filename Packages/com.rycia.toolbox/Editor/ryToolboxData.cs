@@ -85,6 +85,7 @@ namespace Rycia.Toolbox
         public List<Key> keys = new();
         public List<Relation> relations = new();
         public List<Dependency> dependencies = new();
+        public List<VersionRules> versionRules = new();
         public List<Variant> packages = new();
         // Only discovery-owned fields are refreshed by the scanner. Never store project state here.
         public List<FoundPackage> inventory = new();
@@ -96,6 +97,7 @@ namespace Rycia.Toolbox
                 .Any(l => l == null || l.Cast<object>().Any(v => v == null)) ||
                 purchases.Any(p=>p.attachments==null || p.attachments.Any(a=>a==null || !a.Valid())) ||
                 storeBindings == null || storeFacts.Any(f => f.origins == null || f.origins.Contains(null)) ||
+                versionRules==null || versionRules.Any(r=>r==null || r.removed==null || r.added==null || r.added.Contains(null)) ||
                 packages.Any(v => v.dependencies == null || v.dependencies.Contains(null))) throw new InvalidDataException();
         }
     }
@@ -106,6 +108,8 @@ namespace Rycia.Toolbox
     internal sealed class Purchase
     {
         public string platform = "", date = "", price = "", currency = "", reference = "";
+        public bool gift;
+        public string note="", tier="";
         public List<Receipt> attachments=new();
     }
     internal sealed class Receipt
@@ -163,6 +167,7 @@ namespace Rycia.Toolbox
     {
         public string name = "", id = "", package = "", range = "", alternatives = "", variants = "", url = "", notes = "";
         public bool optional;
+        public bool unversionedAlternative;
     }
     internal sealed class FoundPackage
     {

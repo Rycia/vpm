@@ -35,6 +35,17 @@ namespace Rycia.Toolbox
             Put(id+"/pathname",entry);
             output.Write(new byte[1024],0,1024);
         }
+        sealed class ImageStub : System.Net.Http.HttpMessageHandler
+        {
+            readonly byte[] data;
+            public ImageStub(byte[] bytes) { data=bytes; }
+            protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,CancellationToken token)
+            {
+                if (request.RequestUri.Scheme!="https" || request.Headers.Authorization!=null || request.Headers.Contains("x-api-key")) throw new Exception();
+                return System.Threading.Tasks.Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {Content=new System.Net.Http.ByteArrayContent(data)});
+            }
+        }
         sealed class StoreStub : System.Net.Http.HttpMessageHandler
         {
             public Func<System.Net.Http.HttpRequestMessage,string> send;
@@ -51,7 +62,16 @@ namespace Rycia.Toolbox
             var g=StoreLink.Read(new Link {url="https://example.gumroad.com/l/coat"});
             var b=StoreLink.Read(new Link {url="https://shop.booth.pm/en/items/6712229#more"});
             Expect(j.url=="https://jinxxy.com/Example/Coat" && b.slug=="6712229" && g.shop=="example","Normalize supported store links and drop tracking data");
-            Expect(new[]{"https://jinxxy.com.bad.test/S/P","https://gumroad.com@bad.test/l/s","http://shop.booth.pm/items/1","https://shop.gumroad.com:8443/l/p","https://booth.pm/items/1%2f2"}
+            var linked=new Product {creators="Rycia",name="Sombre"};
+            Expect(StoreLink.AddProducts(linked,"jinxxy.com/Rycia/sombre rycia-soulblight.net/shop/sombre/") &&
+                StoreLink.AddProducts(linked,"[\"https://jinxxy.com/Rycia/sombre\",\"http://rycia-soulblight.net/shop/sombre/\"]") &&
+                linked.links.Count==2 && RyciaShop.Sources(linked).Length==2 &&
+                linked.links.All(l=>l.url.StartsWith("https://")),"Bulk store links accept bare domains and JSON arrays, upgrade HTTP and deduplicate");
+            Expect(RyciaShop.LicenseName(linked)==RyciaShop.License && RyciaShop.LicenseTerms(linked)==RyciaShop.Terms,
+                "Shop listing defaults to Rycia's License and latest terms");
+            linked.licenseType="MIT";
+            Expect(RyciaShop.LicenseName(linked)=="MIT" && RyciaShop.LicenseTerms(linked)=="","Explicit license wins");
+            Expect(new[]{"https://jinxxy.com.bad.test/S/P","https://gumroad.com@bad.test/l/s","ftp://shop.booth.pm/items/1","https://shop.gumroad.com:8443/l/p","https://booth.pm/items/1%2f2"}
                 .All(u=>StoreLink.Read(new Link {url=u})==null) && StoreLink.Read(new Link {url=j.url,type="Other"})==null,"Reject unsupported URLs, ports and non-product links");
             string secret=Guid.NewGuid().ToString("N");
             var config=new Settings { jinxxyProtected=StoreCredentials.Seal(secret),gumroadProtected=StoreCredentials.Seal(secret+"g") };
@@ -242,6 +262,67 @@ namespace Rycia.Toolbox
             Expect(merged.relations.Count==paths.Length && scan.parts.Where(p=>p.Category=="Avatars").All(p=>
                 catalog.Find(p.data.id).incoming.Single()==merged),"all actual avatar bases retain the same listing");
         }
+        static void CheckExporter(string dir)
+        {
+            string fixture=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Examples");
+            if (!Directory.Exists(fixture)) return;
+            var root=Directory.CreateDirectory(Path.Combine(dir,"Exports")).FullName;
+            var folder=Directory.CreateDirectory(Path.Combine(root,"[Rycia] Sombre")).FullName;
+            string F(string s)=>Path.Combine(folder,"Sombre "+s);
+            foreach (string version in new[]{"v0","v1","v2","v10","v11"}) File.WriteAllText(F(version+".unitypackage"),"");
+            string report=File.ReadAllText(Path.Combine(fixture,"ExampleAvatar v1 Dependencies.txt")).Replace("ExampleAvatar","Sombre");
+            File.WriteAllText(F("v1 Dependencies.txt"),report);
+            File.Copy(Path.Combine(fixture,"ExampleAvatar v1.alcomrepositories"),F("v1.alcomrepositories"));
+            File.WriteAllText(F("v10 Dependencies.txt"),report.Replace("Sombre v1","Sombre v10").Replace("1.1544.0","1.1600.0"));
+            var config=new Settings {roots=new List<Root>{new Root {path=root}}};
+            var catalog=new Catalog();
+            Part Refresh()
+            {
+                var scan=new Scanner(config,new List<Part>(),default,_=>{},indexFile:Path.Combine(dir,"export-index")).Run();
+                catalog.Build(scan);
+                return scan.parts.Single();
+            }
+            var part=Refresh();
+            PackageRequirements For(string version)=>part.packages.Single(p=>p.info.version==version).requirements;
+            Expect(For("1").guide.entries.Count==6 && For("1").guide.entries.Count(d=>d.optional)==2 && For("1").list.listedRepos.Count==3 &&
+                For("1").guide.repos.Count==4 && For("1").guide.prerelease && For("1").guide.unity!="" && For("1").guide.exported!="",
+                "Read both real Package Exporter examples including metadata, optional dependencies and built-in sources");
+            Expect(For("0").guide==null && For("2").guide==For("1").guide && For("11").guide==For("10").guide &&
+                For("11").dependencies.Any(d=>d.range==">=1.1600.0") && For("11").list==null,"Use nearest previous version numerically without borrowing future guides");
+            catalog.registry["com.poiyomi.toon"]="9.0";
+            Expect(catalog.Check(For("1").dependencies[0])=="Satisfied" && Versions.Check("3.11.0-beta.10",">=3.11.0-beta.3")=="Satisfied" &&
+                Versions.Check("3.11.0-beta.2",">=3.11.0-beta.3")=="Incompatible version" && Versions.Check("3.11.0",">=3.11.0-beta.3")=="Satisfied",
+                "Exporter alternatives use independent versions and prereleases compare numerically");
+            part.data.versionRules.Add(new VersionRules {version="2",removed=new List<string>{"com.vrcfury.vrcfury"},
+                added=new List<Dependency>{new Dependency{package="com.example.local"}}});
+            part.data.purchases.Add(new Purchase {gift=true,note="Commission",tier="Commercial"});
+            Store.Save(part.data);
+            part=Refresh();
+            Expect(For("2").dependencies.Any(d=>d.package=="com.example.local") && !For("2").dependencies.Any(d=>d.package=="com.vrcfury.vrcfury") &&
+                For("1").dependencies.Any(d=>d.package=="com.vrcfury.vrcfury") && For("10").rules==null,"Release additions and removals survive rescan independently");
+            Expect(part.data.purchases.Single().gift && part.data.purchases.Single().tier=="Commercial" &&
+                part.data.purchases.Single().note=="Commission","Purchase details round-trip");
+            File.WriteAllText(Path.Combine(root,"settings.json"),"{\"userRepos\":[{\"url\":\"https://vcc.vrcfury.com/\"}]}");
+            var repos=RepoStatus.Read(root);
+            Expect(repos.Describe("https://vcc.vrcfury.com")=="Configured" && repos.Describe("https://example.com/vpm")=="Not configured" &&
+                catalog.Check(new Dependency{package="com.vrcfury.vrcfury"})=="Missing","VCC source availability is independent of project package presence");
+            var solo=Directory.CreateDirectory(Path.Combine(root,"[Creator] Single")).FullName;
+            File.WriteAllText(Path.Combine(solo,"Single v1.alcomrepositories"),"https://example.org/repo.json\nhttps://example.org/repo.json\n");
+            foreach (string version in new[]{"1","2"}) File.WriteAllText(Path.Combine(solo,"Single v"+version+".unitypackage"),"");
+            var scanned=new Scanner(config,new List<Part>(),default,_=>{},indexFile:Path.Combine(dir,"export-index")).Run();
+            catalog.Build(scanned);
+            var single=scanned.parts.Single(p=>p.data.name=="Single");
+            var next=single.packages.Single(p=>p.info.version=="2");
+            Expect(next.requirements.list.listedRepos.Count==1 && next.requirements.dependencies.Count==0,
+                "Repository list alone shows sources without inventing installed packages");
+            var earlier=single.packages.Single(p=>p.info.version=="1").info;
+            earlier.dependencies.Add(new Dependency {package="com.example.test"});
+            single.data.packages.Add(earlier);
+            var inherited=PackageRequirements.Resolve(single,next.info,single.data);
+            Expect(inherited.prior==earlier && inherited.dependencies.Single().package=="com.example.test","Inherit previous manual file dependencies");
+            next.info.variant="Quest";
+            Expect(PackageRequirements.Resolve(single,next.info,single.data).prior==null,"Keep unrelated package variants separate");
+        }
         static void CheckFreshProfile(string dir)
         {
             var profile=Path.Combine(dir,"Profile");
@@ -275,6 +356,7 @@ namespace Rycia.Toolbox
         {
             var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"Toolbox-"+Guid.NewGuid().ToString("N"))).FullName;
             CheckFreshProfile(dir);
+            CheckExporter(dir);
             CheckStores(dir);
             CheckPurchaseFiles(dir);
             CheckGrouping(dir);
@@ -394,6 +476,16 @@ namespace Rycia.Toolbox
             var png=Path.Combine(dir,"test.png");
             File.WriteAllBytes(png,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
             Expect(Images.Valid(Images.Load(png,128,limits,false),128),"Windows thumbnail decode");
+            var image=GalleryDownload.Fetch("cdn.example.com/media?size=96",limits,default,new ImageStub(File.ReadAllBytes(png)));
+            string downloaded=Path.Combine(dir,image.name);
+            Expect(image.name.EndsWith(".png") && Images.Valid(image.preview,96) && !File.Exists(downloaded),"Direct image link uses decoded file type and stages preview");
+            GalleryDownload.Save(dir,new[]{image},()=>false);
+            Expect(!File.Exists(downloaded) && GalleryDownload.Save(dir,new[]{image},()=>true) && File.ReadAllBytes(downloaded).SequenceEqual(File.ReadAllBytes(png)),
+                "Image save rolls back on conflict and preserves original bytes on success");
+            bool rejectedImage=false;
+            try { GalleryDownload.Fetch("cdn.example.com/fake.png",limits,default,new ImageStub(Encoding.UTF8.GetBytes("<html>error</html>"))); }
+            catch (InvalidDataException) { rejectedImage=true; }
+            Expect(rejectedImage,"Reject HTML disguised as a gallery image");
             // Opaque red beside invisible blue, then two half-transparent green pixels.
             foreach (var alphaTest in new[]{
                 ("png","iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAASSURBVBhXY/jPwABDDVCMKgAAzWsL9ydrglYAAAAASUVORK5CYII="),

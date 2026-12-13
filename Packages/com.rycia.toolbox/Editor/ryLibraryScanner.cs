@@ -16,6 +16,7 @@ namespace Rycia.Toolbox
         public bool unavailable, missingPackages;
         public List<string> files = new();
         public List<Package> packages = new();
+        public readonly List<ExportGuide> guides=new();
         public HashSet<string> moving=new(CI);
         public List<string> videos = new(), images = new(), docs = new(), licenses = new(), candidates = new();
         public string Folder => Path.GetDirectoryName(data.file);
@@ -29,6 +30,7 @@ namespace Rycia.Toolbox
     {
         public Part owner;
         public Variant info;
+        public PackageRequirements requirements=new();
         public string path, suggestedVersion, suggestedVariant;
         public long size, stamp;
         public string Signature => path + "|" + size + "|" + stamp;
@@ -48,6 +50,7 @@ namespace Rycia.Toolbox
     internal sealed class Scan
     {
         public readonly List<Part> parts = new();
+        public RepoStatus repositories=new();
         public readonly Dictionary<string,int> warnings = new();
         public readonly List<string> repair = new();
         public void Warn(string text) => warnings[text] = warnings.TryGetValue(text,out int n) ? n+1 : 1;
@@ -88,6 +91,7 @@ namespace Rycia.Toolbox
         private Root Owner(string folder) => roots.FirstOrDefault(r => Under(folder,r.path));
         public Scan Run()
         {
+            result.repositories=RepoStatus.Read();
             foreach (var root in roots)
             {
                 if (scope != null && Owner(scope)!=root) continue;
@@ -102,6 +106,7 @@ namespace Rycia.Toolbox
             foreach (var part in result.parts)
             {
                 cancel.ThrowIfCancellationRequested();
+                ExportGuide.Discover(part,result,cancel);
                 part.images=part.images.OrderBy(Images.Priority).ToList();
                 foreach (var path in part.images.Concat(part.data.images.Select(part.Resolve)).Where(Motion.Candidate))
                 {
@@ -261,6 +266,13 @@ namespace Rycia.Toolbox
                 {
                     cancel.ThrowIfCancellationRequested();
                     Part target = selected.FirstOrDefault(p => p.data.selection.Contains(p.Rel(f.FullName),CI));
+                    string stem=ExportGuide.Stem(f.FullName);
+                    if (target==null && stem!="")
+                    {
+                        string sibling=Path.Combine(dir.FullName,stem+".unitypackage");
+                        target=selected.FirstOrDefault(p=>p.data.selection.Contains(p.Rel(sibling),CI)) ??
+                            loose.FirstOrDefault(p=>CI.Equals(p.data.group,Group(stem+".unitypackage")));
+                    }
                     if (target==null && CI.Equals(f.Extension,".unitypackage"))
                         target=loose.FirstOrDefault(p => CI.Equals(p.data.group,Group(f.Name)));
                     if (target==null && loose.Count>0)
@@ -279,6 +291,11 @@ namespace Rycia.Toolbox
             catch { result.Warn("Folder or file could not be read"); }
         }
 
+        internal static string FileVersion(string stem)
+        {
+            var version=Version.Match(stem);
+            return First(version.Groups[1].Value,version.Groups[2].Value);
+        }
         private static string Group(string file)
         {
             string name=Path.GetFileNameWithoutExtension(file);

@@ -119,7 +119,7 @@ Add **Prefabs** and **Avatars** as separate library paths with their matching de
 ### Add a link and save product details
 
 1. Open the product and click **Store information…**, or open **Edit Mode > Stores**. For a grouped listing, choose the location you want to update. Each location keeps its own links.
-2. Under **Store & documentation links**, click **+ Add entry**, set **Kind** to **Product** and paste the public HTTPS product URL. Add a row for each store. Avoid order pages, private download links, tracking parameters and login links.
+2. Paste one or several addresses into **Product links** and click **+ Add links**. Separate them with spaces, commas or new lines, or paste a JSON array of strings. For example, paste `jinxxy.com/Rycia/sombre rycia-soulblight.net/shop/sombre/` to create two editable rows. The Toolbox supplies the secure prefix and skips duplicate product links. You can also use **Store & documentation links > + Add entry** for individual links. Avoid order pages, private downloads and login links.
 3. Check that the store name appears below the URL. Use **+ Enter source details** to add information manually. Choose **Source field**, type text you have permission to save and click **Add to draft**. Use `YYYY-MM-DD` for dates.
 4. For public or authorized lookups, click **Refresh store info**. Review the result under each link. This action contacts stores. The circular refresh arrow in the main browser only rescans your local library.
 5. Compare the returned values, then click **Save** to keep the draft or **Cancel** to discard it. A failed lookup leaves previous values available. You can reopen **Information > Compare store information** to read alternatives later.
@@ -198,6 +198,10 @@ Schema 2 reads version 1 and preserves unknown top-level fields. Changes use a s
 
 ## Purchase attachments
 
+Choose **Received as a gift** if someone supplied the asset. Record the purchase’s **Personal** or **Commercial** tier under **Purchase license**. Use **Purchase note** for details such as “Client supplied this for the winter commission.” These fields are optional. **Information > Acquisition history** shows only the details you filled in. The tier records this transaction and leaves the product’s usage permissions alone.
+
+An attached Rycia shop product link defaults the license to **Rycia's License** with the [latest personal terms](https://rycia-soulblight.net/license/latest/terms-of-use-personal/). Set your own **License type** or **Terms URL** in **Edit Mode > Licensing** when a different agreement applies. Verify the terms of your purchase, especially for commercial use.
+
 Under **Edit Mode > Stores > Purchase records**, add a purchase or edit an existing one. Click **Attach files** or drag one or more local files from Explorer onto the drop area. **Save** copies the files into the private purchases directory. The original stays in place. **Cancel** discards pending attachments.
 
 Expand **Information > Acquisition history** to preview images, open supported files or reveal them in Explorer. **Detach** removes the reference when saved and leaves any saved copy on disk. Use Reveal before detaching if you want to manage that copy. Files are stored unencrypted. Keep both the sidecars and the purchases folder private. The Toolbox excludes this directory from scanning and keeps attachment previews out of the disk thumbnail cache.
@@ -232,11 +236,35 @@ Identical nonempty product titles and main creators form one listing across fold
 
 In Settings, expand **Library paths** and click a path to edit it. Use the arrows to reorder it. Reordering affects the list, while the most specific enabled directory still governs discovery. The maintenance grid includes refresh, index rebuild, package checking and cache controls.
 
+## Add an image from a URL
+
+In **Edit Mode > Media > Gallery**, paste a direct public image link into **Image URL** and click **Add from URL**. This contacts the image host without store credentials. Review the thumbnail, then choose **Primary** for a cover, **Remove** to discard it, or **Save** to keep it in the product folder. The Toolbox keeps the image bytes and a local filename. It does not store the web address or contact the host again when browsing.
+
+Use an image you have permission to keep. The download limit is 16 MB per image or your configured file limit, whichever is lower. Redirects, sign-in screens and links to web pages are unsupported. Use **Associate image…** for a local file.
+
 ## Videos, tutorials and transcripts
 
 Click a play-marked thumbnail or the video title below the gallery. Reopening a local path or YouTube ID focuses the existing player. Local files use a dockable editor player. Audio goes through a 2D AudioSource on Unity’s current output. The player supplies a temporary listener in its preview scene when none is active. The Toolbox leaves your project mixer and device settings alone. With the tab focused, press **Space** or click the video to pause or resume. Scroll over the picture to zoom toward the pointer up to 8×, then drag to pan. Scroll back to the full frame or use **Fit** to reset the view. The playback bar combines Play/Pause, seek, Mute and a short volume slider where supported. For multiple soundtracks, choose a track from the dropdown. The player restores the position when the file supports seeking. File support depends on Unity and Windows codecs. Use **System player** for unsupported media. Put `Demo.srt`, `Demo.en.srt` or `Demo.vtt` beside `Demo.mp4` for automatic pairing. **Load captions** selects a UTF-8 SRT or WebVTT track for this session. **Pop out transcript** opens a searchable window with clickable timecodes and Follow mode.
 
 In **Edit Mode > Media**, add a tutorial, paste a YouTube URL or choose a local file, optionally select a subtitle file, then save. Embedded playback uses the official [YouTube player](https://developers.google.com/youtube/iframe_api_reference) in your browser with a dockable Unity companion. Start playback in the browser first. The companion’s Play/Pause button follows the browser state. Use Space in the focused companion to toggle playback. Zoom and pan apply to local videos. Videos that restrict embedding can be opened on YouTube directly. Use YouTube CC and [Show transcript](https://support.google.com/youtube/answer/15930243?hl=en) when available. The Unity pop-out requires an attached caption file. YouTube [caption downloads](https://developers.google.com/youtube/v3/docs/captions/download) require editing permission. The Toolbox does not scrape captions, download video or generate speech transcripts.
+
+## Package Exporter dependencies
+
+Keep the files supplied by the creator together. For example, a product folder might contain these files.
+
+```text
+[Rycia] Sombre/
+├── Sombre v1.unitypackage
+├── Sombre v1 Dependencies.txt
+├── Sombre v1.alcomrepositories
+└── Sombre v2.unitypackage
+```
+
+1. Refresh the library. The Toolbox recognizes [Package Exporter](https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md) guides by their filename and generated header. You can use the Toolbox without installing Package Exporter.
+2. Open **Dependencies** and choose a version. The guide supplies the Unity version, export time, minimum package versions, alternatives, optional items, authors, sources and installation notes where available. A package ID is checked against packages registered in this Unity project. A manual instruction with no package ID may require your own verification.
+3. Review **VCC / ALCOM repositories**. A configured source can still have missing packages. A repository list alone tells you which sources to add. It cannot identify required packages. The Toolbox reads your local repository settings during a scan and never installs packages or changes those settings. Review unfamiliar sources before adding them. Use **Copy URL** or **Reveal repository file**, then import the list in ALCOM and refresh the library.
+4. In this example, v2 uses the earlier v1 guide until you add its own. The Toolbox looks for an exact filename first, then the closest earlier matching numeric release. A guide explicitly listing no requirements supersedes earlier requirements. Check the displayed source before relying on an older guide.
+5. Use **Edit Mode > Dependencies** for requirements across all releases. Expand **By version** to add, remove or restore requirements for one release. **Reset version to automatic** discards that release’s overrides. Your changes stay in the product metadata and leave the creator’s files untouched. Use **Edit Mode > Files** to add requirements for just one package variant. In the absence of a guide and current file requirements, earlier file requirements can carry forward for a matching variant.
 
 ## Checking and updating
 
