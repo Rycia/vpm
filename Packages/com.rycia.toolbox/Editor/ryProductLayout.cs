@@ -57,7 +57,8 @@ namespace Rycia.Toolbox
 
         public static string Relationship(string kind,bool incoming)=>kind switch {
             "Compatible With"=>incoming?"For this asset":"Compatible with",
-            "Add-on For"=>incoming?"For this asset":"Add-on for",
+            "Remaster Of"=>incoming?"Remasters":"Remaster of",
+            "Material or Texture For"=>incoming?"Materials & textures for this asset":"Material or texture for",
             "Edit For"=>incoming?"Edits for this asset":"Edit for",
             "Parent"=>incoming?"For this asset":"Parent product",
             "Included With"=>incoming?"Included in this asset":"Included with",

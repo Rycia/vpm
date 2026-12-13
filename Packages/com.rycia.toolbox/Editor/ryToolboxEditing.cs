@@ -146,12 +146,15 @@ namespace Rycia.Toolbox
             var s=preferences;
             Heading("Shared Library");
             Text(Store.Config);
+            BatchSettings();
             StoreSettings(s);
+            CreatorRules(s);
             LibraryPaths(s);
             Heading("Categories & Tags");
             Field("Custom categories",ref s.categories,"Comma separated, e.g. Hair, Vehicles");
             Field("Custom tags",ref s.tags,"Comma separated, e.g. Winter, Dance");
             Heading("Browsing & Scanning");
+            s.blurAdult=EditorGUILayout.ToggleLeft(Tip("Blur NSFW thumbnails until hovered","Applies after age confirmation, including related cards. Does not enable NSFW content."),s.blurAdult);
             s.lookupPackageLinks=EditorGUILayout.ToggleLeft(Tip("Find product links automatically","Check short hash prefixes locally. GitHub Pages sees the full SHA-256 in requests for possible matches. Store responses stay in memory."),s.lookupPackageLinks);
             using (new EditorGUI.DisabledScope(!s.lookupPackageLinks))
                 s.fillAfterImport=EditorGUILayout.ToggleLeft(Tip("Fill blank fields after import","Contact matched stores after successful package imports. Uses your configured connections and preserves existing values."),s.fillAfterImport);
@@ -362,10 +365,10 @@ namespace Rycia.Toolbox
                     if (!string.IsNullOrEmpty(editingPart.parent) && !d.relations.Any(r=>CI.Equals(r.id,editingPart.parent)))
                     {
                         string label=First(SelectedName(editingPart.parent),"parent product");
-                        d.ignoreParent=!EditorGUILayout.ToggleLeft(Tip("Automatic add-on for "+label,"Use the enclosing product unless you add an explicit relationship."),!d.ignoreParent);
+                        d.ignoreParent=!EditorGUILayout.ToggleLeft(Tip("Automatic compatibility with "+label,"Use the enclosing product unless you add an explicit relationship."),!d.ignoreParent);
                     }
                     Rows(d.relations,"Relationships",r=>{
-                        Pick("Relationship",ref r.kind,new[]{"Add-on For","Edit For","Compatible With","Recommended With","Alternative To","Included With","Related To","Parent","Associated"});
+                        Pick("Relationship",ref r.kind,new[]{"Compatible With","Material or Texture For","Edit For","Remaster Of","Recommended With","Alternative To","Included With","Related To","Parent"});
                         Selector(r.id,id=>r.id=id,r);
                         if (r.id!="" && d.relations.Any(other=>other!=r && other.id==r.id && other.kind==r.kind))
                             Text("This relationship already exists. Save keeps one copy.");

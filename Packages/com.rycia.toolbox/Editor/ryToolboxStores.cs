@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using static Rycia.Toolbox.Words;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
@@ -28,8 +30,8 @@ namespace Rycia.Toolbox
             Text("In Settings > Advanced, create an application for your account. Use http://127.0.0.1 for the redirect URI, then Generate access token. Paste the token here. Keep the application secret private.");
             if (Button("Gumroad setup guide")) Application.OpenURL("https://gumroad.com/help/article/280-create-application-api");
             Credential("Gumroad token",ref gumroadInput,ref s.gumroadProtected);
-            Heading("itch.io  ·  your own projects");
-            Text("Use a profile:games token or your personal API key. Personal keys have full account access. Toolbox only requests your creator catalog.");
+            Heading("itch.io  ·  creator & owned projects");
+            Text("Create a personal key under Settings > API keys. Keep it private. Refresh checks your projects, owned keys and file lists. Downloads require a separate click.");
             if (Button("itch.io API keys")) Application.OpenURL("https://itch.io/user/settings/api-keys");
             Credential("itch.io API key",ref itchInput,ref s.itchProtected);
             Heading("Rycia  ·  rycia-soulblight.net");
@@ -127,7 +129,8 @@ namespace Rycia.Toolbox
                     string summary=(string.IsNullOrEmpty(name)?"":name+"   ·   ")+address;
                     var rect=GUILayoutUtility.GetRect(0,10000,20,20,GUILayout.ExpandWidth(true));
                     bool changed=GUI.changed;
-                    bool next=EditorGUI.Foldout(rect,expanded,Tip(summary,address),true,new GUIStyle(EditorStyles.foldout){clipping=TextClipping.Clip});
+                    // EditorGUI.Foldout constrains labels to EditorGUIUtility.labelWidth.
+                    bool next=GUI.Toggle(rect,expanded,Tip(summary,address),EditorStyles.foldoutHeader);
                     GUI.changed=changed;
                     if (next!=expanded)
                     {
@@ -146,6 +149,32 @@ namespace Rycia.Toolbox
             }
         }
 
+        void ItchDownloads(StoreResult report)
+        {
+            Text(report.access+"  ·  Check creator terms for usage rights. File comparisons use names and sizes only.");
+            foreach (var file in report.downloads)
+            {
+                using var row=new EditorGUILayout.HorizontalScope();
+                Text(file.name+"  ·  "+file.version+"  "+file.updated+"  ·  "+file.Local(editingPart.files));
+                using var disabled=new EditorGUI.DisabledScope(Busy);
+                if (!Button("Download…","Save this file without importing it. Choose a new filename outside the project.",90)) continue;
+                string target=EditorUtility.SaveFilePanel("Save itch.io download",editingPart.Folder,file.name,"");
+                if (target=="") continue;
+                if (File.Exists(target) || Under(Path.GetFullPath(target),Directory.GetCurrentDirectory()) ||
+                    !CI.Equals(Path.GetExtension(target),Path.GetExtension(file.name)))
+                { Info("Use a new file outside the Unity project with the original extension."); continue; }
+                var config=Store.Copy(settings);
+                Begin("Downloading from itch.io",token=>{
+                    using var client=new StoreClient(config);
+                    try { client.Download(file,target,token).GetAwaiter().GetResult(); }
+                    catch (Exception) when (!token.IsCancellationRequested)
+                    { return ()=>Info("Download unavailable or incomplete. Check account permissions or use the product page."); }
+                    return ()=>Info("Download saved. Rescan after editing to find new files in the library.");
+                });
+                GUIUtility.ExitGUI();
+            }
+        }
+
         void LinkFields(Product d,Link l)
         {
             using (new EditorGUI.DisabledScope(manualLink==l))
@@ -159,6 +188,12 @@ namespace Rycia.Toolbox
             }
             fetchReports.TryGetValue(source.url,out var report);
             if (report!=null) Text(report.error==""?"Refreshed in this draft.":report.error);
+            if (source.platform=="itch.io" && report?.access.Length>0) ItchDownloads(report);
+            if (source.platform=="VRCArena" || source.platform=="GitHub")
+            {
+                Text("Reference only. Enter your own details below and add direct purchase URLs as separate Product entries.");
+                if (Button("Open on "+source.platform)) Application.OpenURL(source.url);
+            }
             if (source.platform=="Jinxxy")
             {
                 Text("Copy the product ID from your Jinxxy creator dashboard to refresh listing details. For the description, paste Markdown below.");
@@ -338,7 +373,7 @@ namespace Rycia.Toolbox
         {
             if (Busy) return;
             var draft=edit;
-            var sources=RyciaShop.Sources(draft);
+            var sources=RyciaShop.Sources(draft).Where(s=>s.platform!="VRCArena" && s.platform!="GitHub").ToArray();
             if (sources.Length==0 || sources.Length>12)
             { Info("Provide 1–12 supported product links for this location."); return; }
             Settings config;

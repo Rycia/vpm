@@ -25,11 +25,20 @@ namespace Rycia.Toolbox
         public string categories = "", tags = "";
         public int refreshMinutes = 10, cardSize = 215, imageSize = 320;
         public bool list, sidebarRight;
+        public bool blurAdult=true;
+        public List<CreatorRule> creatorAliases=new();
+        public string Creator(string name)
+        {
+            foreach (var rule in creatorAliases)
+                if (!string.IsNullOrWhiteSpace(rule.preferred) && (Words.CI.Equals(rule.preferred.Trim(),name) ||
+                    Words.Split(rule.aliases).Contains(name,Words.CI))) return rule.preferred.Trim();
+            return name;
+        }
         public Limits limits = new();
         [JsonIgnore] public string[] Categories => Words.Split("Avatars, Worlds, Prefabs, Clothing & Accessories, Shaders, Materials & Textures, Animations, Tools, Audio, Particles & Effects, Systems, Source Files, Miscellaneous," + categories).Select(Words.Category).Distinct(Words.CI).ToArray();
         public void Validate()
         {
-            if (roots.Any(r => r == null) || limits == null) throw new InvalidDataException();
+            if (roots.Any(r => r == null) || limits == null || creatorAliases.Any(r=>r==null)) throw new InvalidDataException();
             limits.Clamp();
             refreshMinutes = Math.Clamp(refreshMinutes, 0, 1440);
             cardSize = Math.Clamp(cardSize, 160, 360);
@@ -55,6 +64,7 @@ namespace Rycia.Toolbox
         }
     }
 
+    internal sealed class CreatorRule { public string preferred="", aliases=""; }
     internal sealed class Root
     {
         public string name = "", path = "", category = "Miscellaneous", compatibility = "Unknown",

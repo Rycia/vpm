@@ -98,6 +98,10 @@ namespace Rycia.Toolbox
             {
                 source.platform="BOOTH"; source.url="https://booth.pm/items/"+slug;
             }
+            else if (host=="github.com" && parts.Length==2 && parts.All(p=>p!="." && p!=".."))
+            { source.platform="GitHub"; source.shop=parts[0]; }
+            else if (host=="vrcarena.com" && parts.Length==2 && parts[0]=="assets")
+            { source.platform="VRCArena"; source.url="https://www.vrcarena.com/assets/"+slug; }
             else if (host=="artbyneffertity.com" && (parts.Length==2 || (parts.Length==3 && parts[1]=="vr")) && parts[0]=="store")
             {
                 source.platform="Neffertity"; source.url="https://www.artbyneffertity.com/"+string.Join("/",parts);
@@ -126,6 +130,8 @@ namespace Rycia.Toolbox
     {
         public readonly Dictionary<string,string> values=new();
         public string error="";
+        public readonly List<ItchFile> downloads=new();
+        public string access="";
         public readonly List<(string id,string name)> choices=new();
         public bool adult;
         public void Add(string field,string value)
@@ -227,7 +233,15 @@ namespace Rycia.Toolbox
             var game=Items(profile["games"]).OfType<JObject>().FirstOrDefault(g=>StoreLink.Web(Str(g["url"])).TrimEnd('/')==link.url);
             if (game==null || Str(game["title"])=="") return new StoreResult {error="No matching project in your itch.io creator account. Enter source details manually."};
             var r=new StoreResult {adult=(bool?)game["adult"]==true};
-            r.Add("Name",Str(game["title"])); r.Add("Creator",link.shop);
+            r.Add("Name",Str(game["title"])); r.Add("Creator",Words.First(Str(game["user"]?["display_name"]),Str(game["user"]?["username"]),link.shop));
+            if (long.TryParse(Str(game["min_price"]),out var cents) && cents>=0)
+                r.Add("Price",(cents/100m).ToString("0.00",CultureInfo.InvariantCulture)+" "+Words.First(Str(game["currency"]),"USD"));
+            r.Add("Terms",Words.First(Str(game["license"]),Str(game["license"] is JObject terms ? terms["name"] : null)));
+            r.Add("Tags",List(game["tags"]));
+            r.Add("Classification",Str(game["type"]));
+            r.Add("Status",Str(game["status"]));
+            r.Add("Version",Str(game["version"]));
+            r.Add("Images",string.Join("\n",Items(game["screenshots"]).Select(t=>Image(t is JObject?t["url"]:t)).Where(u=>u!="")));
             r.Add("Product ID",Str(game["id"])); r.Add("Summary",Str(game["short_text"]));
             r.Add("Thumbnail",Image(game["cover_url"]));
             r.Add("Released",Date(game["published_at"])); r.Add("Updated",Date(game["updated_at"]));
@@ -246,6 +260,34 @@ namespace Rycia.Toolbox
             var result=new StoreResult();
             result.Add("Name",Regex.Replace(Value("og:title"),@"\s*[—–-]\s*Art by Neffertity$",""));
             result.Add("Creator","Neffertity");
+            var images=new List<string>();
+            void AddImage(string url)
+            {
+                if (url.StartsWith("//")) url="https:"+url;
+                if (url.StartsWith("http://")) url="https://"+url.Substring(7);
+                if (Uri.TryCreate(url,UriKind.Absolute,out var u) && u.Scheme=="https" && u.UserInfo=="" && u.IsDefaultPort &&
+                    GalleryIndex.NefferHost(u.Host) && Regex.IsMatch(u.AbsolutePath,@"\.(png|jpe?g|gif|webp)$",RegexOptions.IgnoreCase))
+                    images.Add(u.GetLeftPart(UriPartial.Path));
+            }
+            foreach (Match tag in Regex.Matches(html,@"<img\b[^>]*>",RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(500)))
+                if (RyciaShop.Attribute(tag.Value,"class").Split(' ').Contains("ProductItem-gallery-slides-item-image"))
+                    AddImage(RyciaShop.Attribute(tag.Value,"data-src"));
+            if (images.Count==0) AddImage(Value("og:image:secure_url"));
+            if (images.Count==0) AddImage(Value("og:image"));
+            if (images.Count==0) foreach (Match block in Regex.Matches(html,@"<script\b[^>]*application/ld\+json[^>]*>(.*?)</script>",RegexOptions.IgnoreCase|RegexOptions.Singleline,TimeSpan.FromMilliseconds(500)))
+            {
+                try
+                {
+                    var product=Store.Parse<JObject>(block.Groups[1].Value);
+                    if (Str(product?["@type"])!="Product" || (Str(product["url"])!="" && Str(product["url"]).TrimEnd('/')!=link.url)) continue;
+                    var image=product["image"];
+                    foreach (var item in image as JArray ?? new JArray(image??""))
+                        AddImage(Str(item is JObject?item["url"]:item));
+                }
+                catch (Newtonsoft.Json.JsonException) { }
+            }
+            result.Add("Thumbnail",images.FirstOrDefault());
+            result.Add("Images",string.Join("\n",images.Distinct().Skip(1)));
             result.Add("Summary",Value("og:description"));
             result.Add("Price",Value("product:price:amount")+" "+Value("product:price:currency"));
             result.Add("Released",Date(Value("product:release_date")));
@@ -253,7 +295,7 @@ namespace Rycia.Toolbox
         }
     }
 
-    internal sealed class StoreClient : IDisposable
+    internal sealed partial class StoreClient : IDisposable
     {
         const string Jinxxy="https://api.creators.jinxxy.com/v1/", Gumroad="https://api.gumroad.com/v2/";
         readonly HttpClient http;
@@ -352,7 +394,7 @@ namespace Rycia.Toolbox
             try
             {
                 if (link.platform=="itch.io")
-                    return StoreFields.Itch(link,await Get("https://api.itch.io/profile/games",cancel).ConfigureAwait(false));
+                    return await ItchAccount(link,cancel).ConfigureAwait(false);
                 if (link.platform=="Neffertity" && Regex.IsMatch(link.url,@"^https://www\.artbyneffertity\.com/store/(?:vr/)?[\w.-]+$"))
                     return StoreFields.Neffertity(link,await ReadText(link.url,cancel).ConfigureAwait(false));
                 if (link.platform==RyciaShop.Platform)

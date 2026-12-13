@@ -60,10 +60,13 @@ namespace Rycia.Toolbox
             return null;
         }
 
+        internal static bool NefferHost(string host)=>host=="images.squarespace-cdn.com" ||
+            host=="static1.squarespace.com" || host=="images.squarespace.com" || host=="www.artbyneffertity.com";
         public static IEnumerable<string> MediaUrls(string platform,StoreResult result)
         {
             bool Trusted(string host)=>platform switch {
                 RyciaShop.Platform=>host==RyciaShop.Host,
+                "Neffertity"=>NefferHost(host),
                 "itch.io"=>host=="img.itch.zone" || host=="img.itch.io",
                 "Gumroad"=>host=="gumroad.com" || host.EndsWith(".gumroad.com") || host.EndsWith(".gumroadcdn.com") || host.EndsWith(".gumlet.io"),
                 "Jinxxy"=>host.EndsWith(".jinxxy-cdn.com"),

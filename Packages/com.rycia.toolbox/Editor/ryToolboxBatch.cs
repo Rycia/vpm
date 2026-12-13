@@ -24,7 +24,7 @@ namespace Rycia.Toolbox
             public StoreClient client;
             public PackageLinks directory;
             public Task<Action> current;
-            public bool showAdult;
+            public bool showAdult,linksOnly;
             public string Status=>$"Fetching stores  ·  {total-queue.Count:N0} / {total:N0}  ·  {updated:N0} saved";
         }
         void BatchSettings()
@@ -38,8 +38,12 @@ namespace Rycia.Toolbox
             }
             bool cooling=nextFetch>DateTime.UtcNow;
             using (new EditorGUI.DisabledScope(dirty || batch!=null || cooling || scan.parts.Count==0))
+            {
+                if (Button("Sync GitHub hashes","Compare eligible packages across the whole library and append missing product links only. Both library sync options share a one-hour limit."))
+                { StartBatch(true); GUIUtility.ExitGUI(); }
                 if (Button("Fetch all store links & data","Once per hour for this Windows profile. Save missing details and new previews from supported product pages."))
                 { StartBatch(); GUIUtility.ExitGUI(); }
+            }
             if (batch!=null) Text("Store fetch paused while editing. Close settings to continue.");
             else if (cooling) Text(nextFetch==DateTime.MaxValue?"Cannot read the last fetch time.":"Next library fetch at "+nextFetch.ToLocalTime().ToString("t")+".");
             using (new EditorGUI.DisabledScope(dirty || scan.parts.Count==0))
@@ -64,9 +68,10 @@ namespace Rycia.Toolbox
                     $" Skipped {skipped} omitted, conflicting, unlinked or unreadable entries.");
             });
         }
-        void StartBatch()
+        void StartBatch(bool linksOnly=false)
         {
             if (batch!=null || !EditorUtility.DisplayDialog(Title,
+                linksOnly?"Compare eligible package hashes with the GitHub directory and save missing links? Matching requests include the hash. Shares the hourly limit with store refresh.":
                 "Look up eligible packages on GitHub Pages and contact their linked stores? Matching requests include the package hash. Saves missing fields, alternate descriptions and new gallery images. Existing values are kept. You can run this once per hour. Cancelling keeps completed changes and the cooldown.",
                 "Fetch and save","Cancel")) return;
             var parts=IncludedParts().ToArray();
@@ -76,7 +81,7 @@ namespace Rycia.Toolbox
             catch { Info("Could not record the last fetch time. Check your Toolbox profile folder."); return; }
             StopFingerprints();
             var config=Store.Copy(settings);
-            batch=new Batch {queue=new Queue<Part>(parts),total=parts.Length,showAdult=filter.ShowAdult,
+            batch=new Batch {linksOnly=linksOnly,queue=new Queue<Part>(parts),total=parts.Length,showAdult=filter.ShowAdult,
                 client=new StoreClient(config),config=config};
             EndEdit();
             Repaint();
@@ -124,6 +129,16 @@ namespace Rycia.Toolbox
             var token=job.cancel.Token;
             var limits=job.config.limits;
             var hashes=new List<string>();
+            var checkedFiles=new List<(Package package,string hash,string group)>();
+            void ApplyHashes()
+            {
+                foreach (var entry in checkedFiles)
+                    if (entry.package.Current())
+                    {
+                        entry.package.sha256=entry.hash;
+                        entry.package.versionGroup=entry.group;
+                    }
+            }
             if (!d.skipAutoLinks && packages.Length>0)
             {
                 job.directory??=PackageLinks.Load(true,token);
@@ -133,7 +148,10 @@ namespace Rycia.Toolbox
                     try
                     {
                         var hash=p.sha256??PackageLinks.Digest(p,token);
-                        if (p.Current() && job.directory.Resolve(hash,token)!=null) hashes.Add(hash);
+                        if (hash==null || !p.Current()) continue;
+                        var record=job.directory.Resolve(hash,token);
+                        checkedFiles.Add((p,hash,record?.VersionKey(hash)));
+                        if (record!=null) hashes.Add(hash);
                     }
                     catch (IOException) { job.failures++; }
                     catch (UnauthorizedAccessException) { job.failures++; }
@@ -143,7 +161,7 @@ namespace Rycia.Toolbox
             var urls=new HashSet<string>(StringComparer.Ordinal);
             var sources=d.links.Select(StoreLink.Read).Where(s=>s!=null).GroupBy(s=>s.url,Words.CI)
                 .Select(g=>g.First()).OrderBy(s=>new StoreOrigin {platform=s.platform}.Rank);
-            foreach (var source in sources)
+            foreach (var source in sources.Where(s=>!job.linksOnly && s.platform!="VRCArena" && s.platform!="GitHub"))
             {
                 token.ThrowIfCancellationRequested();
                 if ((source.platform=="Jinxxy" && (string.IsNullOrEmpty(job.config.jinxxyProtected) ||
@@ -179,8 +197,10 @@ namespace Rycia.Toolbox
                     catch when (!token.IsCancellationRequested) { job.failures++; }
                 }
             }
-            if (Store.Json(original)==Store.Json(d)) return ()=>job.skipped++;
+            if (Store.Json(original)==Store.Json(d)) return ()=>{ ApplyHashes(); job.skipped++; };
             return ()=>{
+                ApplyHashes();
+                if (checkedFiles.Any(e=>!e.package.Current())) { job.failures++; return; }
                 if (part.data!=original || !GalleryDownload.Save(part.Folder,downloads,()=>TrySave(d)))
                 { job.failures++; return; }
                 part.data=d; job.updated++; job.images+=downloads.Count; job.links+=added;

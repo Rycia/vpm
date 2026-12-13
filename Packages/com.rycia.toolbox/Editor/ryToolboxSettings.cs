@@ -120,9 +120,58 @@ namespace Rycia.Toolbox
             var root=s.roots[from];
             s.roots.RemoveAt(from); s.roots.Insert(to,root); Changed(); GUIUtility.ExitGUI();
         }
+        readonly HashSet<CreatorRule> openCreators=new();
+        void CreatorRules(Settings s)
+        {
+            var rules=s.creatorAliases;
+            if (!Fold("creatorNames","Creator Aliases  ·  "+rules.Count)) return;
+            Text("The first matching rule wins. Preferred names group creator credits across the library. Original credits remain searchable.");
+            foreach (var rule in rules.ToArray())
+            {
+                int i=rules.IndexOf(rule);
+                using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    bool open=openCreators.Contains(rule);
+                    bool was=GUI.changed;
+                    bool next=GUILayout.Toggle(open,Words.First(rule.preferred,"New creator")+"   ·   "+Words.Split(rule.aliases).Count()+" aliases",EditorStyles.foldoutHeader);
+                    GUI.changed=was;
+                    if (open!=next && !openCreators.Add(rule)) openCreators.Remove(rule);
+                    void Move(int step)
+                    {
+                        rules.RemoveAt(i);
+                        if (step!=0) rules.Insert(i+step,rule); else openCreators.Remove(rule);
+                        Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI();
+                    }
+                    using(new EditorGUI.DisabledScope(i==0)) if (Button("↑","Higher priority",27)) Move(-1);
+                    using(new EditorGUI.DisabledScope(i==rules.Count-1)) if (Button("↓","Lower priority",27)) Move(1);
+                    if (Button("−","Remove alias rule",27)) Move(0);
+                }
+                if (!openCreators.Contains(rule)) continue;
+                Field("Preferred name",ref rule.preferred,"One display name for these credits.");
+                Field("Aliases",ref rule.aliases,"Comma-separated names. Exact matches ignore capitalization.");
+                if (Button("Choose from library…","Choose the preferred name or add a spelling to this rule."))
+                {
+                    var menu=new GenericMenu();
+                    foreach (string credit in scan.parts.SelectMany(p=>p.data.Credits()).Distinct(Words.CI).OrderBy(v=>v,Words.CI))
+                    {
+                        string label=credit.Replace("/","∕");
+                        menu.AddItem(new GUIContent("Preferred/"+label),Words.CI.Equals(credit,rule.preferred),()=>{rule.preferred=credit;Changed();});
+                        menu.AddItem(new GUIContent("Alias/"+label),Words.Split(rule.aliases).Contains(credit,Words.CI),()=>{
+                            var names=Words.Split(rule.aliases).ToList();
+                            if(names.RemoveAll(x=>Words.CI.Equals(x,credit))==0) names.Add(credit);
+                            rule.aliases=string.Join(", ",names); Changed();
+                        });
+                    }
+                    menu.ShowAsContext();
+                }
+            }
+            if (Button("+ Add creator rule"))
+            { var rule=new CreatorRule(); rules.Add(rule);openCreators.Add(rule);Changed();GUIUtility.ExitGUI(); }
+        }
+
         void Maintenance()
         {
-            BatchSettings();
             Heading("Maintenance");
             if (dirty) Text("Save changes to enable library scans.");
             var actions=new (string label,string tip,Action run)[]{

@@ -14,7 +14,9 @@ namespace Rycia.Toolbox
     // Unity's standalone Mono can ship without a TLS provider. Use Windows TLS and trust roots.
     internal sealed class StoreHttps : HttpMessageHandler
     {
-        readonly int maximum;
+        readonly long maximum;
+        readonly Stream destination;
+        public StoreHttps(Stream output,long limit) { destination=output; maximum=limit; }
         public StoreHttps(int maximum=4<<20) { this.maximum=maximum; }
         const string Lib="winhttp.dll";
         const int Secure=0x00800000, DisableFeatures=63, NoCookies=1, NoRedirects=2, NoAutoAuth=4;
@@ -69,8 +71,8 @@ namespace Rycia.Toolbox
                     token.ThrowIfCancellationRequested();
                     if (!WinHttpReadData(request,bytes,bytes.Length,out int count)) throw new IOException();
                     if (count==0) break;
-                    if (data.Length+count>maximum) throw new InvalidDataException();
-                    data.Write(bytes,0,count);
+                    if ((destination??data).Length+count>maximum) throw new InvalidDataException();
+                    (destination??data).Write(bytes,0,count);
                 }
             }
             var response=new HttpResponseMessage((HttpStatusCode)code) { Content=new ByteArrayContent(data.ToArray()) };

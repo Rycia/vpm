@@ -519,8 +519,11 @@ namespace Rycia.Toolbox
             float scale=cardHover.HasValue?images.CardScale(item.Data.id,over):1f;
             bool gray=string.IsNullOrEmpty(path);
             if (gray) path=item.Placeholder(catalog);
-            var image=images.Get(path,size,settings.limits,gray:gray);
-            if (over && !gray)
+            bool blur=item.Sensitive && settings.blurAdult && !over;
+            // Downsample before bilinear upscaling. Never fall back to the clear
+            // texture while the obscured preview is being prepared.
+            var image=images.Get(path,blur?8:size,settings.limits,gray:gray);
+            if (over && !gray && !blur)
                 image=images.Hover(motion??path,size,settings.limits)??image;
             if (image!=null && scale>1f)
             {
@@ -541,7 +544,7 @@ namespace Rycia.Toolbox
         static Color InstalledGreen => EditorGUIUtility.isProSkin ? new Color(.39f,.91f,.57f) : new Color(.05f,.42f,.18f);
         string ForBase(Listing item)
         {
-            var bases=item.relations.Where(r=>Words.CI.Equals(r.kind,"Add-on For")).Select(r=>catalog.Find(r.id))
+            var bases=item.relations.Where(r=>r.kind is "Compatible With" or "Material or Texture For").Select(r=>catalog.Find(r.id))
                 .Where(filter.Allowed).Distinct().Take(2).ToArray();
             return bases.Length==1?"For "+bases[0].Display:"";
         }

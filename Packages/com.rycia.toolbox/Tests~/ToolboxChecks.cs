@@ -128,6 +128,37 @@ namespace Rycia.Toolbox
         }
         static void CheckStores(string dir)
         {
+            var arena=StoreLink.Read(new Link {url="vrcarena.com/assets/b211b-novabeast-vrchat-avatar"});
+            Expect(arena.platform=="VRCArena" && arena.url.StartsWith("https://www.vrcarena.com/assets/") &&
+                StoreLink.Read(new Link {url="vrcarena.com/authors/123"})==null,"VRCArena accepts exact asset references only");
+            void Zip(string name,string path)
+            {
+                using var stream=File.Create(Path.Combine(dir,name+".zip"));
+                using var zip=new System.IO.Compression.ZipArchive(stream,System.IO.Compression.ZipArchiveMode.Create);
+                using var writer=new StreamWriter(zip.CreateEntry(path).Open());
+                writer.Write("test");
+            }
+            Zip("Pack","sub/item.unitypackage");
+            var sample=ToolboxZip.Inspect(new FileInfo(Path.Combine(dir,"Pack.zip")));
+            sample.Extract(CancellationToken.None);
+            Expect(!File.Exists(sample.path) && File.ReadAllText(Path.Combine(sample.Target,"sub/item.unitypackage"))=="test","ZIP verified before removal");
+            Zip("BadChecksum","lost.unitypackage");
+            string corrupted=Path.Combine(dir,"BadChecksum.zip");
+            var encoded=File.ReadAllBytes(corrupted);
+            for (int offset=0;offset<encoded.Length-20;offset++)
+                if (BitConverter.ToUInt32(encoded,offset)==0x02014b50) { encoded[offset+16]^=1; break; }
+            File.WriteAllBytes(corrupted,encoded);
+            var mismatched=ToolboxZip.Inspect(new FileInfo(corrupted));
+            try { mismatched.Extract(CancellationToken.None); } catch (InvalidDataException) {}
+            Expect(File.Exists(corrupted) && !Directory.Exists(mismatched.Target),"ZIP with corrupt CRC keeps original without publishing partial files");
+            Zip("Slip","../escape.unitypackage");
+            var bad=ToolboxZip.Inspect(new FileInfo(Path.Combine(dir,"Slip.zip")));
+            try { bad.Extract(CancellationToken.None); } catch (InvalidDataException) {}
+            Expect(File.Exists(bad.path) && !Directory.Exists(bad.Target) && !File.Exists(Path.Combine(dir,"escape.unitypackage")),"ZIP rejects traversal and retains source");
+            Zip("Pack","new.unitypackage");
+            sample=ToolboxZip.Inspect(new FileInfo(sample.path));
+            try { sample.Extract(CancellationToken.None); } catch (IOException) {}
+            Expect(File.Exists(sample.path) && !File.Exists(Path.Combine(sample.Target,"new.unitypackage")),"ZIP refuses existing destination");
             var j=StoreLink.Read(new Link {url="https://jinxxy.com/Example/Coat?tracking=123"});
             var g=StoreLink.Read(new Link {url="https://example.gumroad.com/l/coat"});
             var b=StoreLink.Read(new Link {url="https://shop.booth.pm/en/items/6712229#more"});
@@ -163,10 +194,35 @@ namespace Rycia.Toolbox
             var fetched=Fetch(itch);
             Expect(fetched.values["Name"]=="Coat" && fetched.values["Released"]=="2020-04-05" &&
                 GalleryIndex.MediaUrls(itch.platform,fetched).Single()=="https://img.itch.zone/a.jpg","itch.io limits creator credentials to API and matches full URL");
+            stub.send=req=>req.RequestUri.PathAndQuery switch {
+                "/profile/owned-keys?per_page=100&page=1"=>"{owned_keys:[{id:77,game:{id:17,title:'Hat',url:'https://maker.itch.io/hat',license:'CC0',min_price:455}}]}",
+                "/games/17/uploads?download_key_id=77"=>"{uploads:[{id:6,filename:'hat.zip',size:123}]}",
+                _=>null
+            };
+            var owned=Fetch(StoreLink.Read(new Link {url="maker.itch.io/hat"}));
+            Expect(owned.access.StartsWith("Owned") && owned.values["Terms"]=="CC0" && owned.values["Price"]=="4.55 USD" &&
+                owned.downloads.Single().Local(Array.Empty<string>())=="Missing by name" &&
+                !Store.Json(owned.values).Contains("77") && !StoreClient.ItchCdn(new Uri("https://itch.zone.bad.test/")),"itch.io matches owned game and keeps key IDs private");
+            var upload=owned.downloads.Single();
+            string savePath=Path.Combine(dir,"hat.zip");
+            stub.send=req=>req.RequestUri.Host switch {
+                "api.itch.io" when req.RequestUri.PathAndQuery=="/uploads/6/download?download_key_id=77" && req.Headers.Authorization!=null=>"{url:'https://cdn.itch.zone/test.zip?temporary=true'}",
+                "cdn.itch.zone" when req.Headers.Authorization==null=>new string('x',123),
+                _=>null
+            };
+            client.Download(upload,savePath,default).GetAwaiter().GetResult();
+            bool refused=false;
+            try { client.Download(upload,savePath,default).GetAwaiter().GetResult(); } catch (IOException) { refused=true; }
+            Expect(refused && upload.Local(new[]{savePath})=="Name & size match","itch.io separates account auth from file downloads and refuses overwrite");
+            string incomplete=Path.Combine(dir,"short.zip");
+            stub.send=req=>req.RequestUri.Host=="api.itch.io"?"{url:'https://cdn.itch.zone/test.zip'}":"short";
+            try { client.Download(upload,incomplete,default).GetAwaiter().GetResult(); } catch (IOException) {}
+            Expect(!File.Exists(incomplete) && Directory.GetFiles(dir,"short.zip.*.partial").Length==0,"itch.io discards incomplete downloads");
             stub.send=req=>req.RequestUri.AbsoluteUri==neff.url && req.Headers.Authorization==null && !req.Headers.Contains("x-api-key")?
-                "<meta property='og:type' content='product'><meta property='og:url' content='https://www.artbyneffertity.com/store/example'><meta content='Coat &mdash; Art by Neffertity' property='og:title'><meta property='product:price:amount' content='42'><meta property='og:description' content='A &amp; B'>":null;
+                "<meta property='og:type' content='product'><meta property='og:url' content='https://www.artbyneffertity.com/store/example'><meta content='Coat &mdash; Art by Neffertity' property='og:title'><meta property='product:price:amount' content='42'><meta property='og:description' content='A &amp; B'><img class='logo' data-src='https://images.squarespace-cdn.com/logo.png'><img class='ProductItem-gallery-slides-item-image' data-src='https://images.squarespace-cdn.com/content/v1/a.jpg?format=1500w'>":null;
             fetched=Fetch(neff);
             Expect(fetched.values["Name"]=="Coat" && fetched.values["Summary"]=="A & B" && fetched.values["Price"]=="42","Neffertity reads public product metadata anonymously");
+            Expect(GalleryIndex.MediaUrls(neff.platform,fetched).Single()=="https://images.squarespace-cdn.com/content/v1/a.jpg","Neffertity selects the product gallery and skips site graphics");
             var d=new Product {name="Hand edited",file=Path.Combine(dir,"stores.assetinfo")};
             stub.send=req=>{
                 if (req.RequestUri.ToString()!="https://booth.pm/ja/items/6712229.json" || req.Headers.Authorization!=null || req.Headers.Contains("x-api-key")) return null;
@@ -500,6 +556,19 @@ namespace Rycia.Toolbox
             main.images.Add(cover);
             var cat=new Catalog(); cat.Build(scan);
             Expect(cat.Find(child.id).Placeholder(cat)==cover,"Media-free child uses its only avatar as a placeholder");
+            extra.images.Add(cover);
+            extra.data.hidden.Add(extra.Rel(cover)); cat.Build(scan);
+            Expect(cat.Find(child.id).Placeholder(cat)==cover,"Hidden-only gallery still shows the base placeholder");
+            extra.images.Clear(); extra.data.hidden.Clear();
+            var aliases=new Settings();
+            Expect(aliases.blurAdult && aliases.creatorAliases.Count==0,"Fresh profiles blur NSFW and start without creator aliases");
+            aliases.creatorAliases.Add(new CreatorRule {preferred="Studio",aliases="Alternate, Second"});
+            aliases.creatorAliases.Add(new CreatorRule {preferred="Other",aliases="Second"});
+            Expect(aliases.Creator("second")=="Studio" && aliases.Creator("Unrelated")=="Unrelated","Creator rules are ordered and match whole names");
+            var legacy=new List<Relation> {new() {kind="Associated",id=d.id},new(){kind="Related To",id=d.id},
+                new() {kind="Add-on For",id=d.id},new(){id=d.id},new(){kind="Remaster Of",id=d.id},new(){kind="Material or Texture For",id=d.id}};
+            Titles.Unique(legacy);
+            Expect(legacy.Count==4 && legacy[1].kind=="Compatible With","Relationship migration keeps distinct remasters and materials");
             extra.data.relations.Add(new Relation {kind="Add-on For",id=d.id}); cat.Build(scan);
             Expect(cat.Find(child.id).relations.Count==1,"Explicit add-on replaces automatic parent without duplication");
             extra.data.relations.Add(new Relation {kind="Add-on For",id="another"}); cat.Build(scan);
@@ -554,6 +623,8 @@ namespace Rycia.Toolbox
             var cat=new Catalog();
             cat.Build(scan);
             Expect(cat.items.Count==2 && cat.Find(a.owner.data.id)==cat.Find(b.owner.data.id),"Identical hash groups preserve both IDs");
+            Expect(cat.Find(a.owner.data.id).packages.Count==1 && a.owner.packages.Count+b.owner.packages.Count==2,
+                "Identical packages display once while physical files remain editable");
             b.owner.data.keepSeparate=true; cat.Build(scan);
             Expect(cat.items.Count==3,"Manual opt-out wins over hash match");
             b.owner.data.keepSeparate=false;
@@ -673,7 +744,7 @@ namespace Rycia.Toolbox
             var avatar=catalog.items.Single(i=>Words.CI.Equals(i.main.Folder,baseDir));
             Expect(item.HasRestricted && !item.Sensitive && item.packages.Count==1 && !item.Present && !item.search.Contains("privateedition"),"Hidden NSFW variant leaves safe listing, search and installation independent");
             Expect(item.gallery.Count==1 && File.Exists(Path.Combine(coat,"2.png")),"Duplicate local images collapse without deleting either file");
-            Expect(avatar.incoming.Single()==item && item.relations.Single(r=>r.id==avatar.Data.id).kind=="Add-on For","Nested add-on has automatic base relationship");
+            Expect(avatar.incoming.Single()==item && item.relations.Single(r=>r.id==avatar.Data.id).kind=="Compatible With","Nested add-on has automatic base relationship");
             Expect(Titles.Matches(avatar.pickerSearch,Titles.Tokens("rusk komado")) && Titles.Matches(item.pickerSearch,Titles.Tokens("winterpaw canine straps & collar")) &&
                 Titles.Matches(Titles.Search("Straps & Collar"),Titles.Tokens("strap’s and collar")),"Picker matches creator and product, apostrophes and ampersands");
             Expect(catalog.items.Count==2 && catalog.Find(pending.data.id)==null && addon.data.relations.Count==1 && Directory.GetFiles(future).Length==0,"Empty folder relationship stays off shelf and duplicate links collapse");

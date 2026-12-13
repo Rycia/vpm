@@ -21,7 +21,8 @@ namespace Rycia.Toolbox
         public string search, status, dependency, installed, license;
         public bool update;
         public bool Sensitive { get; private set; }
-        public string CreditLine=>string.Join(", ",parts.SelectMany(p=>p.data.Credits()).Distinct(CI));
+        public string[] creators=Array.Empty<string>();
+        public string CreditLine=>string.Join(", ",creators);
         public readonly HashSet<string> automatic=new(CI);
         public string motion, title, sortTitle, pickerSearch;
         public bool HasRestricted=>parts.Any(p=>p.packages.Any(pkg=>pkg.info.nsfw));
@@ -29,17 +30,18 @@ namespace Rycia.Toolbox
         public string Display=>title??Data.name;
         public void SetTitle(Settings settings)
         {
+            creators=parts.SelectMany(p=>p.data.Credits()).Select(name=>settings?.Creator(name)??name).Distinct(CI).ToArray();
             title=Titles.Display(Data.name,settings);
             sortTitle=First(Data.sortTitle,Titles.Sort(title));
-            pickerSearch=Titles.Search(string.Join(" ",parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.sortTitle}))+ " "+CreditLine);
+            pickerSearch=Titles.Search(string.Join(" ",parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.sortTitle,p.data.creators}))+ " "+CreditLine);
         }
         public bool Present=>status=="Installed" || status==InstallReport.Modified;
         public string Classification=>main.Category+(main.Compatibility=="Universal"?"":"  ·  "+SDK(main.Compatibility));
         public List<Tutorial> videos=new();
         public string Placeholder(Catalog catalog)
         {
-            if (gallery.Count>0 || videos.Count>0 || parts.Any(p=>p.images.Count+p.videos.Count+p.data.hidden.Count>0)) return null;
-            var bases=relations.Where(r=>CI.Equals(r.kind,"Add-on For") || CI.Equals(r.kind,"Edit For"))
+            if (gallery.Count>0 || videos.Count>0) return null;
+            var bases=relations.Where(r=>r.kind is "Compatible With" or "Edit For" or "Material or Texture For")
                 .Select(r=>catalog.Find(r.id)).Distinct().Take(2).ToArray();
             if (bases.Length!=1 || bases[0]==null || bases[0].Sensitive || bases[0].main.Category!="Avatars") return null;
             return bases[0].PreferredImage;
@@ -52,7 +54,14 @@ namespace Rycia.Toolbox
         {
             Sensitive=parts.Any(p=>Split(p.data.tags).Contains(Filter.Adult,CI) ||
                 (Split(p.defaults).Contains(Filter.Adult,CI) && !Split(p.data.suppressed).Contains(Filter.Adult,CI)));
-            packages=parts.SelectMany(p=>p.packages).Where(p=>allowAdult || !p.info.nsfw).OrderByDescending(p=>Versions.Parse(p.info.version)).ThenBy(p=>Titles.Sort(Path.GetFileName(p.path)),CI).ToList();
+            // A version family may contain distinct releases. Collapse only byte-identical
+            // packages and leave every physical file editable in Files & Listings.
+            var seenPackages=new HashSet<string>(CI);
+            var preferred=main.Resolve(Data.preferred);
+            packages=parts.SelectMany(p=>p.packages).Where(p=>allowAdult || !p.info.nsfw)
+                .OrderByDescending(p=>CI.Equals(p.path,preferred)).ThenByDescending(p=>Versions.Parse(p.info.version))
+                .ThenBy(p=>Titles.Sort(Path.GetFileName(p.path)),CI)
+                .Where(p=>string.IsNullOrEmpty(p.sha256) || seenPackages.Add(p.sha256)).ToList();
             foreach (var pkg in packages)
                 pkg.requirements=PackageRequirements.Resolve(pkg.owner,pkg.info,pkg.owner.data,pkg,allowAdult);
             var primary=main.Resolve(Data.thumbnail);
@@ -82,7 +91,7 @@ namespace Rycia.Toolbox
             relations=parts.SelectMany(p=>p.data.relations).ToList();
             foreach (var part in parts)
                 if (!string.IsNullOrEmpty(part.parent) && !part.data.ignoreParent && !relations.Any(r=>CI.Equals(r.id,part.parent)))
-                    relations.Add(new Relation { id=part.parent,kind="Add-on For" });
+                    relations.Add(new Relation { id=part.parent,kind="Compatible With" });
             Titles.Unique(relations);
         }
         public static string Presence(int total,int matched)
@@ -183,7 +192,7 @@ namespace Rycia.Toolbox
             tags.Add(dependency);
             var keywords = parts.SelectMany(p=>new[]{p.data.name,p.data.matchName,p.data.sortTitle,p.data.creators,p.data.description,p.data.notes,p.Category,p.data.sources})
                 .Concat(parts.SelectMany(p=>p.data.contributors.SelectMany(c=>new[]{c.name,c.role})))
-                .Concat(tags).Concat(packages.SelectMany(p=>new[]{Path.GetFileName(p.path),p.info.avatar,p.info.variant}))
+                .Concat(creators).Concat(tags).Concat(packages.SelectMany(p=>new[]{Path.GetFileName(p.path),p.info.avatar,p.info.variant}))
                 .Concat(relations.Select(r=>catalog.Find(r.id)).Where(i=>i!=null && !i.Sensitive).Select(i=>i.Data.name));
             search=Titles.Search(string.Join("\n",keywords));
         }
@@ -250,6 +259,10 @@ namespace Rycia.Toolbox
         public readonly HashSet<string> legacyAssets=new(CI);
         public readonly Dictionary<string,Listing> owners=new(CI);
         public readonly List<Listing> items=new();
+        readonly Dictionary<string,List<Listing>> byCreator=new(CI);
+        public IEnumerable<Listing> MoreFrom(Listing current)=>current.creators
+            .Where(byCreator.ContainsKey).SelectMany(c=>byCreator[c]).Where(item=>item!=current)
+            .Distinct().OrderBy(i=>i.sortTitle,CI);
         public string project="Mixed / unknown";
         public Listing Find(string id) => id!=null && byId.TryGetValue(id,out var item) ? item : null;
         public bool allowAdult;
@@ -257,7 +270,7 @@ namespace Rycia.Toolbox
         public void Build(Scan scan,Settings settings=null,bool showAdult=false)
         {
             allowAdult=showAdult;
-            byId.Clear(); items.Clear(); owners.Clear(); placeholders.Clear();
+            byId.Clear(); byCreator.Clear(); items.Clear(); owners.Clear(); placeholders.Clear();
             foreach (var part in scan.placeholders)
             {
                 var pending=new Listing {main=part,parts=new List<Part>{part}};
@@ -273,7 +286,7 @@ namespace Rycia.Toolbox
             {
                 if (byId.ContainsKey(main.data.id)) continue;
                 var d=main.data;
-                string title=First(d.matchName,d.name).Trim(), creator=d.MainCreator;
+                string title=First(d.matchName,d.name).Trim(), creator=settings?.Creator(d.MainCreator)??d.MainCreator;
                 var key=(title.ToUpperInvariant(),creator.ToUpperInvariant());
                 bool eligible=!main.unavailable && !d.keepSeparate && d.selection.Count==0 && title!="" && creator!="";
                 if (eligible && d.merged.Count==0 && matches.TryGetValue(key,out var existing))
@@ -312,6 +325,11 @@ namespace Rycia.Toolbox
             foreach (var item in items)
             {
                 item.SetTitle(settings);
+                foreach (var creator in item.creators)
+                {
+                    if (!byCreator.TryGetValue(creator,out var list)) byCreator[creator]=list=new();
+                    list.Add(item);
+                }
                 item.Combine(showAdult); item.Installation();
                 foreach (var part in item.parts.Where(p=>!p.unavailable && p.data.selection.Count==0 && !string.IsNullOrEmpty(p.data.file)))
                 {
@@ -370,7 +388,7 @@ namespace Rycia.Toolbox
         public static readonly string[] Ranks={"Excellent","Good","Medium","Poor","Very Poor","Unknown"};
         public static readonly string[] Compatibility={"Avatars only","Worlds only","Universal","Unknown"};
         public static readonly string[] Licenses={"Licensed","License Missing","License Not Required","License Status Unknown"};
-        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCMods,Patreon,GitHub,Unity Asset Store,Other";
+        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,Patreon,GitHub,Unity Asset Store,Other";
         public static Dictionary<string,string[]> Groups(Settings settings) => new()
         {
             ["Compatibility"]=Compatibility, ["Product type"]=settings.Categories,

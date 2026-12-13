@@ -21,6 +21,8 @@ $ErrorActionPreference = 'Stop'
 $directory = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../docs/package-links')).Path
 if ($LinkedHash.Count -and !$LinkVersions) { throw 'Use -LinkVersions with -LinkedHash.' }
 $patterns = @(
+    'www\.vrcarena\.com/assets/[\w.-]+',
+    'github\.com/[\w.-]+/[\w.-]+',
     'jinxxy\.com/[\w.-]+/[\w.-]+',
     'rycia-soulblight\.net/shop/[\w-]+',
     'www\.artbyneffertity\.com/store/(vr/)?[\w.-]+',

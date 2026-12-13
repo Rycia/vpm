@@ -109,7 +109,23 @@ Add **Prefabs** and **Avatars** as separate library paths with their matching de
 
 The header shows credits, installation status and up to two rows of tags. **Show more…** reveals the remaining tags and **Show less…** folds them away. Below the header, **Packages**, **Dependencies**, **Information** and **3D** use the full window width. Open a dependency row for the installed version, alternatives and source. Expand **VCC / ALCOM repositories** to check individual listings.
 
-The cards below these tabs group related products by what they do. For example, link a jacket to an avatar with **Edit Mode > Files & Listings > Relationships & Dependencies > Relationships > +** and choose **Add-on For**. The jacket appears under **For this asset** on the avatar, and the avatar appears under **Add-on for** on the jacket. Click a card to open it or use the star to favorite it.
+### Packages inside ZIP files
+
+Open **Packages** to see the names of Unity packages inside a ZIP. **Extract ZIP…** asks before expanding the whole archive into a sibling folder named after the ZIP. The original ZIP is deleted only after every file passes length, CRC and read-back checks and the new folder is in place. Back up the archive first if you want to keep it. An existing destination, unsafe path, unsupported compression, cancellation or failed verification stops extraction and keeps the ZIP. The limit is 50,000 entries and 32 GiB expanded. Extract RAR, 7z and nested archives separately. Review unfamiliar files before importing.
+
+After hashing, identical Unity packages in a product share one entry. **Files & Listings** keeps the physical files available for organization. Different versions still have their own entries.
+
+### Creators, connections and visibility
+
+Under **Settings → Creator Aliases**, add a preferred name, choose variants from your library or type comma-separated aliases and move higher-priority rules up. The first case-insensitive whole-name match wins. A new profile has no rules. Original credits stay in the product files. **More from the creator** includes products from primary creators and contributors.
+
+**Compatible With** replaces Add-on For. **Related To** includes older Associated links. Use **Remaster Of** to credit an earlier version, or **Material or Texture For** to identify the target of a skin. A single compatible base can appear beside a product name. When all gallery media is hidden, the single avatar base can supply a grayscale placeholder.
+
+NSFW items stay hidden until enabled. **Blur NSFW thumbnails until hovered** is enabled by default and can be switched off independently in Settings.
+
+For exact **VRCArena** asset pages and **GitHub** project repositories, add the URL under **References → Product**. Use **Enter source details** for information you have permission to keep and add each direct store page separately. These references never trigger scraping. See [VRCArena’s terms](https://www.vrcarena.com/help/terms-of-service).
+
+The cards below these tabs group related products by what they do. For example, link a jacket to an avatar with **Edit Mode > Files & Listings > Relationships & Dependencies > Relationships > +** and choose **Compatible With**. The jacket appears under **For this asset** on the avatar, and the avatar appears under **Compatible with** on the jacket. Click a card to open it or use the star to favorite it.
 
 **Edit Mode** has five tabs. **Basic Information** holds names, descriptions, tags and dates. **Media** controls previews. **Purchases & Licensing** keeps receipts, gifts, permissions and keys together. **References** holds public pages and store comparisons. **Files & Listings** groups package settings, splits, merges, relationships and dependencies.
 
@@ -123,8 +139,8 @@ The cards below these tabs group related products by what they do. For example, 
 | Rycia | When Rycia is a creator or contributor, refresh checks the [public shop](https://rycia-soulblight.net/shop/) by title. Add the exact product link if the title differs or has several matches. | No key is needed. |
 | Jinxxy | Keep the product link and enter permitted details manually. | Use a [creator API key](#jinxxy) to look up products in your own store. |
 | Gumroad | Keep the product link and enter permitted details manually. | Use a [personal access token](#gumroad) to look up products in your own catalog. |
-| itch.io | Keep the project link and add your own details. | Use your [itch.io account](#itchio) to fetch a matching project’s title, short summary, release date and cover when available. |
-| Neffertity | Refresh an explicit public `artbyneffertity.com/store/…` link for its published title, summary and price. | No key is needed. This lookup reads only public product preview metadata. |
+| itch.io | Keep the project link and add your own details. | Use your [itch.io account](#itchio) to fetch matching creator and owned projects, public details, available uploads and update information. |
+| Neffertity | Refresh an explicit public `artbyneffertity.com/store/…` link for its public product gallery, title, summary and price. | No key is needed. This lookup reads only public product preview metadata. |
 
 ### Add a link and save product details
 
@@ -148,7 +164,9 @@ The first scan reads archive bytes in the background. If an inspection is taking
 
 ### Fetch links and missing information for the library
 
-Save any open edits. Choose **Settings > Store Data & Contributions > Fetch all store links & data** and review the confirmation. The command checks the library, including products outside the current search. NSFW visibility still applies. It adds matching product references, then contacts supported stores for those and existing direct URLs. It uses the same GitHub hash requests as manual lookup. Creator-only APIs require your authorized account. Private downloads and arbitrary storefronts are never crawled.
+For a directory-only check, save edits and choose **Settings → Store Data & Contributions → Sync GitHub hashes**. It checks all eligible packages across the library and appends missing product links. It skips hidden products and packages, locations where you removed automatic links, and compressed files until extracted. This action shares a one-hour cooldown with the full fetch across projects on this Windows profile.
+
+For store details and previews too, choose **Settings > Store Data & Contributions > Fetch all store links & data** and review the confirmation. The command checks the library, including products outside the current search. NSFW visibility still applies. It adds matching product references, then contacts supported stores for those and existing direct URLs. It uses the same GitHub hash requests as manual lookup. Creator-only APIs require your authorized account. Private downloads and arbitrary storefronts are never crawled.
 
 Existing names, credits, dates, versions, descriptions and primary images are kept. New descriptions remain available under **References > Compare store information**. Toolbox compares wording, file hashes and decoded still previews to avoid repeated descriptions and duplicate images, including hidden images. Only approved preview hosts are used. Video previews remain links. Each pass considers up to 24 preview URLs per location and 64 MB of new images per location.
 
@@ -226,7 +244,12 @@ In **Rycia > Toolbox**, click the gear and expand **Store Connections · API Cre
 
 ### itch.io
 
-Use an authorized token with `profile:games` access or an [API key for your own account](https://itch.io/user/settings/api-keys). **Personal itch.io keys grant much broader account access** than the read-only catalog request Toolbox makes. Keep the key private. Paste it into **itch.io API key** and save settings. Add a link such as `creator.itch.io/my-project`, then choose **Refresh store info**. Toolbox matches the full URL against the [creator catalog](https://itch.io/docs/api/serverside). A purchase alone does not grant creator access.
+1. Open [API keys](https://itch.io/user/settings/api-keys) in your itch.io account. Create a personal key and paste it in **Settings → itch.io API key**. Save. A personal key has broad account access. Keep it private and revoke it in itch.io if exposed.
+2. Under **References → Product**, enter the public project URL, such as `creator.itch.io/my-project`. Choose **Refresh store info**. Toolbox matches the exact URL against your creator projects, then checks published projects accessible through your [owned keys](https://itch.io/docs/api/serverside). Claims, gifts and purchases can all grant access. Unclaimed bundle items and anonymous free downloads may be absent.
+3. Expand the reference to see account access and available uploads. A different file size suggests a change. A renamed file can appear missing. A matching name and size cannot prove a byte-for-byte match. Check the version and update date where available. License text appears only when the source provides it. Check creator terms before assigning commercial rights.
+4. Choose **Download…** beside an upload to save it to a new filename outside the project. Toolbox requests a temporary download URL, sends no API key to the file host, checks the byte count and leaves existing files alone. Only direct HTTPS downloads from supported itch.io hosts up to 32 GiB are supported. For external files, redirects or restricted uploads, use the product page. Refresh the library after saving. Downloads never import automatically.
+
+Access reports and download key IDs stay in memory. Only the metadata you choose to save travels with the product. Review the [API scopes](https://itch.io/docs/api/oauth) if using a limited token. Creator, owned-library and upload access are separate permissions.
 
 ## Keeping your data private
 
@@ -274,14 +297,14 @@ Expand **Information > Acquisition History** to preview images, open supported f
 ## Discovery and organization
 
 - Open **Edit Mode > Files & Listings > Relationships & Dependencies** to manage associations and requirements. Expand a row to edit it. Use the arrows to reorder entries within each section and **−** to remove one. Dependencies can be required or optional. Expand **Details, alternatives & notes** for fallback packages and install instructions.
-- Nested add-ons and split packages link to their parent as **Add-on For**. Clear **Automatic add-on for** to remove that suggestion. This relationship alone doesn’t make the parent a required dependency. Use **Edit For** to credit the base of a modified product.
+- Nested add-ons and split packages link to their parent as **Compatible With**. Clear **Automatic compatibility with** to remove that suggestion. This relationship alone doesn’t make the parent a required dependency. Use **Edit For** to credit the base of a modified product.
 - Choose a product by name, creator or both, in any order. For example, try `komado rusk` or `winterpaw canine`. Recent selections appear first, then avatar bases, then other titles alphabetically. Linked targets are omitted from new relationship searches. Saving keeps one copy of each identical relationship.
 - To plan a future link, make an empty product folder in a scanned path and refresh. Select its **Empty folder** entry under **Connections > Relationships**. Keep that path in place until you add the files. The product and its cards appear after the next scan with content. Save the source again after the target appears to bind a path-based link to its permanent product ID before renaming the folder.
-- A product with one visible **Add-on For** base shows a small label such as **For Sombre** beside the title when both fit.
+- A product with one visible **Compatible With** base shows a small label such as **For Sombre** beside the title when both fit.
 - Renaming a loose package independently can create a new group. Reassign saved package metadata from **Files & Listings** if necessary.
 - Start a merge on the product whose ID should remain primary. Pick one or more ungrouped listings. Choose the desired name, description, category and image, then save. The primary sidecar stores membership. Original records supply packages, compatible products, file locations, keys and purchases. Edit them through **Information**. Remove a member to restore its listing. Resolve an existing group before nesting it in another.
 - To separate a base, face tracking package and outfit, open **Files & Listings > Package Versions & Files**. Click **Split…** beside the face tracking archive, name the new product and choose **Split 1 into a new listing…**. Confirm, return to the base and repeat for the outfit. You can select multiple versions of one add-on together. Nested files can stay in their existing subfolders. Keep at least one package with the original listing.
-- Splitting saves edits and creates a separate `.assetinfo` record beside the original. The new listing gets credits, selected package settings and its own identity. Original store pages, receipts, keys and media stay with the base. An avatar split inherits **Add-on For**. You can explicitly select the parent in the picker, even when already suggested by its enclosing folder.
+- Splitting saves edits and creates a separate `.assetinfo` record beside the original. The new listing gets credits, selected package settings and its own identity. Original store pages, receipts, keys and media stay with the base. An avatar split inherits **Compatible With**. You can explicitly select the parent in the picker, even when already suggested by its enclosing folder.
 - To show independent listings on one card again, expand **Merge Listings & Automatic Grouping**, choose **Choose listing to merge…**, search by title or creator, and save. The underlying records remain separate.
 - Click a filter to cycle through include, exclude and neutral. Exclusions win. Alternatives within a group match any by default. Separate groups all have to match. **Match all features** tightens feature, library and custom tag groups. Explicit compatibility filters switch scope to All. Performance thresholds apply to recorded avatar ranks on the selected platform. Price sorting compares raw amounts without currency conversion.
 
@@ -323,7 +346,7 @@ In Settings, expand **Library Paths** and click a path to edit it. Use the arrow
 
 **Store previews.** Choose **References > Refresh store info**, review **Media**, then **Save**. Supported Rycia-hosted gallery images and animations become local gallery files. The first visible shop image supplies the card cover unless you chose a **Primary**. Existing local files are checked by content and a small decoded preview before another copy is added. An animation can coexist with its still image. Removing a staged download or cancelling the edit leaves your originals untouched. The refresh checks up to 24 URLs, 16 MB per image and 64 MB in a draft.
 
-Only approved preview hosts from creator API results are requested for itch.io, Jinxxy and Gumroad. Supported video preview links open in the browser. No embedded store player, private download or storefront HTML is accessed for those services. Third-party CDN links embedded in a Rycia page are skipped. For a missing preview, use a local file you can keep. Review [Jinxxy’s API requirements](https://jinxxy.com/terms-of-service), [Gumroad’s terms](https://gumroad.com/terms) and [Neffertity’s terms](https://www.artbyneffertity.com/tos) before reusing content.
+Only approved preview hosts from creator API results are requested for itch.io, Jinxxy and Gumroad. Supported video preview links open in the browser. The gallery fetch skips embedded players and private files. Download an authorized itch.io upload separately from References. Third-party CDN links embedded in a Rycia page are skipped. For a missing preview, use a local file you can keep. Review [Jinxxy’s API requirements](https://jinxxy.com/terms-of-service), [Gumroad’s terms](https://gumroad.com/terms) and [Neffertity’s terms](https://www.artbyneffertity.com/tos) before reusing content.
 
 In **Edit Mode > Media > Gallery**, paste a direct public image link into **Image URL** and click **Add from URL**. This contacts the image host without store credentials. Review the thumbnail, then choose **Primary** for a cover, **Remove** to discard it, or **Save** to keep it in the product folder. The Toolbox keeps the image bytes and a local filename. It does not store the web address or contact the host again when browsing.
 

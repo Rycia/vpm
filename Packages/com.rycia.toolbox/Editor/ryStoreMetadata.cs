@@ -29,7 +29,7 @@ namespace Rycia.Toolbox
     internal static class Metadata
     {
         public const string Description="Description";
-        public static readonly string[] Editable={Description,"Name","Creator","Released","Updated","Version","Tags","Category","Price","Variants","Platforms","Summary","Requirements","Terms"};
+        public static readonly string[] Editable={Description,"Name","Creator","Released","Updated","Version","Tags","Category","Price","Variants","Platforms","Summary","Requirements","Terms","Contributors","Purchase pages"};
         static readonly Regex Blocks=new(@"</?(?:br|p|li|ul|ol|div|h[1-6]|tr|blockquote|hr)\b[^>]*>",RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(500));
         static readonly Regex Tags=new(@"</?[a-zA-Z][^<>]*>",RegexOptions.None,TimeSpan.FromMilliseconds(500));
         static readonly Regex Links=new(@"\[([^\]]{1,1024})\]\([^\)]{1,4096}\)",RegexOptions.None,TimeSpan.FromMilliseconds(500));

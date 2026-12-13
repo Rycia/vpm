@@ -16,6 +16,7 @@ namespace Rycia.Toolbox
         public bool unavailable, missingPackages, placeholder;
         public bool Hidden(string relative,bool allow)=>!allow && data.packages.Any(v=>v.nsfw && CI.Equals(v.path,relative));
         public List<string> files = new();
+        public List<ToolboxZip> archives=new();
         public List<Package> packages = new();
         public readonly List<ExportGuide> guides=new();
         public readonly Dictionary<string,string> imageHashes=new(CI);
@@ -313,7 +314,9 @@ namespace Rycia.Toolbox
                     pending.data.id=Titles.FolderKey(dir.FullName);
                     pending.placeholder=true; result.placeholders.Add(pending);
                 }
-                var packages = files.Where(f => CI.Equals(f.Extension,".unitypackage")).ToList();
+                var archives=files.Where(f=>CI.Equals(f.Extension,".zip")).Select(ToolboxZip.Inspect)
+                    .Where(a=>a!=null).ToDictionary(a=>a.path,CI);
+                var packages = files.Where(f => CI.Equals(f.Extension,".unitypackage") || archives.ContainsKey(f.FullName)).ToList();
                 var groups = packages.GroupBy(f => Group(f.Name),CI).ToList();
                 if (!empty && !damaged && !organizational && folder == null && (bracket ||
                     (depth>0 && parent==null && groups.Count==1 && parts.Count==0)))
@@ -348,7 +351,7 @@ namespace Rycia.Toolbox
                         target=selected.FirstOrDefault(p=>p.data.selection.Contains(p.Rel(sibling),CI)) ??
                             loose.FirstOrDefault(p=>CI.Equals(p.data.group,Group(stem+".unitypackage")));
                     }
-                    if (target==null && CI.Equals(f.Extension,".unitypackage"))
+                    if (target==null && (CI.Equals(f.Extension,".unitypackage") || archives.ContainsKey(f.FullName)))
                         target=loose.FirstOrDefault(p => CI.Equals(p.data.group,Group(f.Name)));
                     if (target==null && loose.Count>0)
                     {
@@ -357,10 +360,14 @@ namespace Rycia.Toolbox
                         else if (loose.Count==1 && !CI.Equals(f.Extension,".unitypackage")) target=loose[0];
                     }
                     target ??= active;
-                    if (target!=null) Associate(target,f);
+                    if (target!=null)
+                    {
+                        Associate(target,f);
+                        if (archives.TryGetValue(f.FullName,out var archive)) target.archives.Add(archive);
+                    }
                 }
                 if (root.recursive)
-                    foreach (var child in children.OfType<DirectoryInfo>()) Walk(child,root,active,depth+1,selected);
+                    foreach (var child in children.OfType<DirectoryInfo>()) Walk(child,root,active ?? loose.FirstOrDefault(p=>CI.Equals(p.data.group,Group(child.Name+".zip"))),depth+1,selected);
             }
             catch (OperationCanceledException) { throw; }
             catch { result.Warn("Folder or file could not be read"); }

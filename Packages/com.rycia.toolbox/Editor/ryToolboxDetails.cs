@@ -199,6 +199,11 @@ namespace Rycia.Toolbox
             float width=position.width-38;
             int columns=Math.Max(1,(int)(width/settings.cardSize));
             float cell=width/columns,height=Mathf.Clamp(cell*.68f,120,265)+88;
+            if (page.creators.Length>0)
+            {
+                var more=catalog.MoreFrom(page).Where(i=>filter.Allowed(i) && !seen.Contains(i)).ToList();
+                if (more.Count>0) groups["More from the creator"]=more;
+            }
             foreach (var group in groups)
             {
                 var list=group.Value;
@@ -223,7 +228,27 @@ namespace Rycia.Toolbox
             foreach (var part in page.parts.Where(p=>p.missingPackages))
                 foreach (var missing in part.data.inventory.Where(v=>!part.Hidden(v.path,filter.ShowAdult) && !part.packages.Any(p=>CI.Equals(p.info.path,v.path))))
                     Text("Missing  ·  "+missing.path);
-            if (page.packages.Count==0) { if (!page.HasRestricted) Text("No Unity packages found. See Information for local files."); return; }
+            var archives=page.parts.SelectMany(p=>p.archives).ToArray();
+            foreach (var archive in archives)
+            {
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    Heading(Path.GetFileName(archive.path)+"  ·  Compressed");
+                    Text("Extract before inspecting or importing. "+archive.names.Length+" package or ZIP file(s) inside.");
+                    foreach (var name in archive.names.Take(8)) Text(name);
+                    using (new EditorGUI.DisabledScope(Busy))
+                        if (Button("Extract ZIP…","Verify every file before removing the original ZIP.") &&
+                            EditorUtility.DisplayDialog(Title,"Extract all files to a new folder?\n"+archive.Target+
+                                "\n\nAfter verification the original ZIP will be deleted. Nothing will be imported.","Extract and delete ZIP","Cancel"))
+                            Begin("Extracting and verifying ZIP",token=>{
+                                try { archive.Extract(token); }
+                                catch (Exception) when (!token.IsCancellationRequested)
+                                { return ()=>Warn("ZIP retained. Check available space, archive integrity and whether the destination already exists."); }
+                                return ()=>Refresh();
+                            });
+                }
+            }
+            if (page.packages.Count==0) { if (!page.HasRestricted && archives.Length==0) Text("No Unity packages found. See Information for local files."); return; }
             using (new EditorGUILayout.HorizontalScope())
             {
                 versionFilter=Choice(versionFilter,new[]{"All versions"}.Concat(page.packages.Select(p=>First(p.info.version,"Unknown"))));

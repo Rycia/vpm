@@ -38,6 +38,14 @@ namespace Rycia.Toolbox
         public static bool Matches(string normalized,string[] tokens)=>tokens.All(t=>normalized.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0);
         public static void Unique(List<Relation> relations)
         {
+            foreach (var relation in relations)
+                relation.kind=relation.kind.Trim().ToLowerInvariant() switch {
+                    "add-on for" or "compatible with"=>"Compatible With",
+                    "associated" or "related to"=>"Related To",
+                    "remaster of"=>"Remaster Of",
+                    "material or texture for"=>"Material or Texture For",
+                    _=>relation.kind
+                };
             var seen=new HashSet<string>(Words.CI);
             relations.RemoveAll(r=>!string.IsNullOrEmpty(r.id) && !seen.Add(r.kind.Trim()+"|"+r.id.Trim()));
         }
