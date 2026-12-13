@@ -93,6 +93,10 @@ namespace Rycia.Toolbox
         // Only discovery-owned fields are refreshed by the scanner. Never store project state here.
         public List<FoundPackage> inventory = new();
 
+        // A cover can be saved independently of the list of manually associated images.
+        public IEnumerable<string> ImageReferences() => string.IsNullOrWhiteSpace(thumbnail) || Images.Icon(thumbnail)
+            ? images : images.Append(thumbnail);
+
         public bool RemoveIcons()
         {
             bool changed=Images.Icon(thumbnail);

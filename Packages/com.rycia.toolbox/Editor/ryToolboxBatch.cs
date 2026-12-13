@@ -115,7 +115,7 @@ namespace Rycia.Toolbox
             var original=part.data;
             var copy=Store.Copy(original);
             var packages=part.packages.Where(p=>!p.info.nsfw || job.showAdult).ToArray();
-            var gallery=part.images.Concat(copy.images.Concat(copy.hidden).Select(part.Resolve))
+            var gallery=part.images.Concat(copy.ImageReferences().Concat(copy.hidden).Select(part.Resolve))
                 .Concat(catalog.Find(copy.id)?.gallery??new List<string>()).Distinct(Words.CI).ToArray();
             job.current=Task.Run(()=>FetchPart(job,part,original,copy,packages,gallery));
         }

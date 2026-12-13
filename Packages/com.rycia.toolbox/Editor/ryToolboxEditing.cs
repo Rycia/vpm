@@ -75,6 +75,10 @@ namespace Rycia.Toolbox
         void Edit(Part part)
         {
             if (Busy || part.unavailable) return;
+            // The card context menu can start editing without a product page open.
+            var listing=VisibleProduct(part.data.id);
+            if (listing==null) return;
+            if (page!=listing) Navigate(listing);
             viewer.Dispose();
             reading.Clear(); primarySelected=false; editingPart=part; edit=Store.Copy(part.data);
             edit.category=Category(edit.category);
@@ -193,12 +197,12 @@ namespace Rycia.Toolbox
             Dependency d=>(d.optional?"Optional":"Required")+"   ·   "+First(SelectedName(d.id),d.name,d.package,"New dependency")+"  "+d.range,
             _=>""
         };
-        void Rows<T>(List<T> list,string title,Action<T> fields) where T:class,new()
+        void Rows<T>(List<T> list,string title,Action<T> fields,bool showCount=true) where T:class,new()
         {
             GUILayout.Space(4);
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                GUILayout.Label(title+"   "+list.Count,EditorStyles.miniBoldLabel);
+                GUILayout.Label(showCount?title+"   "+list.Count:title,EditorStyles.miniBoldLabel);
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button(Tip("+","Add to "+title),EditorStyles.toolbarButton,W(28)))
                 { var entry=new T(); list.Add(entry); expandedEntries.Add(entry); Changed(); GUIUtility.ExitGUI(); }

@@ -134,7 +134,7 @@ namespace Rycia.Toolbox
                 cancel.ThrowIfCancellationRequested();
                 ExportGuide.Discover(part,result,cancel);
                 part.images=part.images.OrderBy(Images.Priority).ToList();
-                foreach (var path in part.images.Concat(part.data.images.Select(part.Resolve)).Where(Motion.Candidate))
+                foreach (var path in part.images.Concat(part.data.ImageReferences().Select(part.Resolve)).Where(Motion.Candidate))
                 {
                     try { if (path.EndsWith(".gif",StringComparison.OrdinalIgnoreCase) || Motion.WebP(path)) part.moving.Add(path); }
                     catch { }
@@ -158,7 +158,7 @@ namespace Rycia.Toolbox
             // Only hash local images whose byte length occurs more than once in the scan.
             var sizes=new Dictionary<long,List<(Part part,string path)>>();
             foreach (var part in result.parts)
-                foreach (string path in part.images.Concat(part.data.images.Select(part.Resolve)).Distinct(CI))
+                foreach (string path in part.images.Concat(part.data.ImageReferences().Select(part.Resolve)).Distinct(CI))
                 {
                     cancel.ThrowIfCancellationRequested();
                     try
@@ -340,7 +340,7 @@ namespace Rycia.Toolbox
                     cancel.ThrowIfCancellationRequested();
                     Part target = selected.FirstOrDefault(p => p.data.selection.Contains(p.Rel(f.FullName),CI));
                     if (target==null && f.Name.StartsWith("Gallery-",StringComparison.OrdinalIgnoreCase))
-                        target=selected.FirstOrDefault(p=>p.data.images.Contains(p.Rel(f.FullName),CI));
+                        target=selected.FirstOrDefault(p=>p.data.ImageReferences().Contains(p.Rel(f.FullName),CI));
                     string stem=ExportGuide.Stem(f.FullName);
                     if (target==null && stem!="")
                     {

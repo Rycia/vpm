@@ -51,6 +51,62 @@ namespace Rycia.Toolbox
         public void Reset() { Zoom=1; X=Y=.5f; }
     }
 
+    // Inventory for the Media editor. Do not require File.Exists here: new downloads
+    // still live in memory, and users must be able to restore hidden files.
+    internal sealed class GalleryDraft
+    {
+        public readonly List<string> images, videos, shown=new(), hidden=new();
+        public int Count=>shown.Count+hidden.Count;
+        public string Heading
+        {
+            get
+            {
+                var counts=new List<string>();
+                if (images.Count>0) counts.Add(images.Count==1?"1 image":images.Count+" images");
+                if (videos.Count>0) counts.Add(videos.Count==1?"1 video":videos.Count+" videos");
+                return Count==0?"Gallery":"Gallery   ·   "+Count+" total   ("+string.Join(", ",counts)+")";
+            }
+        }
+
+        public GalleryDraft(Part owner,Product draft,Listing listing)
+        {
+            var ci=Words.CI;
+            bool primary=listing!=null && ci.Equals(owner.data.id,listing.Data.id);
+            IEnumerable<string> Pictures()
+            {
+                foreach (var file in draft.ImageReferences()) yield return file;
+                foreach (var file in owner.images) yield return owner.Rel(file);
+                if (primary)
+                    foreach (var file in listing.gallery) yield return owner.Rel(file);
+                foreach (var file in draft.hidden)
+                    if (!Media.Video(file) && Media.YouTube(file)==null) yield return file;
+            }
+            IEnumerable<string> Videos()
+            {
+                foreach (var file in owner.videos) yield return owner.Rel(file);
+                foreach (var video in draft.tutorials) yield return video.url;
+                // Use live draft tutorials for this location. A removed tutorial must
+                // not reappear from the saved snapshot while editing a merged listing.
+                if (!primary) yield break;
+                foreach (var part in listing.parts.Where(p=>!ci.Equals(p.data.id,owner.data.id)))
+                {
+                    foreach (var file in part.videos)
+                        if (!part.data.hidden.Contains(part.Rel(file),ci)) yield return owner.Rel(file);
+                    foreach (var video in part.data.tutorials)
+                        if (!part.data.hidden.Contains(video.url,ci))
+                            yield return Media.Video(video.url)?owner.Rel(part.Resolve(video.url)):video.url;
+                }
+            }
+            string Relative(string path)=>Words.Local(path)?owner.Rel(path):path;
+            images=Pictures().Where(p=>!string.IsNullOrWhiteSpace(p) && !Images.Icon(p))
+                .Select(Relative).Distinct(ci).ToList();
+            videos=Videos().Where(p=>Media.Video(p) || Media.YouTube(p)!=null).Select(Relative).Distinct(ci).ToList();
+            var suppressed=new HashSet<string>(draft.hidden.Select(Relative),ci);
+            foreach (string path in images.Concat(videos))
+                (suppressed.Contains(path)?hidden:shown).Add(path);
+        }
+    }
+
     internal static class Media
     {
         public static bool Video(string file)=>!string.IsNullOrEmpty(file) && !file.Contains("://") &&

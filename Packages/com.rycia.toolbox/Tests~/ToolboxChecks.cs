@@ -865,6 +865,51 @@ namespace Rycia.Toolbox
             var saved=mediaCatalog.Find(cover.id);
             Expect(saved.PreferredImage==downloaded && saved.gallery.Single()==downloaded && Images.Valid(Images.Load(saved.PreferredImage,320,limits,false),320),
                 "Saved download becomes the product gallery and card thumbnail");
+            // Reproduce a cover chosen from automatically discovered files. The sidecar
+            // stores just the thumbnail, even when the image is outside the scanned folder.
+            var mediaOwner=saved.main;
+            mediaOwner.data.images.Clear();
+            mediaOwner.data.thumbnail=image.name;
+            saved.Combine();
+            var mediaDraft=Store.Copy(mediaOwner.data);
+            var mediaRows=new GalleryDraft(mediaOwner,mediaDraft,saved);
+            Expect(saved.PreferredImage==downloaded && mediaRows.shown.Single()==image.name &&
+                mediaRows.Heading.Contains("1 image") && !mediaRows.Heading.Contains("0"),
+                "Media counts the thumbnail when images and tutorials are empty");
+            mediaOwner.images.Add(downloaded);
+            mediaDraft.images.Add(image.name.ToUpperInvariant());
+            mediaDraft.images.Add("pending.png");
+            mediaDraft.images.Add("old.ico");
+            mediaOwner.videos.Add(Path.Combine(dir,"local.mp4"));
+            mediaDraft.tutorials.Add(new Tutorial {url="local.mp4"});
+            mediaDraft.tutorials.Add(new Tutorial {url="https://youtu.be/1234567890A"});
+            mediaDraft.hidden.Add("local.mp4");
+            mediaRows=new GalleryDraft(mediaOwner,mediaDraft,saved);
+            Expect(mediaRows.Count==4 && mediaRows.images.Count==2 && mediaRows.shown.Count==3 &&
+                mediaRows.hidden.Single()=="local.mp4","Media counts staged, discovered and manual previews once across visibility groups");
+            var secondary=new Part {data=new Product {file=Path.Combine(dir,"other","other.assetinfo")}};
+            secondary.images.Add(Path.Combine(dir,"other","extra.png"));
+            secondary.videos.Add(Path.Combine(dir,"other","extra.mp4"));
+            saved.parts.Add(secondary);
+            saved.Combine();
+            mediaRows=new GalleryDraft(mediaOwner,mediaDraft,saved);
+            Expect(mediaRows.Count==6 && mediaRows.videos.Count==3 &&
+                new GalleryDraft(secondary,secondary.data,saved).Count==2,"Media aggregates merged listings and isolates a location edit");
+            mediaDraft.tutorials.Clear();
+            mediaRows=new GalleryDraft(mediaOwner,mediaDraft,saved);
+            Expect(mediaRows.Count==5 && mediaRows.videos.Count==2,"Media reflects unsaved tutorial removals");
+            saved.parts.Remove(secondary);
+            mediaOwner.images.Clear(); mediaOwner.videos.Clear();
+            mediaOwner.data.hidden.Add(image.name);
+            saved.Combine();
+            mediaRows=new GalleryDraft(mediaOwner,mediaOwner.data,saved);
+            Expect(saved.PreferredImage==null && mediaRows.hidden.Single()==image.name &&
+                mediaRows.shown.Count==0,"Media keeps hidden cover selectable and out of the public gallery");
+            mediaOwner.data.hidden.Clear(); saved.Combine();
+            Expect(saved.PreferredImage==downloaded && new GalleryDraft(mediaOwner,mediaOwner.data,null).Count==1,
+                "Media restores the cover and works without a previously selected detail page");
+            Expect(new GalleryDraft(secondary,new Product(),null).Count==2 &&
+                new GalleryDraft(mediaOwner,new Product(),null).Heading=="Gallery","Media distinguishes discovered files from an empty product");
             bool rejectedImage=false;
             try { GalleryDownload.Fetch("cdn.example.com/fake.png",limits,default,new ImageStub(Encoding.UTF8.GetBytes("<html>error</html>"))); }
             catch (InvalidDataException) { rejectedImage=true; }

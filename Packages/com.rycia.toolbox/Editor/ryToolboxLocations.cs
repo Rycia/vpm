@@ -66,7 +66,7 @@ namespace Rycia.Toolbox
             var owner=editingPart;
             var limits=settings.limits;
             var pending=pendingImages.Values.ToArray();
-            var local=draft.images.Concat(page.gallery.Select(owner.Rel)).Concat(draft.hidden)
+            var local=draft.ImageReferences().Concat(page.gallery.Select(owner.Rel)).Concat(draft.hidden)
                 .Where(p=>!pendingImages.ContainsKey(p)).Distinct(CI).ToList();
             string summary=store?notice+" ":"";
             Begin("Checking gallery images",token=>{
@@ -124,23 +124,9 @@ namespace Rycia.Toolbox
                 var file=EditorUtility.OpenFilePanelWithFilters("Preview model",editingPart.Folder,new[]{"Models","obj,fbx"});
                 if (file!="") { d.model=editingPart.Rel(Full(file)); Changed(); }
             }
-            Rows(d.tutorials,"Videos and YouTube tutorials",t=>{
-                Field("Title",ref t.title);
-                Field("Video",ref t.url,"YouTube watch, shorts or youtu.be URL, or a local video file");
-                if (Button("Choose video…"))
-                {
-                    var file=EditorUtility.OpenFilePanelWithFilters("Video",editingPart.Folder,new[]{"Videos","mp4,m4v,mov,mkv,webm,avi,wmv,ogv,mpg,mpeg"});
-                    if (file!="") { t.url=editingPart.Rel(Full(file)); Changed(); }
-                }
-                Field("Subtitle file",ref t.subtitle,"Optional SRT or WebVTT file for subtitles and the pop-out transcript");
-                if (Button("Choose SRT or VTT…"))
-                {
-                    var file=EditorUtility.OpenFilePanelWithFilters("Subtitles",editingPart.Folder,new[]{"Subtitles","srt,vtt"});
-                    if (file!="") { t.subtitle=editingPart.Rel(Full(file)); Changed(); }
-                }
-            });
-            Text("Local videos are also discovered automatically. YouTube loads in a browser only when you choose to play it.");
-            Heading("Gallery");
+            var gallery=new GalleryDraft(editingPart,d,page);
+            var paths=gallery.images;
+            Heading(gallery.Heading);
             if (Button("Fetch media from stores","Check the direct product pages in References and add new image previews to this draft.")) RefreshStores(true);
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -153,22 +139,23 @@ namespace Rycia.Toolbox
                 var file=EditorUtility.OpenFilePanelWithFilters("Image",editingPart.Folder,new[]{"Images","jpg,jpeg,png,webp,gif,bmp,tiff"});
                 if (file!="" && !Images.Icon(file)) { d.images.AddIfMissing(editingPart.Rel(Full(file))); Changed(); }
             }
-            var videos=editingPart.videos.Select(editingPart.Rel).Concat(d.tutorials.Select(t=>t.url))
-                .Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(CI).ToList();
-            var paths=d.images.Concat(editingPart.images.Select(editingPart.Rel))
-                .Concat((editingPart==page.main?page.gallery:editingPart.images).Select(editingPart.Rel))
-                .Concat(d.hidden.Where(p=>!Media.Video(p) && Media.YouTube(p)==null))
-                .Where(p=>!Images.Icon(p)).Distinct(CI).ToList();
-            using (new EditorGUILayout.HorizontalScope())
+            if (gallery.Count==0)
+                Text(page.Placeholder(catalog)!=null
+                    ? "The card uses a grayscale preview from its avatar base. Add an image to give this product its own cover."
+                    : "No images or videos yet. Associate an image or add a tutorial below.");
+            else using (new EditorGUILayout.HorizontalScope())
             {
-                if (Button("Show all","Restore all gallery images and videos."))
-                { d.hidden.Clear(); Changed(); GUIUtility.ExitGUI(); }
-                if (Button("Hide all","Hide every preview without deleting files."))
-                { d.hidden=paths.Concat(videos).Distinct(CI).ToList(); d.thumbnail=""; Changed(); GUIUtility.ExitGUI(); }
+                using (new EditorGUI.DisabledScope(gallery.hidden.Count==0))
+                    if (Button("Show all","Restore all gallery images and videos."))
+                    { d.hidden.Clear(); Changed(); GUIUtility.ExitGUI(); }
+                using (new EditorGUI.DisabledScope(gallery.shown.Count==0))
+                    if (Button("Hide all","Hide every preview without deleting files."))
+                    { d.hidden=gallery.hidden.Concat(gallery.shown).Distinct(CI).ToList(); Changed(); GUIUtility.ExitGUI(); }
             }
             foreach (bool hidden in new[]{false,true})
             {
-                var group=paths.Concat(videos).Where(p=>d.hidden.Contains(p,CI)==hidden).ToList();
+                var group=hidden?gallery.hidden:gallery.shown;
+                if (group.Count==0) continue;
                 Heading((hidden?"Hidden":"Shown")+"   ·   "+group.Count);
                 foreach (string path in group)
                 {
@@ -201,17 +188,33 @@ namespace Rycia.Toolbox
                     { paths.RemoveAt(i); paths.Insert(i-1,path); d.images=paths; Changed(); GUIUtility.ExitGUI(); }
                     if (Button("↓","Move later",24) && i+1<paths.Count)
                     { paths.RemoveAt(i); paths.Insert(i+1,path); d.images=paths; Changed(); GUIUtility.ExitGUI(); }
-                    if (Button(d.thumbnail==path ? "★ Primary":"Primary","Use this image for the card and set a square Windows icon for this folder on Save. Listings in the same folder share one Explorer icon."))
-                    { d.thumbnail=path; d.hidden.RemoveAll(x=>CI.Equals(x,path)); primarySelected=true; Changed(); GUIUtility.ExitGUI(); }
+                    if (Button(CI.Equals(editingPart.Rel(d.thumbnail),path) ? "★ Primary":"Primary","Use this image for the card and set a square Windows icon for this folder on Save. Listings in the same folder share one Explorer icon."))
+                    { d.thumbnail=path; d.hidden.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path)); primarySelected=true; Changed(); GUIUtility.ExitGUI(); }
                     Visibility(d,path,hidden);
                 }
             }
+            Rows(d.tutorials,"Manual Videos & YouTube Tutorials",t=>{
+                Field("Title",ref t.title);
+                Field("Video",ref t.url,"YouTube watch, shorts or youtu.be URL, or a local video file");
+                if (Button("Choose video…"))
+                {
+                    var file=EditorUtility.OpenFilePanelWithFilters("Video",editingPart.Folder,new[]{"Videos","mp4,m4v,mov,mkv,webm,avi,wmv,ogv,mpg,mpeg"});
+                    if (file!="") { t.url=editingPart.Rel(Full(file)); Changed(); }
+                }
+                Field("Subtitle file",ref t.subtitle,"Optional SRT or WebVTT file for subtitles and the pop-out transcript");
+                if (Button("Choose SRT or VTT…"))
+                {
+                    var file=EditorUtility.OpenFilePanelWithFilters("Subtitles",editingPart.Folder,new[]{"Subtitles","srt,vtt"});
+                    if (file!="") { t.subtitle=editingPart.Rel(Full(file)); Changed(); }
+                }
+            },showCount:false);
+            Text("Local videos are also discovered automatically. YouTube loads in a browser only when you choose to play it.");
         }
         void Visibility(Product d,string path,bool hidden)
         {
             if (!Button(hidden?"Show":"Hide","Change visibility without deleting this file.",63)) return;
-            if (hidden) d.hidden.RemoveAll(x=>CI.Equals(x,path));
-            else { d.hidden.Add(path); if (CI.Equals(d.thumbnail,path)) d.thumbnail=""; }
+            if (hidden) d.hidden.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path));
+            else d.hidden.Add(path);
             Changed(); GUIUtility.ExitGUI();
         }
         void Paths(List<string> paths,bool folder)

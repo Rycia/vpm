@@ -57,7 +57,7 @@ namespace Rycia.Toolbox
                 pkg.requirements=PackageRequirements.Resolve(pkg.owner,pkg.info,pkg.owner.data,pkg,allowAdult);
             var primary=main.Resolve(Data.thumbnail);
             var hidden=new HashSet<string>(Data.hidden.Select(main.Resolve),CI);
-            gallery=parts.SelectMany(p=>p.data.images.Select(p.Resolve).Where(File.Exists).Concat(p.images)
+            gallery=parts.SelectMany(p=>p.data.ImageReferences().Select(p.Resolve).Where(File.Exists).Concat(p.images)
                 .Where(f=>!p.data.hidden.Contains(p.Rel(f),CI))).Where(f=>f!="" && !Images.Icon(f) && !hidden.Contains(f)).Distinct(CI)
                 .OrderByDescending(f=>CI.Equals(f,primary)).ToList();
             var known=parts.SelectMany(p=>p.imageHashes).GroupBy(k=>k.Key,CI).ToDictionary(g=>g.Key,g=>g.First().Value,CI);
@@ -71,7 +71,8 @@ namespace Rycia.Toolbox
                 {
                     string url=Media.YouTube(t.url)!=null?t.url:part.Resolve(t.url);
                     if (Media.YouTube(url)==null && !Media.Video(url)) continue;
-                    if (part.data.hidden.Contains(t.url,CI) || Data.hidden.Contains(t.url,CI)) continue;
+                    if (part.data.hidden.Contains(t.url,CI) || Data.hidden.Contains(t.url,CI) ||
+                        (Media.Video(url) && (hidden.Contains(url) || part.data.hidden.Contains(part.Rel(url),CI)))) continue;
                     videos.Add(new Tutorial { title=First(t.title,Media.YouTube(url)!=null?"YouTube tutorial":Path.GetFileNameWithoutExtension(url)),
                         url=url,subtitle=part.Resolve(t.subtitle) });
                 }
