@@ -35,7 +35,14 @@ namespace Rycia.Toolbox
         }
         bool SaveWithImages()
         {
-            try { return GalleryDownload.Save(editingPart.Folder,pendingImages.Values,()=>TrySave(edit)); }
+            try
+            {
+                bool icon=edit.thumbnail!="" && (!CI.Equals(edit.thumbnail,editingPart.data.thumbnail) || primarySelected);
+                edit.RemoveIcons();
+                if (!GalleryDownload.Save(editingPart.Folder,pendingImages.Values,()=>TrySave(edit))) return false;
+                if (icon) SetFolderIcon(editingPart.Folder,editingPart.Resolve(edit.thumbnail));
+                return true;
+            }
             catch { Warn("Could not write the gallery image. Check the product folder and available disk space."); return false; }
         }
         void StageImage(GalleryDownload item)
@@ -107,6 +114,7 @@ namespace Rycia.Toolbox
                 };
             });
         }
+        bool primarySelected;
         void EditMedia()
         {
             var d=edit;
@@ -133,6 +141,7 @@ namespace Rycia.Toolbox
             });
             Text("Local videos are also discovered automatically. YouTube loads in a browser only when you choose to play it.");
             Heading("Gallery");
+            if (Button("Fetch media from stores","Check the direct product pages in References and add new image previews to this draft.")) RefreshStores(true);
             using (new EditorGUILayout.HorizontalScope())
             {
                 Field("Image URL",ref imageAddress,"Direct public image address. Save keeps the image locally without the URL.");
@@ -141,44 +150,68 @@ namespace Rycia.Toolbox
             }
             if (Button("+  Associate image…"))
             {
-                var file=EditorUtility.OpenFilePanelWithFilters("Image",editingPart.Folder,new[]{"Images","jpg,jpeg,png,ico,webp,gif,bmp,tiff"});
-                if (file!="") { d.images.AddIfMissing(editingPart.Rel(Full(file))); Changed(); }
+                var file=EditorUtility.OpenFilePanelWithFilters("Image",editingPart.Folder,new[]{"Images","jpg,jpeg,png,webp,gif,bmp,tiff"});
+                if (file!="" && !Images.Icon(file)) { d.images.AddIfMissing(editingPart.Rel(Full(file))); Changed(); }
             }
-            var paths=d.images.Concat((editingPart==page.main ? page.gallery : editingPart.images).Select(editingPart.Rel))
-                .Concat(d.hidden).Distinct(CI).ToList();
-            for (int i=0;i<paths.Count;i++)
+            var videos=editingPart.videos.Select(editingPart.Rel).Concat(d.tutorials.Select(t=>t.url))
+                .Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(CI).ToList();
+            var paths=d.images.Concat(editingPart.images.Select(editingPart.Rel))
+                .Concat((editingPart==page.main?page.gallery:editingPart.images).Select(editingPart.Rel))
+                .Concat(d.hidden.Where(p=>!Media.Video(p) && Media.YouTube(p)==null))
+                .Where(p=>!Images.Icon(p)).Distinct(CI).ToList();
+            using (new EditorGUILayout.HorizontalScope())
             {
-                string path=paths[i];
-                using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
-                Text(path);
-                using var row=new EditorGUILayout.HorizontalScope();
-                var rect=GUILayoutUtility.GetRect(50,50,W(50),H(50));
-                if (pendingPreviews.TryGetValue(path,out var preview))
+                if (Button("Show all","Restore all gallery images and videos."))
+                { d.hidden.Clear(); Changed(); GUIUtility.ExitGUI(); }
+                if (Button("Hide all","Hide every preview without deleting files."))
+                { d.hidden=paths.Concat(videos).Distinct(CI).ToList(); d.thumbnail=""; Changed(); GUIUtility.ExitGUI(); }
+            }
+            foreach (bool hidden in new[]{false,true})
+            {
+                var group=paths.Concat(videos).Where(p=>d.hidden.Contains(p,CI)==hidden).ToList();
+                Heading((hidden?"Hidden":"Shown")+"   ·   "+group.Count);
+                foreach (string path in group)
                 {
-                    GUI.DrawTexture(rect,preview,ScaleMode.ScaleToFit);
-                    if (Button("Remove","Discard this pending download",68))
+                    int i=paths.FindIndex(p=>CI.Equals(p,path));
+                    using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                    if (i<0)
                     {
-                        DestroyImmediate(preview); pendingPreviews.Remove(path); pendingImages.Remove(path);
-                        d.images.Remove(path); d.hidden.Remove(path);
-                        if (d.thumbnail==path) d.thumbnail="";
-                        Changed(); GUIUtility.ExitGUI();
+                        using var videoRow=new EditorGUILayout.HorizontalScope();
+                        Text("Video   ·   "+path);
+                        Visibility(d,path,hidden);
+                        continue;
                     }
-                }
-                else Picture(page,rect,editingPart.Resolve(path),96);
-                if (Button("↑","Move earlier",24) && i>0)
-                { paths.RemoveAt(i); paths.Insert(i-1,path); d.images=paths; Changed(); GUIUtility.ExitGUI(); }
-                if (Button("↓","Move later",24) && i+1<paths.Count)
-                { paths.RemoveAt(i); paths.Insert(i+1,path); d.images=paths; Changed(); GUIUtility.ExitGUI(); }
-                if (Button(d.thumbnail==path ? "★ Primary":"Primary"))
-                { d.thumbnail=path; d.hidden.Remove(path); Changed(); }
-                bool hidden=d.hidden.Contains(path,CI);
-                if (Button(hidden ? "Restore" : "Hide"))
-                {
-                    if (hidden) d.hidden.Remove(path);
-                    else { d.hidden.Add(path); if (d.thumbnail==path) d.thumbnail=""; }
-                    Changed();
+                    Text(path);
+                    using var row=new EditorGUILayout.HorizontalScope();
+                    var rect=GUILayoutUtility.GetRect(50,50,W(50),H(50));
+                    if (pendingPreviews.TryGetValue(path,out var preview))
+                    {
+                        GUI.DrawTexture(rect,preview,ScaleMode.ScaleToFit);
+                        if (Button("Remove","Discard this pending download",68))
+                        {
+                            DestroyImmediate(preview); pendingPreviews.Remove(path); pendingImages.Remove(path);
+                            d.images.Remove(path); d.hidden.Remove(path);
+                            if (d.thumbnail==path) d.thumbnail="";
+                            Changed(); GUIUtility.ExitGUI();
+                        }
+                    }
+                    else Picture(page,rect,editingPart.Resolve(path),96);
+                    if (Button("↑","Move earlier",24) && i>0)
+                    { paths.RemoveAt(i); paths.Insert(i-1,path); d.images=paths; Changed(); GUIUtility.ExitGUI(); }
+                    if (Button("↓","Move later",24) && i+1<paths.Count)
+                    { paths.RemoveAt(i); paths.Insert(i+1,path); d.images=paths; Changed(); GUIUtility.ExitGUI(); }
+                    if (Button(d.thumbnail==path ? "★ Primary":"Primary","Use this image for the card and set a square Windows icon for this folder on Save. Listings in the same folder share one Explorer icon."))
+                    { d.thumbnail=path; d.hidden.RemoveAll(x=>CI.Equals(x,path)); primarySelected=true; Changed(); GUIUtility.ExitGUI(); }
+                    Visibility(d,path,hidden);
                 }
             }
+        }
+        void Visibility(Product d,string path,bool hidden)
+        {
+            if (!Button(hidden?"Show":"Hide","Change visibility without deleting this file.",63)) return;
+            if (hidden) d.hidden.RemoveAll(x=>CI.Equals(x,path));
+            else { d.hidden.Add(path); if (CI.Equals(d.thumbnail,path)) d.thumbnail=""; }
+            Changed(); GUIUtility.ExitGUI();
         }
         void Paths(List<string> paths,bool folder)
         {
@@ -197,13 +230,22 @@ namespace Rycia.Toolbox
         }
         void EditFiles()
         {
-            Heading("Locations");
+            if (Fold("listingPaths","Locations & documents"))
+            {
             Text(editingPart.Folder);
             Paths(edit.locations,true);
-            Text("To include files from another indexed product, use Merge / split.");
+
             Heading("Documentation");
             Paths(edit.documents,false);
-            Heading("Package versions");
+            }
+            if (edit.selection.Count==0 && editingPart.packages.Count>1)
+                Text("Select one or more packages to split into a separate product. Files stay in this folder.");
+            if (split.Count>0)
+            {
+                Field("New product name",ref splitName,"Separate listing in this folder. The current product keeps the remaining packages.");
+                using (new EditorGUI.DisabledScope(split.Count>=editingPart.packages.Count || string.IsNullOrWhiteSpace(splitName)))
+                    if (Button("Split "+split.Count+" into a new listing…")) SplitListing();
+            }
             foreach (var old in edit.inventory.Where(v=>!editingPart.Hidden(v.path,filter.ShowAdult) && !editingPart.packages.Any(p=>CI.Equals(v.path,p.info.path))).ToArray())
             {
                 Text("Missing  ·  "+old.path);
@@ -212,7 +254,19 @@ namespace Rycia.Toolbox
             if (page.HasRestricted && !filter.ShowAdult) Text("Enable NSFW products under Content to manage hidden packages.");
             foreach (var v in edit.packages.Where(p=>!editingPart.Hidden(p.path,filter.ShowAdult)).ToArray())
             {
-                if (!Fold("editpkg"+v.path,(v.nsfw?"NSFW   ·   ":"")+Path.GetFileName(v.path))) continue;
+                bool open;
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    open=Fold("editpkg"+v.path,(v.nsfw?"NSFW   ·   ":"")+Path.GetFileName(v.path));
+                    if (edit.selection.Count==0 && editingPart.packages.Count>1 && editingPart.packages.Any(p=>CI.Equals(p.info.path,v.path)) &&
+                        Button(split.Contains(v.path)?"Selected":"Split…","Select or deselect this package for a new listing.",76))
+                    {
+                        if (!split.Add(v.path)) split.Remove(v.path);
+                        if (split.Count==1) splitName=Path.GetFileNameWithoutExtension(split.First()).Replace('_',' ');
+                        GUIUtility.ExitGUI();
+                    }
+                }
+                if (!open) continue;
                 var pkg=editingPart.packages.Find(p=>CI.Equals(p.info.path,v.path));
                 if (pkg==null)
                 {
@@ -226,6 +280,7 @@ namespace Rycia.Toolbox
                         }
                     if (Button("Forget missing file")) { edit.packages.Remove(v); Changed(); GUIUtility.ExitGUI(); }
                 }
+                v.omitFromExport=EditorGUILayout.ToggleLeft(Tip("Omit from database export","Exclude this package’s hash and its store links from contribution files. Does not disable local matching."),v.omitFromExport);
                 v.nsfw=EditorGUILayout.ToggleLeft(Tip("NSFW package","Hide this file until NSFW products are enabled. Takes effect on Save."),v.nsfw);
                 Field("Version",ref v.version); Field("Variant",ref v.variant);
                 DateField("Release date",ref v.date); Field("Avatar",ref v.avatar);
@@ -278,43 +333,32 @@ namespace Rycia.Toolbox
                 }
                 if (Button("Restore independent listing")) { edit.merged.Remove(id); Changed(); GUIUtility.ExitGUI(); }
             }
-            lookup=EditorGUILayout.TextField(lookup,EditorStyles.toolbarSearchField);
-            var lookupTokens=Titles.Tokens(lookup);
-            foreach (var item in catalog.items.Where(i=>i!=page && filter.Allowed(i) && !i.main.unavailable && i.parts.Count==1 &&
-                !edit.merged.Contains(i.Data.id) && Titles.Matches(i.search,lookupTokens)).Take(12))
-                if (Button("+  "+item.Display+"  ·  "+item.CreditLine)) { edit.merged.Add(item.Data.id); Changed(); GUIUtility.ExitGUI(); }
-            Heading("Split packages");
-            Text("Select files from this folder. Split saves the current edits and creates a separate sidecar with a copy of this product’s metadata.");
-            foreach (var pkg in editingPart.packages.Where(p=>(filter.ShowAdult || !p.info.nsfw) && CI.Equals(Path.GetDirectoryName(p.path),editingPart.Folder)))
+            if (Button("+  Choose listing to merge…","Search independent listings by product name or creator."))
             {
-                bool selected=split.Contains(pkg.info.path);
-                if (EditorGUILayout.ToggleLeft(Path.GetFileName(pkg.path),selected)!=selected)
-                { if (selected) split.Remove(pkg.info.path); else split.Add(pkg.info.path); }
+                var current=edit;
+                var picker=CreateInstance<ProductPicker>();
+                picker.Init(catalog.items.Where(i=>i!=page && filter.Allowed(i) && !i.main.unavailable && i.parts.Count==1 &&
+                    !current.merged.Contains(i.Data.id)),id=>{
+                        if (current!=edit) return;
+                        current.merged.AddIfMissing(id); SyncDirty(); Repaint();
+                    });
             }
-            using (new EditorGUI.DisabledScope(split.Count==0 || edit.selection.Count>0))
-                if (Button("Split selected packages…") && EditorUtility.DisplayDialog(Title,"Save edits and create an independent listing for the selected files?","Save and split","Cancel"))
-                {
-                    if (!PrepareLinks(edit)) return;
-                    if (pendingImages.Count>0 || edit.purchases.Any(p=>p.attachments.Any(f=>f.pending!="")))
-                    {
-                        if (!SaveWithImages()) return;
-                        ClearDownloads();
-                    }
-                    var child=Store.Copy(edit);
-                    child.id=Guid.NewGuid().ToString("N"); child.revision=null;
-                    child.name=Path.GetFileNameWithoutExtension(split.First());
-                    child.file=Path.Combine(editingPart.Folder,"Rycia-"+child.id+".assetinfo");
-                    child.group=""; child.keepSeparate=true; child.merged.Clear(); child.selection=split.ToList();
-                    child.packages.RemoveAll(p=>!split.Contains(p.path));
-                    child.inventory.RemoveAll(p=>!split.Contains(p.path));
-                    if (TrySave(child))
-                    {
-                        edit.packages.RemoveAll(p=>split.Contains(p.path));
-                        edit.inventory.RemoveAll(p=>split.Contains(p.path));
-                        if (!TrySave(edit)) { Info("Split sidecar created. Refresh to reconcile the original record after a save conflict."); return; }
-                        editingPart.data=edit; EndEdit(); Refresh(); GUIUtility.ExitGUI();
-                    }
-                }
+        }
+        void SplitListing()
+        {
+            if (!EditorUtility.DisplayDialog(Title,"Save edits and split the selected packages into “"+splitName.Trim()+
+                "”? Package settings and credits follow them. Store references, purchases and media stay with the original.","Save and split","Cancel")) return;
+            if (split.Any(path=>!edit.inventory.Any(v=>CI.Equals(path,v.path)) || !editingPart.packages.Any(p=>CI.Equals(path,p.info.path) && p.Current())))
+            { Info("A package changed. Refresh before splitting."); return; }
+            if (!PrepareLinks(edit) || !SaveWithImages()) return;
+            ClearDownloads();
+            var child=ListingTools.Split(edit,split,splitName.Trim(),editingPart.Category);
+            if (!TrySave(child)) return;
+            edit.packages.RemoveAll(p=>split.Contains(p.path));
+            edit.inventory.RemoveAll(p=>split.Contains(p.path));
+            if (split.Contains(edit.preferred)) edit.preferred="";
+            if (!TrySave(edit)) { Info("The new listing was saved. Refresh to reconcile the original record."); return; }
+            editingPart.data=edit; selectedId=child.id; EndEdit(); Refresh(); GUIUtility.ExitGUI();
         }
         void Explorer(Listing item)
         {

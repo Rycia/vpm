@@ -73,7 +73,7 @@ namespace Rycia.Toolbox
                 if (result.values.TryGetValue(key,out string lines))
                     foreach (string line in lines.Split('\n'))
                         if (Uri.TryCreate(line,UriKind.Absolute,out var uri) && uri.Scheme=="https" && uri.UserInfo=="" &&
-                            uri.Query=="" && uri.Fragment=="" && uri.IsDefaultPort && Trusted(uri.Host) && !Media.Video(uri.AbsolutePath))
+                            uri.Query=="" && uri.Fragment=="" && uri.IsDefaultPort && Trusted(uri.Host) && !Images.Icon(uri.AbsolutePath) && !Media.Video(uri.AbsolutePath))
                             yield return uri.AbsoluteUri;
         }
     }
@@ -93,7 +93,6 @@ namespace Rycia.Toolbox
             if (Starts(71,73,70,56)) return ".gif";
             if (Starts(82,73,70,70) && BitConverter.ToUInt32(b,8)==0x50424557) return ".webp";
             if (Starts(66,77)) return ".bmp";
-            if (Starts(0,0,1,0)) return ".ico";
             if (Starts(73,73,42,0) || Starts(77,77,0,42)) return ".tiff";
             throw new InvalidDataException();
         }

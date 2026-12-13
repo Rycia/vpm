@@ -21,7 +21,7 @@ namespace Rycia.Toolbox
             if (!Fold("storeKeys","Store connections  ·  API credentials")) return;
             Text("Refresh store info requests listing data and supported previews. Automatic import lookup requests text only for matched products. Credentials are encrypted for this Windows account in the local config shown above. Leave a field blank to keep the saved key.");
             Heading("Jinxxy  ·  your own store");
-            Text("Open your creator dashboard, create an API key with products_read only, and paste it below. Paste your description as Markdown under Links.");
+            Text("Open your creator dashboard, create an API key with products_read only, and paste it below. Paste your description as Markdown under References.");
             if (Button("Jinxxy setup guide")) Application.OpenURL("https://support.jinxxy.com/hc/en-us/articles/28052364650637-How-can-I-access-the-Creator-API");
             Credential("Jinxxy API key",ref jinxxyInput,ref s.jinxxyProtected);
             Heading("Gumroad  ·  your own store");
@@ -334,7 +334,7 @@ namespace Rycia.Toolbox
             return selected;
         }
 
-        void RefreshStores()
+        void RefreshStores(bool mediaOnly=false)
         {
             if (Busy) return;
             var draft=edit;
@@ -357,7 +357,7 @@ namespace Rycia.Toolbox
                 return ()=>{
                     if (draft!=edit) return;
                     reading.Clear();
-                    int loaded=0;
+                    int loaded=0,videoSources=0;
                     var media=new List<string>();
                     foreach (var (source,result) in reports)
                     {
@@ -379,6 +379,17 @@ namespace Rycia.Toolbox
                         }
                         try
                         {
+                            if (mediaOnly)
+                            {
+                                if (result.values.TryGetValue("Videos",out string videos) && !string.IsNullOrWhiteSpace(videos))
+                                {
+                                    Metadata.Record(draft,source.platform,source.url,new Dictionary<string,string>{{"Videos",videos}},fillOnly:true);
+                                    videoSources++; SyncDirty();
+                                }
+                                media.AddRange(GalleryIndex.MediaUrls(source.platform,result));
+                                loaded++;
+                                continue;
+                            }
                             Metadata.Record(draft,source.platform,source.url,result.values);
                             if (source.platform==RyciaShop.Platform && !draft.links.Any(l=>StoreLink.Read(l)?.url==source.url))
                                 draft.links.Add(new Link { platform=RyciaShop.Platform,url=source.url });
@@ -397,7 +408,8 @@ namespace Rycia.Toolbox
                     scroll=Vector2.zero;
                     Info($"Loaded {loaded} of {reports.Count} links. "+(reports.Any(x=>x.result.error!="")?"Check the messages by each link. ":"")+
                         (loaded>0?"Review the draft and save to keep changes.":""));
-                    FetchGallery(media,true);
+                    if (mediaOnly && media.Count==0) Info(videoSources>0?"Video preview links available under References. Save to keep them.":"No accessible previews found. Check product URLs and store connections under References.");
+                    else FetchGallery(media,true);
                 };
             });
         }

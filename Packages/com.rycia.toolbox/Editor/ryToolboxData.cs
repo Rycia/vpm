@@ -93,6 +93,22 @@ namespace Rycia.Toolbox
         // Only discovery-owned fields are refreshed by the scanner. Never store project state here.
         public List<FoundPackage> inventory = new();
 
+        public bool RemoveIcons()
+        {
+            bool changed=Images.Icon(thumbnail);
+            if (changed) thumbnail="";
+            foreach (var list in new[]{images,hidden,documents})
+                changed|=list.RemoveAll(Images.Icon)>0;
+            foreach (var fact in storeFacts.Where(f=>f.field=="Images" || f.field=="Thumbnail").ToArray())
+            {
+                var lines=fact.value.Split('\n');
+                if (!lines.Any(Images.Icon)) continue;
+                changed=true;
+                fact.value=string.Join("\n",lines.Where(l=>!Images.Icon(l)));
+                if (fact.value=="") storeFacts.Remove(fact);
+            }
+            return changed;
+        }
         public void Validate()
         {
             if (!Guid.TryParse(id, out _) || new System.Collections.IList[] { merged, locations, selection, hidden, images,
@@ -180,7 +196,7 @@ namespace Rycia.Toolbox
     }
     internal sealed class Variant
     {
-        public bool nsfw;
+        public bool nsfw, omitFromExport;
         public List<string> ignoredDetections=new();
         public string path = "", version = "", variant = "", date = "", avatar = "", platform = "", notes = "";
         public List<Dependency> dependencies = new();

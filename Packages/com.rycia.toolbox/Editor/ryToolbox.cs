@@ -125,6 +125,8 @@ namespace Rycia.Toolbox
         }
         void OnDisable()
         {
+            StopBatch();
+            afterCancel=null;
             StopFingerprints();
             ClearDownloads();
             EditorApplication.update-=Tick;
@@ -165,6 +167,7 @@ namespace Rycia.Toolbox
             if (Busy || Editing) return;
             ReadSettings();
             if (blocked) return;
+            StopBatch();
             StopFingerprints();
             verifyExternal=null;
             notice=scanSummary="";
@@ -214,6 +217,7 @@ namespace Rycia.Toolbox
         }
         void Tick()
         {
+            if (iconWarning) { iconWarning=false; Warn("Product saved. Could not set the Windows folder icon. Check the image and folder permissions."); }
             if (images.Tick() || images.MotionTick()) Repaint();
             if (sidebarAnimating && page==null && !Editing && !blocked && settings.roots.Count!=0) Repaint();
             var now=EditorApplication.timeSinceStartup;
@@ -241,7 +245,12 @@ namespace Rycia.Toolbox
             }
             if (checking!=null) { CheckBatch(); return; }
             if (inspectionQueue.Count>0) { InspectNext(); return; }
+            if (afterCancel!=null)
+            {
+                var action=afterCancel; afterCancel=null; action(); Repaint(); return;
+            }
             if (Editing) return;
+            if (!blocked) BatchTick();
             if (!blocked && UpdatePackageLinks(now)) return;
             if (refreshProject)
             {
@@ -251,7 +260,7 @@ namespace Rycia.Toolbox
                 forceInspect=false;
                 Rebuild();
             }
-            else if (!blocked && nextScan>0 && now>=nextScan && settings.refreshMinutes>0 && page==null)
+            else if (batch==null && fingerprints==null && !blocked && nextScan>0 && now>=nextScan && settings.refreshMinutes>0 && page==null)
             { nextScan=0; Refresh(); }
         }
         void Cancelled()
@@ -270,6 +279,24 @@ namespace Rycia.Toolbox
             Results(false);
             nextScan=EditorApplication.timeSinceStartup+Math.Max(1,settings.refreshMinutes)*60;
         }
+        Action afterCancel;
+        void NavigateWhenReady(Action action)
+        {
+            if (!Busy) action();
+            else
+            {
+                CancelTasks();
+                if (task==null) action();
+                else { afterCancel=action; activity="Stopping background work…"; }
+            }
+            GUIUtility.ExitGUI();
+        }
+        void SetFolderIcon(string folder,string source)
+        {
+            try { FolderIcon.Set(folder,source,settings.limits); }
+            catch { iconWarning=true; }
+        }
+        bool iconWarning;
         void OnGUI()
         {
             if (settings==null) return;
@@ -291,12 +318,15 @@ namespace Rycia.Toolbox
                     if (page!=null && GUILayout.Button("‹  Library",EditorStyles.toolbarButton,W(75))) { Navigate(null); GUIUtility.ExitGUI(); }
                     GUILayout.Label(page==null ? Title : page.main.Category,EditorStyles.boldLabel);
                     GUILayout.FlexibleSpace();
-                    using (new EditorGUI.DisabledScope(Busy))
+                    if (page!=null && !page.main.unavailable && GUILayout.Button("Edit Mode",EditorStyles.toolbarButton))
                     {
-                        if (page!=null && !page.main.unavailable && GUILayout.Button("Edit Mode",EditorStyles.toolbarButton)) { Edit(page.main); GUIUtility.ExitGUI(); }
-                        if (GUILayout.Button(new GUIContent(EditorGUIUtility.IconContent("Refresh").image,"Refresh library and shared settings"),EditorStyles.toolbarButton,W(28))) Refresh();
-                        if (GUILayout.Button(new GUIContent(EditorGUIUtility.IconContent("SettingsIcon").image,"Shared settings"),EditorStyles.toolbarButton,W(28))) { SettingsPage(); GUIUtility.ExitGUI(); }
+                        var selected=page.main;
+                        NavigateWhenReady(()=>Edit(selected));
                     }
+                    if (GUILayout.Button(new GUIContent(EditorGUIUtility.IconContent("Refresh").image,"Stop current work and refresh the library"),EditorStyles.toolbarButton,W(28)))
+                        NavigateWhenReady(()=>Refresh());
+                    if (GUILayout.Button(new GUIContent(EditorGUIUtility.IconContent("SettingsIcon").image,"Shared settings"),EditorStyles.toolbarButton,W(28)))
+                        NavigateWhenReady(SettingsPage);
                 }
             }
             if (!Busy && notice!="")
@@ -318,7 +348,7 @@ namespace Rycia.Toolbox
             }
             else if (page!=null) Detail();
             else Browser();
-            if ((!Editing && page==null) || Busy || scanSummary!="") Footer();
+            if ((!Editing && page==null) || Busy || batch!=null || scanSummary!="") Footer();
             if (Event.current.type==EventType.Repaint) images.EndFrame();
         }
         void Footer()
@@ -331,12 +361,12 @@ namespace Rycia.Toolbox
             float Width(string text)=>Mathf.Ceil(style.CalcSize(new GUIContent(text)).x)+2;
             string count=$"{visible.Count:N0} / {catalog.items.Count:N0} products";
             string mode=catalog.project+"  ·  "+filter.scope;
-            string status=Busy?activity:fingerprints!=null?fingerprints.status:scanSummary;
-            if (Busy || fingerprints!=null)
+            string status=Busy?activity:batch!=null?(Editing?"Store fetch paused":batch.Status):fingerprints!=null?fingerprints.status:scanSummary;
+            if (Busy || batch!=null || fingerprints!=null)
             {
                 var cancel=new Rect(row.xMax-54,row.y+1,54,18);
                 if (GUI.Button(cancel,Tip("Cancel","Stop background work"),EditorStyles.toolbarButton))
-                { if (Busy) CancelTasks(); else StopFingerprints(); GUIUtility.ExitGUI(); }
+                { if (Busy) { afterCancel=null; CancelTasks(); } else if (batch!=null) { StopBatch(); Rebuild(); Info("Store fetch stopped. Saved changes were kept."); } else StopFingerprints(); GUIUtility.ExitGUI(); }
                 row.xMax=cancel.x-6;
             }
             float left=Mathf.Min(Width(count),row.width*.46f);

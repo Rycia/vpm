@@ -231,7 +231,7 @@ namespace Rycia.Toolbox
 
         private static bool Excluded(FileSystemInfo f, Root root)
         {
-            if ((f.Attributes & FileAttributes.ReparsePoint) != 0) return true;
+            if ((f.Attributes & FileAttributes.ReparsePoint) != 0 || Images.Icon(f.Name) || CI.Equals(f.Name,"desktop.ini")) return true;
             var relative = Relative(root.path,f.FullName).Replace('\\','/');
             foreach (var glob in Split(root.exclude))
             {
@@ -263,7 +263,7 @@ namespace Rycia.Toolbox
             catch (UnauthorizedAccessException) { }
             return false;
         }
-        private void Walk(DirectoryInfo dir,Root root,Part parent,int depth)
+        private void Walk(DirectoryInfo dir,Root root,Part parent,int depth,List<Part> inherited=null)
         {
             cancel.ThrowIfCancellationRequested();
             if (Skip(dir,root,depth)) return;
@@ -285,8 +285,14 @@ namespace Rycia.Toolbox
                     try
                     {
                         Product data;
-                        if (!rebuild && known.TryGetValue(meta.FullName,out var old) && old.revision == Store.Hash(Store.Read(meta.FullName))) data=old;
+                        known.TryGetValue(meta.FullName,out var old);
+                        if (!rebuild && old!=null && old.revision == Store.Hash(Store.Read(meta.FullName))) data=old;
                         else data=Store.Load<Product>(meta.FullName);
+                        if (data!=old && data.RemoveIcons())
+                        {
+                            try { Store.Save(data); }
+                            catch { result.Warn("Could not remove old icon references from a sidecar"); }
+                        }
                         if (empty)
                         {
                             var pending=Make(data,root,parent);
@@ -317,6 +323,7 @@ namespace Rycia.Toolbox
                 var selected = parts.Where(p => p.data.selection.Count>0).ToList();
                 if (folder!=null)
                     foreach (var split in selected.Where(p=>!p.data.ignoreParent)) split.parent=folder.data.id;
+                if (folder==null && !damaged && inherited!=null) selected.AddRange(inherited);
                 var loose = parts.Where(p => p.data.group.Length>0).ToList();
                 if (!damaged && folder==null && (parent==null || parts.Count>0 || organizational))
                     foreach (var group in groups)
@@ -332,6 +339,8 @@ namespace Rycia.Toolbox
                 {
                     cancel.ThrowIfCancellationRequested();
                     Part target = selected.FirstOrDefault(p => p.data.selection.Contains(p.Rel(f.FullName),CI));
+                    if (target==null && f.Name.StartsWith("Gallery-",StringComparison.OrdinalIgnoreCase))
+                        target=selected.FirstOrDefault(p=>p.data.images.Contains(p.Rel(f.FullName),CI));
                     string stem=ExportGuide.Stem(f.FullName);
                     if (target==null && stem!="")
                     {
@@ -351,7 +360,7 @@ namespace Rycia.Toolbox
                     if (target!=null) Associate(target,f);
                 }
                 if (root.recursive)
-                    foreach (var child in children.OfType<DirectoryInfo>()) Walk(child,root,active,depth+1);
+                    foreach (var child in children.OfType<DirectoryInfo>()) Walk(child,root,active,depth+1,selected);
             }
             catch (OperationCanceledException) { throw; }
             catch { result.Warn("Folder or file could not be read"); }
@@ -422,7 +431,7 @@ namespace Rycia.Toolbox
                 part.packages.Add(new Package { owner=part,path=f.FullName,info=info,size=f.Length,stamp=f.LastWriteTimeUtc.Ticks,
                     suggestedVersion=First(version.Groups[1].Value,version.Groups[2].Value), suggestedVariant=VariantName.Match(stem.Replace('_',' ')).Value });
             }
-            else if (Regex.IsMatch(ext,@"^\.(png|jpe?g|webp|ico|bmp|gif|tiff?)$") &&
+            else if (Regex.IsMatch(ext,@"^\.(png|jpe?g|webp|bmp|gif|tiff?)$") &&
                 !Regex.IsMatch(part.Rel(f.FullName),@"(?i)(^|[/\\_. -])(textures?|normal\w*|masks?|matcap\w*|roughness|metallic|albedo|occlusion|emission|height|ao|nrm|bump|diffuse)([/\\_. -]|$)"))
                 part.images.Add(f.FullName);
             else if (Regex.IsMatch(ext,@"^(\.(txt|md|pdf|rtf|docx?|markdown))?$"))

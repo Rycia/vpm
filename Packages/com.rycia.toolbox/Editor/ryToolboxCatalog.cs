@@ -36,6 +36,14 @@ namespace Rycia.Toolbox
         public bool Present=>status=="Installed" || status==InstallReport.Modified;
         public string Classification=>main.Category+(main.Compatibility=="Universal"?"":"  ·  "+SDK(main.Compatibility));
         public List<Tutorial> videos=new();
+        public string Placeholder(Catalog catalog)
+        {
+            if (gallery.Count>0 || videos.Count>0 || parts.Any(p=>p.images.Count+p.videos.Count+p.data.hidden.Count>0)) return null;
+            var bases=relations.Where(r=>CI.Equals(r.kind,"Add-on For") || CI.Equals(r.kind,"Edit For"))
+                .Select(r=>catalog.Find(r.id)).Distinct().Take(2).ToArray();
+            if (bases.Length!=1 || bases[0]==null || bases[0].Sensitive || bases[0].main.Category!="Avatars") return null;
+            return bases[0].PreferredImage;
+        }
         public string PreferredImage => gallery.FirstOrDefault();
         public IEnumerable<string> Folders => parts.SelectMany(p=>new[]{p.Folder}.Concat(p.data.locations.Select(p.Resolve))).Distinct(CI);
         public IEnumerable<Dependency> Requirements => parts.SelectMany(p=>p.data.dependencies);
@@ -50,7 +58,7 @@ namespace Rycia.Toolbox
             var primary=main.Resolve(Data.thumbnail);
             var hidden=new HashSet<string>(Data.hidden.Select(main.Resolve),CI);
             gallery=parts.SelectMany(p=>p.data.images.Select(p.Resolve).Where(File.Exists).Concat(p.images)
-                .Where(f=>!p.data.hidden.Contains(p.Rel(f),CI))).Where(f=>f!="" && !hidden.Contains(f)).Distinct(CI)
+                .Where(f=>!p.data.hidden.Contains(p.Rel(f),CI))).Where(f=>f!="" && !Images.Icon(f) && !hidden.Contains(f)).Distinct(CI)
                 .OrderByDescending(f=>CI.Equals(f,primary)).ToList();
             var known=parts.SelectMany(p=>p.imageHashes).GroupBy(k=>k.Key,CI).ToDictionary(g=>g.Key,g=>g.First().Value,CI);
             var seenHashes=new HashSet<string>();
@@ -63,10 +71,11 @@ namespace Rycia.Toolbox
                 {
                     string url=Media.YouTube(t.url)!=null?t.url:part.Resolve(t.url);
                     if (Media.YouTube(url)==null && !Media.Video(url)) continue;
+                    if (part.data.hidden.Contains(t.url,CI) || Data.hidden.Contains(t.url,CI)) continue;
                     videos.Add(new Tutorial { title=First(t.title,Media.YouTube(url)!=null?"YouTube tutorial":Path.GetFileNameWithoutExtension(url)),
                         url=url,subtitle=part.Resolve(t.subtitle) });
                 }
-                foreach (var f in part.videos.Where(f=>!videos.Any(t=>CI.Equals(t.url,f))))
+                foreach (var f in part.videos.Where(f=>!part.data.hidden.Contains(part.Rel(f),CI) && !hidden.Contains(f) && !videos.Any(t=>CI.Equals(t.url,f))))
                     videos.Add(new Tutorial { title=Path.GetFileNameWithoutExtension(f),url=f });
             }
             relations=parts.SelectMany(p=>p.data.relations).ToList();

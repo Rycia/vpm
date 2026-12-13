@@ -10,7 +10,7 @@ namespace Rycia.Toolbox
 {
     public sealed partial class ryToolbox
     {
-        string lookup="";
+        string splitName="";
         readonly HashSet<Key> revealed=new();
         readonly HashSet<string> split=new(CI);
         int editTab;
@@ -76,14 +76,14 @@ namespace Rycia.Toolbox
         {
             if (Busy || part.unavailable) return;
             viewer.Dispose();
-            reading.Clear(); editingPart=part; edit=Store.Copy(part.data);
+            reading.Clear(); primarySelected=false; editingPart=part; edit=Store.Copy(part.data);
             edit.category=Category(edit.category);
             foreach (var legacy in edit.SplitCreators().Skip(1))
                 if (!edit.contributors.Any(c=>CI.Equals(c.name,legacy))) edit.contributors.Add(new Credit {name=legacy,role="Creator"});
             edit.creators=edit.MainCreator;
             foreach (var pkg in part.packages)
                 if (!edit.packages.Any(v=>CI.Equals(v.path,pkg.info.path))) edit.packages.Add(Store.Parse<Variant>(Store.Json(pkg.info)));
-            scroll=Vector2.zero; editTab=0; lookup=""; expandedEntries.Clear();
+            scroll=Vector2.zero; editTab=0; splitName=""; expandedEntries.Clear();
             foreach (var r in edit.relations)
                 if (catalog.Find(r.id) is Listing found && !found.main.unavailable && found.parts.All(p=>!CI.Equals(p.data.id,r.id)))
                     r.id=found.Data.id;
@@ -93,7 +93,7 @@ namespace Rycia.Toolbox
         bool PrepareLinks(Product draft)
         {
             if (manualLink!=null && draft.links.Contains(manualLink) && !string.IsNullOrWhiteSpace(manualValue))
-            { openLinks.Add(manualLink); Info("In Links, choose Add to draft or Discard entry for the source text before saving."); return false; }
+            { openLinks.Add(manualLink); Info("In References, choose Add to draft or Discard entry for the source text before saving."); return false; }
             draft.links.RemoveAll(l=>string.IsNullOrWhiteSpace(l.url) && string.IsNullOrWhiteSpace(l.platform) && string.IsNullOrWhiteSpace(l.jinxxyId));
             foreach (var link in draft.links) StoreLink.Normalize(link);
             return true;
@@ -240,8 +240,8 @@ namespace Rycia.Toolbox
         }
         void EditTabs()
         {
-            string[] sections={"Product","Media","Licensing","Links","Files","Connections","Merge / split","Purchases"};
-            int next=GUILayout.SelectionGrid(editTab,sections,position.width>=850?sections.Length:4,EditorStyles.miniButton);
+            string[] sections={"Basic Information","Media","Purchases & Licensing","References","Files & Listings"};
+            int next=GUILayout.SelectionGrid(editTab,sections,position.width>=790?sections.Length:position.width>=485?3:2,EditorStyles.miniButton);
             if (next!=editTab)
             {
                 editTab=next; scroll=Vector2.zero; revealed.Clear(); GUI.FocusControl(null); GUIUtility.ExitGUI();
@@ -317,6 +317,7 @@ namespace Rycia.Toolbox
                     break;
                 case 1: EditMedia(); break;
                 case 2:
+                    Heading("Licensing");
                     Pick("Status",ref d.license,new[]{"Auto"}.Concat(Filter.Licenses));
                     LicenseFields(d);
                     Field("Terms URL",ref d.licenseUrl);
@@ -337,10 +338,7 @@ namespace Rycia.Toolbox
                     Rows(d.keys,"License keys",k=>{
                         KeyGUI(k,true); Field("Variant or purchase",ref k.association);
                     });
-                    break;
-                case 3:
-                    StorePanel(d); break;
-                case 7:
+                    GUILayout.Space(8);
                     Text("Order attachments are copied locally on Save. Detaching keeps the saved file. No files are sent to stores.");
                     Rows(d.purchases,"Purchase records",p=>{
                         Pair(()=>Field("Acquired from",ref p.platform),()=>DateField("Purchased",ref p.date));
@@ -352,9 +350,12 @@ namespace Rycia.Toolbox
                         PurchaseFiles(p,true);
                     });
                     break;
-                case 4: EditFiles(); break;
-                case 5:
-                    if (!string.IsNullOrEmpty(editingPart.parent))
+                case 3: StorePanel(d); break;
+                case 4:
+                    if (Fold("fileListings","Package versions & files",true)) EditFiles();
+                    if (Fold("groupListings","Merge listings & automatic grouping")) MergeGUI();
+                    if (!Fold("connections","Relationships & dependencies",true)) break;
+                    if (!string.IsNullOrEmpty(editingPart.parent) && !d.relations.Any(r=>CI.Equals(r.id,editingPart.parent)))
                     {
                         string label=First(SelectedName(editingPart.parent),"parent product");
                         d.ignoreParent=!EditorGUILayout.ToggleLeft(Tip("Automatic add-on for "+label,"Use the enclosing product unless you add an explicit relationship."),!d.ignoreParent);
@@ -369,7 +370,6 @@ namespace Rycia.Toolbox
                     d.requirementsReviewed=EditorGUILayout.ToggleLeft(Tip("Requirements reviewed, including products with none","Confirm you have checked the required assets. An empty list then counts as dependencies met."),d.requirementsReviewed);
                     Rows(d.dependencies,"Dependencies   ·   All versions",DependencyFields);
                     if (Fold("perRelease","Version-specific dependencies")) EditVersionRules(d); break;
-                case 6: MergeGUI(); break;
             }
         }
 
@@ -410,8 +410,8 @@ namespace Rycia.Toolbox
                 var options=catalog.items.AsEnumerable();
                 if (relation!=null)
                 {
+                    // Inherited parent links can be promoted to explicit relationships.
                     var used=new HashSet<string>(edit.relations.Where(r=>r!=relation).Select(r=>r.id),CI);
-                    if (!edit.ignoreParent && editingPart.parent!=null) used.Add(editingPart.parent);
                     foreach (var other in page.parts.Where(p=>p!=editingPart)) used.UnionWith(other.data.relations.Select(r=>r.id));
                     var usedItems=new HashSet<Listing>(used.Select(catalog.Find).Where(i=>i!=null));
                     options=options.Concat(catalog.placeholders).Where(i=>!usedItems.Contains(i) && !i.parts.Any(p=>used.Contains(p.data.id)));

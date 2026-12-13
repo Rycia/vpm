@@ -467,6 +467,62 @@ namespace Rycia.Toolbox
             File.Delete(first.file);
             Expect(ScanNow().Count==0,"Previous catalog cannot resurrect an empty directory");
         }
+        static void CheckListings(string dir)
+        {
+            var root=Directory.CreateDirectory(Path.Combine(dir,"listings")).FullName;
+            var folder=Directory.CreateDirectory(Path.Combine(root,"[Creator] Base")).FullName;
+            var nested=Directory.CreateDirectory(Path.Combine(folder,"downloads","ft")).FullName;
+            var config=new Settings {roots=new List<Root>{new Root {path=root,category="Avatars"}}};
+            Scan ScanNow()=>new Scanner(config,new List<Part>(),default,_=>{},indexFile:Path.Combine(dir,"listing-index")).Run();
+            File.WriteAllText(Path.Combine(folder,"Main.unitypackage"),"abc");
+            File.WriteAllText(Path.Combine(nested,"FT.unitypackage"),"def");
+            File.WriteAllText(Path.Combine(folder,"hidden.ICO"),"ignored");
+            File.WriteAllText(Path.Combine(folder,"desktop.ini"),"[.ShellClassInfo]");
+            var basePart=ScanNow().parts.Single();
+            var d=basePart.data;
+            var cover=Path.Combine(folder,"cover.png");
+            d.thumbnail="hidden.ICO"; d.images.Add(d.thumbnail); d.hidden.Add("Other.ico");
+            d.links.Add(new Link {url="https://jinxxy.com/Shop/Item?private=123"});
+            d.keys.Add(new Key { value="private" });
+            d.packages=basePart.packages.Select(p=>p.info).ToList();
+            var path=basePart.Rel(Path.Combine(nested,"FT.unitypackage"));
+            var child=ListingTools.Split(d,new HashSet<string>(Words.CI){path},"Tracking",basePart.Category);
+            Expect(child.links.Count+child.keys.Count==0 && child.inventory.Count==1 && child.keepSeparate,"Split retains package settings without private or product-specific records");
+            d.packages.RemoveAll(v=>v.path==path); d.inventory.RemoveAll(v=>v.path==path);
+            Store.Save(d); Store.Save(child);
+            var scan=ScanNow();
+            var extra=scan.parts.Single(p=>p.data.id==child.id);
+            var main=scan.parts.Single(p=>p.data.id==d.id);
+            Expect(extra.packages.Single().info.path==path && main.packages.Count==1 && extra.parent==d.id,"Nested package split has exclusive ownership and parent");
+            var clean=Store.Load<Product>(d.file);
+            Expect(clean.thumbnail=="" && clean.images.Count+clean.hidden.Count+main.images.Count==0 && !main.files.Any(Images.Icon),"Old ICO references removed on disk and invisible in library");
+            File.WriteAllBytes(cover,new byte[]{1});
+            main.images.Add(cover);
+            var cat=new Catalog(); cat.Build(scan);
+            Expect(cat.Find(child.id).Placeholder(cat)==cover,"Media-free child uses its only avatar as a placeholder");
+            extra.data.relations.Add(new Relation {kind="Add-on For",id=d.id}); cat.Build(scan);
+            Expect(cat.Find(child.id).relations.Count==1,"Explicit add-on replaces automatic parent without duplication");
+            extra.data.relations.Add(new Relation {kind="Add-on For",id="another"}); cat.Build(scan);
+            Expect(cat.Find(child.id).Placeholder(cat)==null,"Multiple bases suppress placeholder");
+            var frame=Images.Gray(new byte[]{1,0,0,0,1,0,0,0,255,60,0,71});
+            Expect(frame[8]==frame[9] && frame[9]==frame[10] && frame[11]==71,"Placeholder is gray and preserves opacity");
+            var rows=ListingTools.Contributions(scan.parts,false,default,out _);
+            Expect(rows.Count==1 && rows.Values.Single().Single()=="https://jinxxy.com/Shop/Item" && !Store.Json(rows).Contains("private"),"Export contains only hashes and canonical product URLs");
+            main.packages.Single().info.omitFromExport=true;
+            Expect(ListingTools.Contributions(scan.parts,false,default,out _).Count==0,"Omitted packages stay out of contributions");
+            var gate=Path.Combine(dir,"gate");
+            var now=DateTime.UtcNow;
+            Expect(ListingTools.Reserve(gate,now) && !ListingTools.Reserve(gate,now.AddMinutes(59)) && ListingTools.Reserve(gate,now.AddHours(1)),"One-hour reservation persists between runs");
+            var source=StoreLink.Read(d.links.Single());
+            Metadata.Record(d,source.platform,source.url,new Dictionary<string,string>{{Metadata.Description,"Existing description"}});
+            var result=new StoreResult();
+            result.Add(Metadata.Description,"New store text"); result.Add("Name","Replacement"); result.Add("Updated","2026-12-01");
+            ListingTools.RefreshMissing(d,source,result);
+            ListingTools.RefreshMissing(d,source,result);
+            Expect(d.description=="Existing description" && d.name=="Base" && d.updated=="2026-12-01" &&
+                Metadata.Choices(d,Metadata.Description).Count()==2,"Bulk refresh keeps current text and imports alternate descriptions only once");
+        }
+
         static void CheckPackageLinks(string dir)
         {
             string index=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"package-links");
@@ -665,6 +721,7 @@ namespace Rycia.Toolbox
             CheckFreshProfile(dir);
             CheckCatalogUpdates(dir);
             CheckPackageLinks(dir);
+            CheckListings(dir);
             CheckDetection(dir);
             CheckExporter(dir);
             CheckStores(dir);
@@ -840,27 +897,16 @@ namespace Rycia.Toolbox
                     motion.frames[1][10]>200,"timed frames "+Path.GetExtension(file));
                 Expect(Images.Load(file,128,limits,false)[8]>200,"stable first frame "+Path.GetExtension(file));
             }
-            var ico=Path.Combine(dir,"multi.ico");
-            using (var output=new BinaryWriter(File.Create(ico)))
-            {
-                output.Write((ushort)0); output.Write((ushort)1); output.Write((ushort)2);
-                int offset=38;
-                foreach (int side in new[]{16,64})
-                {
-                    output.Write((byte)side); output.Write((byte)side); output.Write((ushort)0);
-                    output.Write((ushort)1); output.Write((ushort)32);
-                    int size=40+4*side*side+((side+31)/32)*4*side;
-                    output.Write(size); output.Write(offset); offset+=size;
-                }
-                foreach (int side in new[]{16,64})
-                {
-                    output.Write(40); output.Write(side); output.Write(side*2);
-                    output.Write((ushort)1); output.Write((ushort)32); output.Write(new byte[24]);
-                    output.Write(Enumerable.Repeat((byte)255,side*side*4).ToArray());
-                    output.Write(new byte[((side+31)/32)*4*side]);
-                }
-            }
-            Expect(BitConverter.ToInt32(Images.Load(ico,32,limits,false),0)==64,"largest ICO frame at full resolution");
+            var iconDir=Directory.CreateDirectory(Path.Combine(dir,"icons")).FullName;
+            var iconIni=Path.Combine(iconDir,"desktop.ini");
+            File.WriteAllText(iconIni,"[.ShellClassInfo]\r\nInfoTip=Preserve me\r\n",Encoding.Unicode);
+            FolderIcon.Set(iconDir,gif,limits);
+            FolderIcon.Set(iconDir,gif,limits);
+            var generated=File.ReadAllBytes(Path.Combine(iconDir,".rycia-toolbox.ico"));
+            Expect(BitConverter.ToUInt16(generated,4)==6 && generated[86]==0 && generated[87]==0 && File.ReadAllText(iconIni).Contains("Preserve me") &&
+                File.ReadAllText(iconIni).Contains("IconResource=.rycia-toolbox.ico,0"),"Explorer icon uses six square sizes and preserves existing folder settings");
+            File.SetAttributes(iconIni,FileAttributes.Normal);
+            File.SetAttributes(iconDir,FileAttributes.Directory);
             FileAt(@"[Creator] Renamed\Tutorial.mp4");
             FileAt(@"[Creator] Renamed\Tutorial.en.srt");
             catalog.Build(Run());
@@ -942,8 +988,7 @@ namespace Rycia.Toolbox
             Expect(Words.Category("Clothing")==Words.Category("Accessories") && Words.SDK("Avatars only")=="Avatar SDK","category and SDK aliases");
             if (args.Length>1)
             {
-                var icon=Images.Load(args[1],128,limits,false);
-                Expect(BitConverter.ToInt32(icon,0)==256,"local multi-size ICO 256px");
+                Expect(Images.Icon(args[1]),"ICO is excluded from gallery media");
             }
             if (args.Length>0)
             {

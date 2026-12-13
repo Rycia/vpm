@@ -8,9 +8,20 @@ namespace Rycia.Toolbox
     // Windows Imaging Component. No Unity calls on decoding threads. Only hold the converted, scaled frame.
     internal static partial class Images
     {
+        public static bool Icon(string path)=>!string.IsNullOrWhiteSpace(path) &&
+            Regex.IsMatch(path.Trim(),@"(?i)\.ico(?:[?#].*)?$");
+        public static byte[] Gray(byte[] pixels)
+        {
+            for (int i=8;i<pixels.Length;i+=4)
+            {
+                var luminance=(byte)((54*pixels[i]+183*pixels[i+1]+19*pixels[i+2]+128)>>8);
+                pixels[i]=pixels[i+1]=pixels[i+2]=luminance;
+            }
+            return pixels;
+        }
         public static int Priority(string path)
         {
-            if (Regex.IsMatch(Path.GetFileName(path),@"(?i)(thumb|icon|\.ico$|cover)")) return 0;
+            if (Regex.IsMatch(Path.GetFileName(path),@"(?i)(thumb|icon|cover)")) return 0;
             try
             {
                 using var reader=new BinaryReader(File.OpenRead(path));
@@ -45,7 +56,7 @@ namespace Rycia.Toolbox
         {
             var info=new FileInfo(file);
             if (!Words.Local(file) || !info.Exists || info.Length>limits.fileMB*1048576L ||
-                !Regex.IsMatch(file,@"(?i)\.(png|jpe?g|webp|ico|gif|bmp|tiff?)$")) throw new InvalidDataException();
+                !Regex.IsMatch(file,@"(?i)\.(png|jpe?g|webp|gif|bmp|tiff?)$")) throw new InvalidDataException();
             string path=Store.Cached("Thumbnails","alpha-frame-3|"+file+"|"+info.LastWriteTimeUtc.Ticks+"|"+info.Length+"|"+edge+"|"+limits.texture+"|"+limits.memoryMB);
             if (cache && File.Exists(path) && new FileInfo(path).Length<=8+4*1024*1024)
             {
@@ -58,25 +69,6 @@ namespace Rycia.Toolbox
             else result=DecodeFrame(file,edge,limits,0,null);
             if (cache) Store.CacheBytes(path,result);
             return result;
-        }
-
-        static uint BestIcon(IntPtr decoder)
-        {
-            Check(Method<FrameCount>(decoder,12)(decoder,out uint count));
-            if (count==0 || count>512) throw new InvalidDataException();
-            long area=0;
-            uint best=0;
-            for (uint i=0;i<count;i++)
-            {
-                if (Method<Frame>(decoder,13)(decoder,i,out var frame)<0) continue;
-                try
-                {
-                    if (Method<Size>(frame,3)(frame,out var w,out var h)>=0 && (long)w*h>area)
-                    { area=(long)w*h; best=i; }
-                }
-                finally { Marshal.Release(frame); }
-            }
-            return best;
         }
 
         internal static byte[] DecodeFrame(string file,int edge,Limits limits,uint index,byte[] encoded)
@@ -99,12 +91,10 @@ namespace Rycia.Toolbox
                     Check(Method<InitStream>(stream,16)(stream,pinned.AddrOfPinnedObject(),(uint)encoded.Length));
                     Check(Method<FromStream>(factory,4)(factory,stream,IntPtr.Zero,0,out decoder));
                 }
-                bool icon=file.EndsWith(".ico",StringComparison.OrdinalIgnoreCase);
-                if (icon) index=BestIcon(decoder);
                 Check(Method<Frame>(decoder,13)(decoder,index,out frame));
                 Check(Method<Size>(frame,3)(frame,out uint w,out uint h));
                 if (w==0 || h==0 || w>limits.texture || h>limits.texture || (long)w*h*8>limits.memoryMB*1048576L) throw new InvalidDataException();
-                float ratio=icon && Math.Max(w,h)<=1024 ? 1f : Math.Min(1f,edge/(float)Math.Max(w,h));
+                float ratio=Math.Min(1f,edge/(float)Math.Max(w,h));
                 int width=Math.Max(1,(int)(w*ratio)),height=Math.Max(1,(int)(h*ratio));
                 // Average premultiplied color so invisible pixels cannot tint the edges.
                 // Unity's GUI expects straight RGBA. Avoid a lossy round trip at native size.

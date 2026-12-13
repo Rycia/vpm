@@ -67,7 +67,7 @@ namespace Rycia.Toolbox
             if (!filter.Allowed(page)) { Navigate(null); GUIUtility.ExitGUI(); }
             scroll=EditorGUILayout.BeginScrollView(scroll);
             if (page.Sensitive) EditorGUILayout.HelpBox("18+   •   NSFW   This product may contain suggestive imagery.",MessageType.Warning);
-            bool media=page.gallery.Count+page.videos.Count>0;
+            bool media=page.gallery.Count+page.videos.Count>0 || page.Placeholder(catalog)!=null;
             bool wide=position.width>=760;
             float width=wide?Mathf.Clamp(position.width*.32f,254,470):position.width-36;
             if (wide) EditorGUILayout.BeginHorizontal();
@@ -114,7 +114,7 @@ namespace Rycia.Toolbox
                 void Actions()
                 {
                     using (new EditorGUI.DisabledScope(Busy || page.main.unavailable))
-                        if (Button("Edit links…","Edit links, refresh store details and compare sources."))
+                        if (Button("Edit references…","Edit links, refresh store details and compare sources."))
                         { Edit(page.main); editTab=3; GUIUtility.ExitGUI(); }
                     using (new EditorGUI.DisabledScope(Busy))
                         if (page.packages.Count>0 && Button("Check installation","Find moved files and compare package contents.")) Queue(page.packages,true);

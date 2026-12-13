@@ -104,7 +104,8 @@ namespace Rycia.Toolbox
                 match.origins.Add(new StoreOrigin { platform=platform,url=url,manual=manual,seen=now,markdown=field==Description && value!=match.value?value:null });
                 if (field==Description) UpdateMarkdown(d);
             }
-            foreach (var field in values.Keys.Where(Maps)) Apply(d,field,false);
+            foreach (var field in values.Keys.Where(Maps))
+                if (!fillOnly || string.IsNullOrWhiteSpace(LocalValue(d,field))) Apply(d,field,false);
         }
 
         static void UpdateMarkdown(Product d)

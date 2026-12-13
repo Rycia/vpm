@@ -122,6 +122,7 @@ namespace Rycia.Toolbox
         }
         void Maintenance()
         {
+            BatchSettings();
             Heading("Maintenance");
             if (dirty) Text("Save changes to enable library scans.");
             var actions=new (string label,string tip,Action run)[]{

@@ -12,17 +12,17 @@ namespace Rycia.Toolbox
         readonly Dictionary<string,Texture2D> cache=new();
         readonly LinkedList<string> recent=new();
         readonly Dictionary<string,Task<byte[]>> requests=new();
-        public Texture2D Get(string path,int edge,Limits limits,bool privateImage=false)
+        public Texture2D Get(string path,int edge,Limits limits,bool privateImage=false,bool gray=false)
         {
             if (string.IsNullOrEmpty(path)) return null;
-            var id=(privateImage?"private|":"")+edge+"|"+path;
+            var id=(gray?"gray|":"")+(privateImage?"private|":"")+edge+"|"+path;
             if (cache.TryGetValue(id,out var image))
             {
                 recent.Remove(id); recent.AddLast(id);
                 return image;
             }
             if (requests.Count<2 && !requests.ContainsKey(id))
-                requests[id]=Task.Run(()=> { try { return Images.Load(path,edge,limits,!privateImage); } catch { return null; } });
+                requests[id]=Task.Run(()=> { try { var bytes=Images.Load(path,edge,limits,!privateImage); return gray?Images.Gray(bytes):bytes; } catch { return null; } });
             return null;
         }
         // Only cards easing in or out need state. Key by product, since different
@@ -452,8 +452,10 @@ namespace Rycia.Toolbox
             if (Event.current.type!=EventType.Repaint) return;
             bool over=cardHover ?? (mouseOverWindow==this && rect.Contains(Event.current.mousePosition));
             float scale=cardHover.HasValue?images.CardScale(item.Data.id,over):1f;
-            var image=images.Get(path,size,settings.limits);
-            if (over)
+            bool gray=string.IsNullOrEmpty(path);
+            if (gray) path=item.Placeholder(catalog);
+            var image=images.Get(path,size,settings.limits,gray:gray);
+            if (over && !gray)
                 image=images.Hover(motion??path,size,settings.limits)??image;
             if (image!=null && scale>1f)
             {
