@@ -15,7 +15,7 @@ namespace Rycia.Toolbox
     // Keep only a short membership filter and records actually used during this editor session.
     internal sealed class PackageLinks
     {
-        public const string Address="https://rycia.github.io/vpm/package-links/";
+        public const string Address="https://vpm.rycia-soulblight.net/package-links/";
         const int Limit=1<<20;
         static readonly Regex Key=new(@"\A[0-9a-f]{64}\z",RegexOptions.CultureInvariant);
         internal sealed class Entry

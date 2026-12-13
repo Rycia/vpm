@@ -16,7 +16,7 @@ $version=$manifest.version
 $tag="$Id-$version"
 $index=Join-Path $root 'docs/index.json'
 $listing=if (Test-Path -LiteralPath $index) {Get-Content -Raw -LiteralPath $index | ConvertFrom-Json -AsHashtable} else {
-    [ordered]@{name='Rycia';id='com.rycia.vpm';url='https://rycia.github.io/vpm/index.json';author='Rycia';packages=@{}}
+    [ordered]@{name='Rycia';id='com.rycia.vpm';url='https://vpm.rycia-soulblight.net/index.json';author='Rycia';packages=@{}}
 }
 if ($listing.id -ne 'com.rycia.vpm' -or $listing.packages.Contains('com.rycia.avatarkit')) {throw 'Unexpected listing'}
 [void][IO.Directory]::CreateDirectory("$root/dist")
@@ -39,7 +39,7 @@ try {
     }
 } finally {$stream.Dispose()}
 $pages = $Id -eq 'com.rycia.packageexporter'
-$manifest.url = if ($pages) { "https://rycia.github.io/vpm/downloads/$tag.zip" } else {
+$manifest.url = if ($pages) { "https://vpm.rycia-soulblight.net/downloads/$tag.zip" } else {
     "https://github.com/Rycia/vpm/releases/download/$tag/$tag.zip"
 }
 $manifest.zipSHA256=(Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash.ToLowerInvariant()

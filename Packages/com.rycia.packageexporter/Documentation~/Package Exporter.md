@@ -21,7 +21,7 @@ The biggest time saver is that **the rules persist even as your files change**. 
 
 ### Install and open
 
-1. In ALCOM or VRChat Creator Companion, add [Rycia's repository](https://rycia.github.io/vpm/) using `https://rycia.github.io/vpm/index.json`. Skip this step if you already use the Rycia source.
+1. In ALCOM or VRChat Creator Companion, add [Rycia's repository](https://vpm.rycia-soulblight.net/) using `https://vpm.rycia-soulblight.net/index.json`. Skip this step if you already use the Rycia source.
 2. Manage your Unity project and install **Rycia's Package Exporter** (`com.rycia.packageexporter`). If an older tool bundle already contains the exporter, update that bundle first to avoid duplicate assemblies.
 3. Open your project in Unity 2022.3 or Unity 6. After scripts finish compiling, choose **Rycia > Package Exporter**. No VRChat SDK is required.
 

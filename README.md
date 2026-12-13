@@ -1,10 +1,10 @@
 # Rycia
 
-[Browse Rycia’s VPM repository](https://rycia.github.io/vpm/) to install Unity editor tools, read the guides or download a specific version.
+[Browse Rycia’s VPM repository](https://vpm.rycia-soulblight.net/) to install Unity editor tools, read the guides or download a specific version.
 
 **Repository URL**
 
-[https://rycia.github.io/vpm/index.json](https://rycia.github.io/vpm/index.json)
+[https://vpm.rycia-soulblight.net/index.json](https://vpm.rycia-soulblight.net/index.json)
 
 Add this URL once in ALCOM or VRChat Creator Companion. Manage a project, enable the **Rycia** source and select the package you want to install.
 

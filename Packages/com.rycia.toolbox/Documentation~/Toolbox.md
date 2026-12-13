@@ -21,13 +21,13 @@ The Toolbox works with files you already have. Download purchases from the selle
 
 Use **Unity 2022.3 or later on Windows**. Unity Package Manager resolves Newtonsoft JSON 3.2.1 and the built-in audio, video, IMGUI and image conversion modules. The first install may need internet access. The VRChat SDK is optional.
 
-1. Open the [Rycia package listing](https://rycia.github.io/vpm/) and choose **Add repository**, or copy the address below into your package manager. In ALCOM, open **Repositories** and add a VPM repository. In [VRChat Creator Companion](https://vcc.docs.vrchat.com/guides/community-repositories/), use **Settings > Packages > Add Repository**.
+1. Open the [Rycia package listing](https://vpm.rycia-soulblight.net/) and choose **Add repository**, or copy the address below into your package manager. In ALCOM, open **Repositories** and add a VPM repository. In [VRChat Creator Companion](https://vcc.docs.vrchat.com/guides/community-repositories/), use **Settings > Packages > Add Repository**.
 2. Confirm the source is **Rycia** and enable it. You only need to add the source once.
 3. Manage your Unity project in ALCOM or VCC. Find **Rycia's Toolbox** (`com.rycia.toolbox`) and install it. Repeat this step for each project where you want the Toolbox.
 4. Open the project, let Unity finish compiling and choose **Rycia > Toolbox**. Dock the window wherever you like.
 
 ```text
-https://rycia.github.io/vpm/index.json
+https://vpm.rycia-soulblight.net/index.json
 ```
 
 If an older toolkit already includes the Toolbox, update that toolkit or remove its bundled Toolbox copy first to avoid duplicate scripts. Keep your downloaded products and their `.assetinfo` files.
@@ -156,7 +156,7 @@ If you already have a `.unitypackage`, open **Edit Mode > References > Fetch sto
 
 Under **Settings > Browsing & Scanning** both options start enabled.
 
-- **Find product links automatically** reads a small [prefix list](https://rycia.github.io/vpm/package-links/prefixes.txt) from GitHub Pages. For each possible match, Toolbox requests just that SHA-256 file. **GitHub can see your IP address and the full hash in each requested filename.** A matching hash can identify the product. Files with no matching prefix generate no individual request. Toolbox sends no package bytes, local paths, API keys or receipts to GitHub. Turn this setting off to disable automatic directory requests. **Fetch store links** still works on demand and uses the same request format.
+- **Find product links automatically** reads a small [prefix list](https://vpm.rycia-soulblight.net/package-links/prefixes.txt) from GitHub Pages. For each possible match, Toolbox requests just that SHA-256 file. **GitHub can see your IP address and the full hash in each requested filename.** A matching hash can identify the product. Files with no matching prefix generate no individual request. Toolbox sends no package bytes, local paths, API keys or receipts to GitHub. Turn this setting off to disable automatic directory requests. **Fetch store links** still works on demand and uses the same request format.
 - The index and matching records stay in memory for up to 24 hours or until a Unity script reload. **Fetch store links** requests fresh data. Product links you keep, including automatic matches, remain in your local product records. Removing the final product link opts that location out of automatic matching. Offline, saved links and ordinary duplicate detection continue to work. Toolbox 1.5 may have left a generated directory cache on disk. This version ignores it.
 - **Fill blank fields after import** uses matched product URLs and your configured connections after a successful import to add missing links and text. Existing values are preserved. Turn this option off to keep store requests manual. For imports started outside Toolbox, Unity can report only a name. Toolbox requires one matching library package and an exact installed-file check. Partial imports and ambiguous names can be skipped. Open Toolbox in the same Unity session to process pending matches.
 
