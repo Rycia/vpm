@@ -277,6 +277,40 @@
           "vpmDependencies": {},
           "url": "https://github.com/Rycia/vpm/releases/download/com.rycia.toolbox-1.7.0/com.rycia.toolbox-1.7.0.zip",
           "zipSHA256": "0332e7e7de726ae5d90ab375dceaec11cc5c608921c0c51a4405c90ca1656534"
+        },
+        "1.8.0": {
+          "name": "com.rycia.toolbox",
+          "displayName": "Rycia's Toolbox",
+          "version": "1.8.0",
+          "unity": "2022.3",
+          "description": "Browse, organize and inspect local Unity packages, track purchases and check installations in the Windows Unity Editor.",
+          "author": {
+            "name": "Rycia",
+            "url": "https://rycia-soulblight.net/"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.toolbox/Documentation~/Toolbox.md",
+          "changelogUrl": "https://github.com/Rycia/vpm/releases",
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.toolbox"
+          },
+          "keywords": [
+            "vrchat",
+            "editor",
+            "assets",
+            "toolbox"
+          ],
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1",
+            "com.unity.modules.audio": "1.0.0",
+            "com.unity.modules.video": "1.0.0",
+            "com.unity.modules.imgui": "1.0.0",
+            "com.unity.modules.imageconversion": "1.0.0"
+          },
+          "vpmDependencies": {},
+          "url": "https://github.com/Rycia/vpm/releases/download/com.rycia.toolbox-1.8.0/com.rycia.toolbox-1.8.0.zip",
+          "zipSHA256": "92f58ab98bf5663fb129abf292c3adbc9e1bdbfd1c95cbb0b0c4d078b31b518e"
         }
       }
     },
