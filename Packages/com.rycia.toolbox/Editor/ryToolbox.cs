@@ -109,6 +109,17 @@ namespace Rycia.Toolbox
             catalog.registry.Clear();
             foreach (var p in UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages() ?? Array.Empty<UnityEditor.PackageManager.PackageInfo>())
                 catalog.registry[p.name]=p.version;
+            // A .unitypackage import (including FinalIK Stub) need not have a VPM registration.
+            catalog.legacyAssets.Clear();
+            foreach (var pair in KnownAssets.Ids)
+            {
+                string key=pair.Value;
+                if (catalog.registry.ContainsKey(key) || catalog.legacyAssets.Contains(key)) continue;
+                string path=AssetDatabase.GUIDToAssetPath(pair.Key);
+                if (string.IsNullOrEmpty(path) || !path.EndsWith(KnownAssets.Shaders.Contains(key)?".shader":".cs",StringComparison.OrdinalIgnoreCase)) continue;
+                if (AssetDatabase.AssetPathToGUID(path,AssetPathToGUIDOptions.OnlyExistingAssets)==pair.Key)
+                    catalog.legacyAssets.Add(key);
+            }
             bool avatar=catalog.registry.ContainsKey("com.vrchat.avatars"),world=catalog.registry.ContainsKey("com.vrchat.worlds");
             catalog.project=avatar==world ? "Mixed / unknown" : avatar ? "Avatars" : "Worlds";
         }

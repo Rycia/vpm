@@ -23,6 +23,9 @@ namespace Rycia.Toolbox
         public List<Member> files = new();
         public List<string> features = new(), suggestions = new();
         public List<Dependency> declared = new();
+        public Dictionary<string,string> detected=new(Words.CI);
+        public bool hasShaderSources;
+        public List<string> optimized=new();
     }
 
     // Strict reader for Unity's GUID/pathname, GUID/asset, GUID/asset.meta tar layout.
@@ -34,7 +37,7 @@ namespace Rycia.Toolbox
         private static readonly Regex PackageId = new(@"^[a-z0-9][a-z0-9\-_.]{1,120}$");
         private static readonly Regex TextAsset = new(@"(?i)\.(prefab|mat|unity|asset|anim|controller|shader|asmdef|json|meta|md|txt)$");
         private static readonly string[] Indicators = { "AudioLink","VRCFury","Modular Avatar","PhysBone","VRCContact","Constraint","Face Tracking" };
-        public static string CachePath(Package p,Limits limits) => Store.Cached("PackageManifests","v5" + p.Signature + Store.Json(limits));
+        public static string CachePath(Package p,Limits limits) => Store.Cached("PackageManifests","v6" + p.Signature + Store.Json(limits));
         public static Inspection Inspect(Package p,Limits limits,CancellationToken cancel,bool force=false,string cache=null)
         {
             if (!p.Current()) throw new IOException();
@@ -45,7 +48,8 @@ namespace Rycia.Toolbox
                 {
                     var saved=Store.Parse<Inspection>(Store.Read(cache,64<<20));
                     if (saved.files.Count>0 && saved.files.All(f=>Safe(f.path) && Regex.IsMatch(f.guid,"^[0-9a-f]{32}$") && f.references!=null)
-                        && saved.suggestions!=null && saved.features!=null && saved.declared!=null) return saved;
+                        && saved.suggestions!=null && saved.features!=null && saved.declared!=null && saved.detected!=null &&
+                        saved.optimized!=null && saved.detected.All(hit=>KnownAssets.Names.ContainsKey(hit.Key) && Safe(hit.Value))) return saved;
                 }
                 catch { }
             }
@@ -103,6 +107,7 @@ namespace Rycia.Toolbox
             var map=new Dictionary<string,Member>();
             var seen=new HashSet<string>(Words.CI);
             var result=new Inspection();
+            var automatic=wanted==null?new ArchiveDependencies():null;
             var buffer=new byte[65536];
             var header=new byte[512];
             long remaining=limits.expandedMB*1048576L;
@@ -138,12 +143,18 @@ namespace Rycia.Toolbox
                 bool sample=wanted==null && (type=="asset" || type=="asset.meta") && (member.path==null || TextAsset.IsMatch(member.path) || type=="asset.meta");
                 int length=take || type=="pathname" ? (int)size : sample ? (int)Math.Min(size,262144) : 0;
                 byte[] data=length>0 ? new byte[length] : Array.Empty<byte>();
+                bool detect=automatic!=null && type=="asset" && (member.path==null ||
+                    member.path.EndsWith(".mat",StringComparison.OrdinalIgnoreCase) ||
+                    member.path.EndsWith(".prefab",StringComparison.OrdinalIgnoreCase));
+                if (detect) automatic.Start(member);
                 using var sha=(type=="asset" || type=="asset.meta") && wanted==null ? SHA256.Create() : null;
                 for (long pos=0;pos<size;)
                 {
                     Check();
                     int n=(int)Math.Min(buffer.Length,size-pos);
                     Fill(gzip,buffer,n);
+                    if (detect && pos==0 && Array.IndexOf(buffer,(byte)0,0,n)>=0) detect=false;
+                    if (detect) automatic.Feed(buffer,n,pos+n==size);
                     if (pos<length) Buffer.BlockCopy(buffer,0,data,(int)pos,Math.Min(n,length-(int)pos));
                     sha?.TransformBlock(buffer,0,n,null,0);
                     pos+=n;
@@ -192,6 +203,7 @@ namespace Rycia.Toolbox
             }
             if (map.Count==0 || map.Values.Any(f=>f.path==null) || map.Values.Sum(f=>(long)f.path.Length)>8_000_000) throw new InvalidDataException();
             result.files=map.Values.OrderBy(f=>f.path,Words.CI).ToList();
+            automatic?.Complete(result);
             result.suggestions=result.files.SelectMany(f=>f.references).Where(id=>!map.ContainsKey(id)).Distinct().ToList();
             return result;
         }

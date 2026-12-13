@@ -15,7 +15,8 @@ namespace Rycia.Toolbox
             if (!value) throw new Exception(message);
             Console.WriteLine("PASS  "+message);
         }
-        static void Tar(string path,string entry)
+        static void Tar(string path,string entry) => TarFiles(path,(entry,"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",""));
+        static void TarFiles(string path,params (string path,string text,string id)[] files)
         {
             using var output=new GZipStream(File.Create(path),CompressionMode.Compress);
             void Put(string name,string content)
@@ -28,12 +29,81 @@ namespace Rycia.Toolbox
                 Encoding.ASCII.GetBytes(Convert.ToString(h.Sum(x=>(int)x),8)).CopyTo(h,148);
                 output.Write(h,0,h.Length);
                 output.Write(b,0,b.Length);
-                output.Write(new byte[512-b.Length],0,512-b.Length);
+                int padding=(512-b.Length%512)%512;
+                output.Write(new byte[padding],0,padding);
             }
-            string id=Guid.NewGuid().ToString("N");
-            Put(id+"/asset","v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
-            Put(id+"/pathname",entry);
+            foreach (var file in files)
+            {
+                string id=file.id==""?Guid.NewGuid().ToString("N"):file.id;
+                Put(id+"/asset",file.text);
+                Put(id+"/pathname",file.path);
+            }
             output.Write(new byte[1024],0,1024);
+        }
+        static void CheckDetection(string dir)
+        {
+            const string pro="57f087a000b2c1687ba083ae4f8854de",toon="e9f30272e2d12c945851329f504df73d";
+            const string lil="df12117ecd77c31469c224178886498e",mochie="1109e9bdc6f65cb44abfa6b4981829dc";
+            const string final="bfac4fa329d1f4f23814af71a247c14b",ma="2df373bf91cf30b4bbd495e11cb1a2ec";
+            const string fury="d9e94e501a2d4c95bff3d5601013d923",optimizer="15e0f77126a8696498bf16d06aa7991b";
+            string Mat(string id)=>"%YAML 1.1\nMaterial:\n  m_Shader: {fileID: 4800000, guid: "+id+", type: 3}\n";
+            string Script(string id)=>"  m_Script: {fileID: 11500000, guid: "+id+", type: 3}\r\n";
+            string path=Path.Combine(dir,"Test.unitypackage"),cache=Path.Combine(dir,"detections");
+            var part=new Part {category="Prefabs",data=new Product {name="Testing",file=Path.Combine(dir,"unit.assetinfo")}};
+            var v=new Variant {path="Test.unitypackage",version="1"};
+            var p=new Package {owner=part,info=v,path=path};
+            part.packages.Add(p);
+            var scan=new Scan(); scan.parts.Add(part);
+            var cat=new Catalog();
+            void Read()
+            {
+                var file=new FileInfo(path);
+                p.stamp=file.LastWriteTimeUtc.Ticks; p.size=file.Length;
+                p.inspection=Archive.Inspect(p,new Limits(),default,true,cache);
+                cat.Build(scan);
+            }
+            // The script field crosses a 64 KiB buffer boundary beyond the ordinary GUID sample.
+            string large=new string(' ',5*65536-19)+"\n"+Script(ma)+Script(fury)+Script(final)+Script(optimizer);
+            TarFiles(path,("Assets/Avatar.prefab",large,""),("Assets/Body.mat",Mat(pro),""),
+                ("Assets/Face.mat",Mat(toon),""),("Assets/Hair.mat",Mat(lil),""),("Assets/Glass.mat",Mat(mochie),""));
+            Read();
+            Expect(p.inspection.detected.Count==8 && p.requirements.dependencies.Count==7 &&
+                p.requirements.dependencies.All(d=>cat.Check(d)=="Missing") && cat.items.Single().dependency=="Dependencies Missing",
+                "Detect eight shader and prefab families without installations and combine Poiyomi editions");
+            Expect(Archive.Inspect(p,new Limits(),default,false,cache).detected[KnownAssets.MA]=="Assets/Avatar.prefab",
+                "Stream split late component references and preserve archive evidence in cache");
+            foreach (string key in new[]{KnownAssets.Toon,KnownAssets.Stub,KnownAssets.Lil,KnownAssets.Mochie,KnownAssets.MA,KnownAssets.Fury,KnownAssets.D4rk})
+                cat.registry[key]="1.0";
+            cat.Build(scan);
+            Expect(cat.items.Single().dependency=="Dependencies Met" && cat.Check(new Dependency {name="FinalIK"})=="Satisfied",
+                "Toon and FinalIK Stub fulfill Pro and FinalIK including named exporter entries");
+            cat.registry.Clear();
+            cat.legacyAssets.Add(KnownAssets.Pro); cat.legacyAssets.Add(KnownAssets.Final);
+            Expect(cat.Check(new Dependency {package=KnownAssets.Toon})=="Satisfied" &&
+                cat.Check(new Dependency {package=KnownAssets.Stub})=="Satisfied","Legacy Pro and FinalIK assets satisfy the reverse alternatives");
+            part.category="Shaders"; cat.Build(scan);
+            Expect(p.requirements.dependencies.Count==4,"Shader category skips material dependencies and preserves components");
+            part.category="Prefabs";
+            TarFiles(path,("Assets/Toon.mat",Mat(toon),""),("Assets/Notes.txt",Script(final)+" VRCFury",""),
+                ("Assets/Noise.prefab","  m_AnyOtherField: {guid: "+ma+"}\n",""));
+            Read();
+            Expect(p.requirements.dependencies.Single().package==KnownAssets.Toon,"Toon stays distinct and unrelated fields and notes create no requirements");
+            v.ignoredDetections.Add(KnownAssets.Toon); cat.Build(scan);
+            Expect(p.requirements.dependencies.Count==0,"Archive-specific suppression survives catalog rebuild");
+            v.ignoredDetections.Clear();
+            v.dependencies.Add(new Dependency {package=KnownAssets.Pro,range=">=9.0"}); cat.Build(scan);
+            Expect(p.requirements.dependencies.Single().range==">=9.0","Explicit requirements retain version constraints without duplicate shader rows");
+            v.dependencies.Clear();
+            TarFiles(path,("Assets/Shader.shader","Shader",lil),("Assets/Sample.mat",Mat(mochie),""),
+                ("Assets/Demo.prefab",Script(final),""),("Assets/VRIK.cs","script",final));
+            Read();
+            Expect(p.requirements.dependencies.Count==0,"Shader distributions and bundled scripts avoid self-dependencies");
+            string optimized=Guid.NewGuid().ToString("N");
+            TarFiles(path,("Assets/OptimizedShaders/Effect/Poiyomi.shader","Shader",optimized),
+                ("Assets/Effect.mat",Mat(optimized)+"    OriginalShader: .poiyomi/Poiyomi 8.0/Poiyomi Toon\n",""));
+            Read();
+            Expect(p.requirements.dependencies.Single().package==KnownAssets.Toon && p.inspection.optimized.Contains(KnownAssets.Toon),
+                "Optimized material retains its original shader family");
         }
         sealed class ImageStub : System.Net.Http.HttpMessageHandler
         {
@@ -356,6 +426,7 @@ namespace Rycia.Toolbox
         {
             var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"Toolbox-"+Guid.NewGuid().ToString("N"))).FullName;
             CheckFreshProfile(dir);
+            CheckDetection(dir);
             CheckExporter(dir);
             CheckStores(dir);
             CheckPurchaseFiles(dir);

@@ -191,6 +191,19 @@ namespace Rycia.Toolbox
                 Area("Package notes",ref v.notes);
                 if (Button(edit.preferred==v.path ? "Clear preference" : "Use as preferred package"))
                 { edit.preferred=edit.preferred==v.path ? "" : v.path; Changed(); }
+                foreach (var detected in ArchiveDependencies.Detected(pkg,First(edit.category,editingPart.Category)))
+                {
+                    using var block=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                    bool ignored=v.ignoredDetections.Any(key=>KnownAssets.Equivalent(key,detected.package));
+                    Text(detected.name+(ignored?" · Ignored":" · "+catalog.Check(detected)));
+                    Text(detected.notes);
+                    if (Button(ignored?"Restore detection":"Ignore detection","Apply only to this archive. Explicit guide and manual requirements stay in place."))
+                    {
+                        if (ignored) v.ignoredDetections.RemoveAll(key=>KnownAssets.Equivalent(key,detected.package));
+                        else v.ignoredDetections.Add(detected.package);
+                        Changed(); GUIUtility.ExitGUI();
+                    }
+                }
                 Rows(v.dependencies,"Package dependencies",DependencyFields);
             }
         }

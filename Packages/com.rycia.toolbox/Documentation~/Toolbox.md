@@ -248,6 +248,23 @@ Click a play-marked thumbnail or the video title below the gallery. Reopening a 
 
 In **Edit Mode > Media**, add a tutorial, paste a YouTube URL or choose a local file, optionally select a subtitle file, then save. Embedded playback uses the official [YouTube player](https://developers.google.com/youtube/iframe_api_reference) in your browser with a dockable Unity companion. Start playback in the browser first. The companion’s Play/Pause button follows the browser state. Use Space in the focused companion to toggle playback. Zoom and pan apply to local videos. Videos that restrict embedding can be opened on YouTube directly. Use YouTube CC and [Show transcript](https://support.google.com/youtube/answer/15930243?hl=en) when available. The Unity pop-out requires an attached caption file. YouTube [caption downloads](https://developers.google.com/youtube/v3/docs/captions/download) require editing permission. The Toolbox does not scrape captions, download video or generate speech transcripts.
 
+## Detect dependencies inside packages
+
+Open a product’s **Dependencies** tab. The Toolbox inspects archives it hasn’t checked yet, without importing files or running package scripts. You can also use **Inspect**, **Check installation**, or **Library settings > Maintenance > Check all packages**. The last option can take time on large libraries. Results are cached locally.
+
+The Toolbox can identify these requirements even in an empty project. It checks installation separately using the current project's package registry and known Unity asset IDs.
+
+| Evidence in the archive | What you’ll see |
+| --- | --- |
+| A material references lilToon or Mochie | A requirement for the shader family and a material path. Products in **Shaders** and recognized shader distributions skip automatic shader requirements. |
+| A material references Poiyomi Toon, Pro or both | The detected edition is shown. Either installed edition satisfies this check. Pro-only effects may still need Pro. For optimized copies, the original shader can be useful for editing. |
+| A prefab uses FinalIK | FinalIK or FinalIK Stub satisfies the check. Some component IDs are shared, so the Toolbox may report a shared component without naming the installed edition. |
+| A prefab uses Modular Avatar, VRCFury or d4rkAvatarOptimizer | A requirement for each detected tool, with an example prefab path. A matching script supplied inside the same package is excluded. |
+
+Use **Edit Mode > Files** and expand a package to **Ignore detection** or **Restore detection** for that file. Ignoring a detection leaves explicit guide and manual requirements intact. To correct a missing requirement, add it under **Edit Mode > Dependencies**.
+
+Detection uses known shader and script IDs and selected serialized Unity fields. Binary files, new or changed IDs, nested references outside the archive and custom shader builds can be missed. Check the creator’s instructions before importing.
+
 ## Package Exporter dependencies
 
 Keep the files supplied by the creator together. For example, a product folder might contain these files.
@@ -293,7 +310,7 @@ Import, Reinstall and Update always inspect the source again and compare it with
 ## Evidence and limits
 
 - The SDK package combination selects the initial scope. Both SDKs or neither show all products. Folder discovery runs on open, on refresh and at the configured interval while browsing. Zero disables periodic scans. Rescan targets a folder and its children. Metadata revisions and file signatures reuse unchanged data. A refresh still walks the directory tree. Archive checks are lazy. Same-size changes retaining timestamps may require clearing caches and inspecting again.
-- Package inspection streams gzip/tar with entry, path, size and time limits. Only the supported Unity GUID layout is read. Asset paths stay in memory. Serialized text is sampled up to 256 KiB per member. Binary references, embedded manifests and complex package layouts can be missed. GUID and text matches are suggestions. Add verified requirements under **Dependencies**. Comma-separated alternative IDs express OR. Ranges support numeric comparisons such as `>=1.2 <2`, exact versions, caret and tilde. Unrecognized syntax or indeterminate installed versions remain unknown.
+- Package inspection streams gzip/tar with entry, path, size and time limits. Only the supported Unity GUID layout is read. For known dependencies the scanner reads material and prefab text throughout each file, skipping lines longer than 2 KiB. General GUID and manifest suggestions use a sample of up to 256 KiB per member. Comma-separated alternative IDs express OR. Ranges support numeric comparisons such as `>=1.2 <2`, exact versions, caret and tilde. Unrecognized syntax or indeterminate installed versions remain unknown.
 - GUID presence across non-folder entries distinguishes missing, partial and complete coverage. A complete GUID match can still have modified content. A version label requires matching SHA-256 asset payloads and available metadata and an unambiguous recorded package version. File names can suggest incorrect version or variant labels. Correct them in **Files**. Status is evidence of file presence, never proof of provenance, complete setup or runtime compatibility. Choose a preferred package to resolve variant-specific requirements.
 - Windows Imaging Component supplies image decoding. WebP availability depends on installed Windows codecs. ICO uses the largest available frame. Motion starts only while hovering. Unsupported images use category icons. The gallery prioritizes manually selected covers, thumbnail names, icons, square PNGs and preview names. Text and Markdown documents display as plain text up to 256 KiB.
 - **3D** builds static geometry from OBJ or supported binary FBX polygon arrays. A prefab can point to a model by GUID. Select that mesh as a proxy. Meshes are drawn directly in a disposable Unity preview with neutral lighting. The project mesh option can reuse a single embedded Standard material’s tint and albedo. Archive previews omit original materials, rigging, object transforms, custom shaders and scripts. Multi-part geometry may overlap. No temporary import, prefab instantiation or shader installation occurs. Unsupported or oversized models fall back to the gallery. Time and memory limits are estimates around parsing. A synchronous Unity mesh load or operating-system codec call cannot be interrupted mid-call.

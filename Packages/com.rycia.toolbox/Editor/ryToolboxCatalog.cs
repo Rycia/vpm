@@ -37,7 +37,7 @@ namespace Rycia.Toolbox
                 (Split(p.defaults).Contains(Filter.Adult,CI) && !Split(p.data.suppressed).Contains(Filter.Adult,CI)));
             packages=parts.SelectMany(p=>p.packages).OrderByDescending(p=>Versions.Parse(p.info.version)).ThenBy(p=>p.path,CI).ToList();
             foreach (var pkg in packages)
-                pkg.requirements=PackageRequirements.Resolve(pkg.owner,pkg.info,pkg.owner.data);
+                pkg.requirements=PackageRequirements.Resolve(pkg.owner,pkg.info,pkg.owner.data,pkg);
             var primary=main.Resolve(Data.thumbnail);
             var hidden=new HashSet<string>(Data.hidden.Select(main.Resolve),CI);
             gallery=parts.SelectMany(p=>p.data.images.Select(p.Resolve).Concat(p.images)
@@ -106,6 +106,13 @@ namespace Rycia.Toolbox
                 foreach (var package in p.packages)
                 {
                     if (package.inspection!=null) tags.UnionWith(package.inspection.features);
+                    foreach (var hit in ArchiveDependencies.Detected(package,p.Category))
+                    {
+                        if (package.info.ignoredDetections.Any(key=>KnownAssets.Equivalent(key,hit.package))) continue;
+                        tags.Add(KnownAssets.Names[hit.package]);
+                        if (hit.package==KnownAssets.Pro && package.inspection.detected.ContainsKey(KnownAssets.Toon))
+                            tags.Add(KnownAssets.Names[KnownAssets.Toon]);
+                    }
                     if (package.info.platform!="") tags.Add(package.info.platform);
                 }
             }
@@ -136,7 +143,7 @@ namespace Rycia.Toolbox
                 var chosen=packages.Where(p=>CI.Equals(p.path,main.Resolve(Data.preferred))).ToList();
                 if (chosen.Count==0) chosen=packages.Where(p=>p.Present).ToList();
                 if (chosen.Count==0 && packages.Count==1) chosen.Add(packages[0]);
-                if (chosen.Count==0 && packages.Any(p=>p.requirements.guide!=null || p.requirements.rules!=null || p.requirements.prior!=null))
+                if (chosen.Count==0 && packages.Any(p=>p.requirements.guide!=null || p.requirements.rules!=null || p.requirements.prior!=null || p.inspection?.detected.Count>0))
                 {
                     var latest=packages.Where(p=>PackageRequirements.Same(p.info.version,packages[0].info.version)).ToList();
                     if (latest.Count==1) chosen=latest;
@@ -217,6 +224,7 @@ namespace Rycia.Toolbox
     {
         public readonly Dictionary<string,Listing> byId=new(CI);
         public readonly Dictionary<string,string> registry=new(CI);
+        public readonly HashSet<string> legacyAssets=new(CI);
         public readonly Dictionary<string,Listing> owners=new(CI);
         public readonly List<Listing> items=new();
         public string project="Mixed / unknown";
@@ -272,17 +280,23 @@ namespace Rycia.Toolbox
         }
         public bool Applies(Dependency d,Listing listing) => d.variants=="" || listing.packages.Any(p=>
             Split(d.variants).Contains(p.info.variant,CI) && (listing.Data.preferred=="" || CI.Equals(listing.main.Resolve(listing.Data.preferred),p.path)));
+        public string Family(Dependency d)=>First(KnownAssets.Key(d),KnownAssets.FromName(Find(d.id)?.Data.name));
         public string Check(Dependency d)
         {
+            string family=Family(d);
+            string alternative=KnownAssets.Alternative(family);
             string CheckOne(string id)
             {
                 var item=Find(id);
                 if (item!=null) return item.Present ? Versions.Check(item.installed,d.range) :
                     item.status=="Not installed" ? "Missing" : "Unknown";
                 if (Guid.TryParse(id,out _) || string.IsNullOrEmpty(id)) return "Unknown";
-                return registry.TryGetValue(id,out string v) ? Versions.Check(v,d.unversionedAlternative && !CI.Equals(id,d.package)?"":d.range) : "Missing";
+                bool other=CI.Equals(id,alternative) || (d.unversionedAlternative && !CI.Equals(id,d.package));
+                if (registry.TryGetValue(id,out string v)) return Versions.Check(v,other?"":d.range);
+                if (legacyAssets.Contains(id)) return other || id==KnownAssets.Final || d.range=="" || d.range=="*"?"Satisfied":"Unknown";
+                return "Missing";
             }
-            var states=Split(First(d.id,d.package)+","+d.alternatives).Select(CheckOne).ToList();
+            var states=Split(First(d.id,d.package)+","+family+","+d.alternatives+","+alternative).Select(CheckOne).ToList();
             if (states.Contains("Satisfied")) return "Satisfied";
             if (states.Count==0 || states.Contains("Unknown")) return "Unknown";
             if (states.Contains("Incompatible version")) return "Incompatible version";
@@ -309,7 +323,7 @@ namespace Rycia.Toolbox
             ["Content"]=new[]{Adult},
             ["Licensing"]=Licenses, ["License type"]=LicenseTypes, ["Usage terms"]=Rights,
             ["Commercial use"]=Commercial, ["Public uploads"]=Uploads,
-            ["Features"]=Split("AudioLink,Particles,VRCFury,Modular Avatar,PhysBones,Contacts,Constraints,Face Tracking,Full Body Tracking,Editor Tool,Custom Scripts,Custom Shaders").ToArray(),
+            ["Features"]=Split("AudioLink,Particles,VRCFury,Modular Avatar,FinalIK,d4rkAvatarOptimizer,Poiyomi Toon,Poiyomi Pro,lilToon,Mochie,PhysBones,Contacts,Constraints,Face Tracking,Full Body Tracking,Editor Tool,Custom Scripts,Custom Shaders").ToArray(),
             ["Platforms"]=Split("PC,Android / Quest,iOS,Cross-platform,Platform Unknown").ToArray(),
             ["Rendering"]=Split("Built-in Render Pipeline,URP,HDRP,Rendering Compatibility Unknown").ToArray(),
             ["Performance"]=Ranks.Select((r,i)=>i<4 ? r+" or better" : r).ToArray(),

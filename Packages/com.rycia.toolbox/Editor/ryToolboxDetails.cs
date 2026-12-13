@@ -110,7 +110,11 @@ namespace Rycia.Toolbox
                 InstallationControls();
                 GUILayout.Space(8);
                 int next=GUILayout.Toolbar(tab,new[]{"Packages","Dependencies","Information","3D"});
-                if (tab!=next) { tab=next; viewer.Dispose(); previewMessage=""; }
+                if (tab!=next)
+                {
+                    tab=next; viewer.Dispose(); previewMessage="";
+                    if (tab==1 && !Busy) Queue(page.packages.Where(p=>p.inspection==null && p.problem==null),false);
+                }
                 switch (tab)
                 {
                     case 0: Packages(); break;
@@ -248,7 +252,10 @@ namespace Rycia.Toolbox
         void Dependencies()
         {
             Heading("Product · "+page.dependency);
-            Text("Required packages from exported guides and local edits count toward status. Archive references are suggestions.");
+            Text("Known material and prefab requirements count alongside guides and local edits. Other archive references are suggestions.");
+            var pending=page.packages.Where(p=>p.inspection==null).ToArray();
+            if (pending.Length>0 && !Busy && Button("Inspect remaining packages ("+pending.Length+")","Read materials and prefab components without importing."))
+                Queue(pending,false);
             if (page.packages.Count>0)
                 versionFilter=Choice(versionFilter,new[]{"All versions"}.Concat(page.packages.Select(p=>First(p.info.version,"Unknown"))));
             void Requirement(Dependency d)
@@ -258,10 +265,19 @@ namespace Rycia.Toolbox
                 if (item!=null && !filter.Allowed(item)) return;
                 Text(First(d.name,item?.Data.name,d.package,"Unresolved product")+"  "+d.range+"  ·  "+catalog.Check(d)+(d.optional?"  ·  Optional":""));
                 if (item!=null) ProductButton(item,"Open");
-                if (d.package!="")
-                    Text(d.package+(catalog.registry.TryGetValue(d.package,out var installedVersion)?"  ·  Project "+installedVersion:""));
-                foreach (var alt in Split(d.alternatives))
-                    if (catalog.Find(alt)!=null) ProductButton(catalog.Find(alt),"OR"); else Text("OR  "+alt+(catalog.registry.TryGetValue(alt,out var otherVersion)?"  ·  Project "+otherVersion:""));
+                string PackageLabel(string id)
+                {
+                    string label=id==KnownAssets.Stub?"FinalIK Stub":id;
+                    if (catalog.registry.TryGetValue(id,out var version)) return label+"  ·  Project "+version;
+                    if (catalog.legacyAssets.Contains(id)) return id==KnownAssets.Final?
+                        "FinalIK / Stub · Shared component found":label+"  ·  Project asset found";
+                    return label;
+                }
+                string family=catalog.Family(d);
+                string primary=First(d.package,family);
+                if (primary!="") Text(PackageLabel(primary));
+                foreach (var alt in Split(d.alternatives+","+KnownAssets.Alternative(family)))
+                    if (catalog.Find(alt)!=null) ProductButton(catalog.Find(alt),"OR"); else Text("OR  "+PackageLabel(alt));
                 Text(d.variants); Text(d.notes); LinkButton("Source",d.url);
             }
             foreach (var d in page.Requirements) Requirement(d);
@@ -282,7 +298,8 @@ namespace Rycia.Toolbox
                 if (set.rules!=null && !PackageRequirements.Same(set.rules.version,p.info.version))
                     Text("Using dependency changes from version "+set.rules.version);
                 foreach (var d in set.dependencies) Requirement(d);
-                if (set.dependencies.Count==0) Text(set.guide==null?"No package requirements recorded.":"No additional requirements for this package.");
+                if (p.inspection==null) Text(First(p.problem,Busy?"Reading archive…":"Archive not yet inspected."));
+                else if (set.dependencies.Count==0) Text(set.guide==null?"No package requirements recorded.":"No additional requirements for this package.");
                 if (p.inspection==null) continue;
                 if (p.inspection.declared.Count>0)
                 {

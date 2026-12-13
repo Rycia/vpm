@@ -98,7 +98,7 @@ namespace Rycia.Toolbox
                 purchases.Any(p=>p.attachments==null || p.attachments.Any(a=>a==null || !a.Valid())) ||
                 storeBindings == null || storeFacts.Any(f => f.origins == null || f.origins.Contains(null)) ||
                 versionRules==null || versionRules.Any(r=>r==null || r.removed==null || r.added==null || r.added.Contains(null)) ||
-                packages.Any(v => v.dependencies == null || v.dependencies.Contains(null))) throw new InvalidDataException();
+                packages.Any(v => v.dependencies == null || v.dependencies.Contains(null) || v.ignoredDetections==null)) throw new InvalidDataException();
         }
     }
 
@@ -176,6 +176,7 @@ namespace Rycia.Toolbox
     }
     internal sealed class Variant
     {
+        public List<string> ignoredDetections=new();
         public string path = "", version = "", variant = "", date = "", avatar = "", platform = "", notes = "";
         public List<Dependency> dependencies = new();
     }

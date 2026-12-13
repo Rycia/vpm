@@ -89,6 +89,7 @@ namespace Rycia.Toolbox
                     return ()=>
                     {
                         p.problem=null; p.inspection=result;
+                        p.requirements=PackageRequirements.Resolve(p.owner,p.info,p.owner.data,p);
                         catalog.Map(p,catalog.Find(p.owner.data.id));
                         StartCheck(p);
                     };
@@ -100,6 +101,7 @@ namespace Rycia.Toolbox
                     {
                         p.problem="Package unavailable, malformed, changed or over the configured limits.";
                         p.inspection=null; p.status="Installation unknown"; p.exact=false; p.report=null;
+                        p.requirements=PackageRequirements.Resolve(p.owner,p.info,p.owner.data,p);
                         if (pendingImport==p) pendingImport=null;
                         Warn(p.problem); UpdateStatus(p);
                     };

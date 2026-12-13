@@ -163,7 +163,7 @@ namespace Rycia.Toolbox
         public Variant prior;
         public List<Dependency> dependencies=new();
         public static bool Same(string a,string b)=>CI.Equals(a,b) || (Versions.Parse(a)!=null && Versions.Parse(a)==Versions.Parse(b));
-        public static PackageRequirements Resolve(Part part,Variant v,Product draft)
+        public static PackageRequirements Resolve(Part part,Variant v,Product draft,Package archive=null)
         {
             var result=new PackageRequirements{guide=ExportGuide.Match(part,v,false),list=ExportGuide.Match(part,v,true)};
             var guide=result.guide;
@@ -190,6 +190,17 @@ namespace Rycia.Toolbox
             }
             if (rules!=null) result.dependencies.AddRange(rules.added.Where(d=>d.variants=="" || Split(d.variants).Contains(v.variant,CI)));
             result.dependencies.AddRange(v.dependencies);
+            if (archive?.inspection!=null)
+            {
+                foreach (var detected in ArchiveDependencies.Detected(archive,part.Category))
+                {
+                    string key=detected.package;
+                    if (v.ignoredDetections.Any(k=>KnownAssets.Equivalent(k,key)) ||
+                        (rules!=null && rules.removed.Any(k=>KnownAssets.Equivalent(k,key))) ||
+                        result.dependencies.Concat(draft.dependencies).Any(d=>KnownAssets.Equivalent(KnownAssets.Key(d),key))) continue;
+                    result.dependencies.Add(detected);
+                }
+            }
             return result;
         }
     }

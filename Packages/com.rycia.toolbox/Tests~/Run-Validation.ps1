@@ -26,7 +26,7 @@ $common = @($compiler,'/nologo','/nostdlib','/langversion:9.0',"@$check\referenc
 & $dotnet @common /target:library "/out:$check\Toolbox.dll" "$src\*.cs"
 if ($LASTEXITCODE) { throw 'Editor assembly compilation failed.' }
 $logic = 'ryLibraryScanner','ryPackageInspection','ryToolboxData','ryToolboxCatalog','ryToolboxImages','ryModelReader','ryToolboxMotion','ryToolboxMedia','ryInstallationEvidence','ryYouTubeSession','ryStoreClient','ryStoreMetadata','ryStoreCredentials','ryStoreHttps','ryToolboxShop' | ForEach-Object { Join-Path $src "$_.cs" }
-$logic += @("$src\ryExportGuide.cs","$src\ryGalleryDownload.cs")
+$logic += @("$src\ryExportGuide.cs","$src\ryGalleryDownload.cs","$src\ryKnownAssets.cs","$src\ryArchiveDependencies.cs")
 & $dotnet @common /target:exe /nowarn:0649 "/out:$check\Checks.exe" @logic "$PSScriptRoot\ToolboxChecks.cs"
 if ($LASTEXITCODE) { throw 'Fixture compilation failed.' }
 $arguments = @("$check\Checks.exe")
