@@ -46,3 +46,6 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deploy
+        with:
+          # GitHub sometimes needs more than ten minutes to sync the per-hash files.
+          timeout: 1800000
