@@ -176,7 +176,7 @@ namespace Rycia.Toolbox
             message+="Continue to Unity’s import dialog? Only import trusted packages. Scripts may run after import.";
             if (!EditorUtility.DisplayDialog(title,message,risk?"Continue despite risk":"Open importer","Cancel")) return;
             if (!p.Current() || refreshProject) { Info("The package or project changed. Check again before importing."); return; }
-            AssetDatabase.ImportPackage(p.path,true);
+            ImportLookup.Import(p);
         }
         void UpdateStatus(Package p)
         {

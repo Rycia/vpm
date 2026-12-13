@@ -148,6 +148,9 @@ namespace Rycia.Toolbox
             Field("Custom categories",ref s.categories,"Comma separated, e.g. Hair, Vehicles");
             Field("Custom tags",ref s.tags,"Comma separated, e.g. Winter, Dance");
             Heading("Browsing & scanning");
+            s.lookupPackageLinks=EditorGUILayout.ToggleLeft(Tip("Find product links automatically","Download the public directory from GitHub Pages at most daily. Match hashes on this computer and add links to unlinked records."),s.lookupPackageLinks);
+            using (new EditorGUI.DisabledScope(!s.lookupPackageLinks))
+                s.fillAfterImport=EditorGUILayout.ToggleLeft(Tip("Fill blank fields after import","Contact matched stores after successful package imports. Uses your configured connections and preserves existing values."),s.fillAfterImport);
             s.refreshMinutes=EditorGUILayout.IntField(Tip("Refresh minutes","0 disables automatic refresh"),s.refreshMinutes);
             s.cardSize=EditorGUILayout.IntSlider(Tip("Card width","Preferred width in pixels. The grid adapts to available space."),s.cardSize,160,360);
             s.imageSize=EditorGUILayout.IntSlider(Tip("Thumbnail pixels","Resolution of generated card images. Larger thumbnails use more memory."),s.imageSize,96,512);

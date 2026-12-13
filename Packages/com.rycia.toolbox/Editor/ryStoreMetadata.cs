@@ -71,11 +71,11 @@ namespace Rycia.Toolbox
             return choices.FirstOrDefault();
         }
 
-        public static void Record(Product d,string platform,string url,Dictionary<string,string> values,bool manual=false)
+        public static void Record(Product d,string platform,string url,Dictionary<string,string> values,bool manual=false,bool fillOnly=false)
         {
             string now=DateTime.UtcNow.ToString("o");
             if (values.Any(v=>v.Value.Length>256*1024)) throw new ArgumentException();
-            bool omitted=platform=="Jinxxy" && !manual && values.ContainsKey("Product ID") &&
+            bool omitted=!fillOnly && platform=="Jinxxy" && !manual && values.ContainsKey("Product ID") &&
                 (!values.TryGetValue(Description,out var text) || string.IsNullOrWhiteSpace(text));
             if (omitted)
             {

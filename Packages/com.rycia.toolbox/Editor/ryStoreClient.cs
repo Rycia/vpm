@@ -58,10 +58,29 @@ namespace Rycia.Toolbox
             {
                 var link=new Link {url=value};
                 Normalize(link);
-                if (!product.links.Any(l=>l.type=="Product" && (Read(l)?.url??Web(l.url))==link.url))
+                if (!product.links.Any(l=>l.type=="Product" && Words.CI.Equals((Read(l)?.url??Web(l.url)).TrimEnd('/'),link.url.TrimEnd('/'))))
                     product.links.Add(link);
             }
             return true;
+        }
+        public static string CreatorPage(Link link)
+        {
+            var source=Read(link);
+            if (source==null) return "";
+            switch (source.platform)
+            {
+                case "Jinxxy": return "https://jinxxy.com/"+source.shop.ToLowerInvariant();
+                case "Gumroad" when source.shop!="": return "https://"+source.shop+".gumroad.com";
+                case "itch.io": return "https://"+source.shop+".itch.io";
+                case RyciaShop.Platform: return RyciaShop.Catalog;
+                case "Neffertity": return "https://www.artbyneffertity.com/store";
+                default: return "";
+            }
+        }
+        public static string[] InferredStores(Product d)
+        {
+            var saved=d.links.Where(l=>l.type=="Creator").Select(l=>Web(l.url).TrimEnd('/'));
+            return d.links.Select(CreatorPage).Where(url=>url!="").Except(saved,Words.CI).ToArray();
         }
         public static StoreLink Read(Link link)
         {
@@ -79,9 +98,9 @@ namespace Rycia.Toolbox
             {
                 source.platform="BOOTH"; source.url="https://booth.pm/items/"+slug;
             }
-            else if (host=="artbyneffertity.com" && parts.Length==2 && parts[0]=="store")
+            else if (host=="artbyneffertity.com" && (parts.Length==2 || (parts.Length==3 && parts[1]=="vr")) && parts[0]=="store")
             {
-                source.platform="Neffertity"; source.url="https://www.artbyneffertity.com/store/"+slug;
+                source.platform="Neffertity"; source.url="https://www.artbyneffertity.com/"+string.Join("/",parts);
             }
             else if (host.EndsWith(".itch.io",StringComparison.Ordinal) && parts.Length==1 && Segment(host.Split('.')[0]) && host.Split('.').Length==3 &&
                 !new[]{"api","itch","admin","support","docs"}.Contains(host.Split('.')[0]))
@@ -334,7 +353,7 @@ namespace Rycia.Toolbox
             {
                 if (link.platform=="itch.io")
                     return StoreFields.Itch(link,await Get("https://api.itch.io/profile/games",cancel).ConfigureAwait(false));
-                if (link.platform=="Neffertity" && Regex.IsMatch(link.url,@"^https://www\.artbyneffertity\.com/store/[\w.-]+$"))
+                if (link.platform=="Neffertity" && Regex.IsMatch(link.url,@"^https://www\.artbyneffertity\.com/store/(?:vr/)?[\w.-]+$"))
                     return StoreFields.Neffertity(link,await ReadText(link.url,cancel).ConfigureAwait(false));
                 if (link.platform==RyciaShop.Platform)
                 {

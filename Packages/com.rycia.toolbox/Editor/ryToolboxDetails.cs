@@ -403,7 +403,8 @@ namespace Rycia.Toolbox
                 Text(d.sources);
                 if (d.storeFacts.Count>0 && Fold("stores"+d.id,"Compare store information"))
                     foreach (string field in Fields(d)) Compare(d,field,false);
-                foreach (var link in d.links) LinkButton((link.type=="Product"?"Store":link.type)+"  ·  "+First(link.platform,link.url),First(StoreLink.Web(link.url),link.url));
+                foreach (var link in d.links) LinkButton((link.type=="Creator"?"Store":link.type)+"  ·  "+First(link.platform,link.url),First(StoreLink.Web(link.url),link.url));
+                foreach (string shop in StoreLink.InferredStores(d)) LinkButton("Store  ·  "+shop,shop);
                 if (d.purchases.Count>0 && Fold("purchase"+d.id,"Acquisition history"))
                     foreach (var p in d.purchases)
                     {

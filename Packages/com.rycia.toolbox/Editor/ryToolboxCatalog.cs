@@ -255,7 +255,7 @@ namespace Rycia.Toolbox
                 placeholders.Add(pending);
             }
             var parts=scan.parts.ToDictionary(p=>p.data.id,CI);
-            // Resolve explicit membership first. The automatic layer only joins unclaimed
+            // Resolve explicit membership first. First group unclaimed
             // records with an identical nonempty title and main creator. Keep all original IDs.
             var matches=new Dictionary<(string,string),Listing>();
             foreach (var main in scan.parts.OrderByDescending(p=>p.data.merged.Count)
@@ -282,6 +282,22 @@ namespace Rycia.Toolbox
                         if (byId.ContainsKey(id) || part.data.merged.Count>0) { scan.Warn("Conflicting merge ignored"); continue; }
                         item.parts.Add(part); byId.Add(id,item);
                     }
+            }
+            // A shared dependency or bonus archive alone is insufficient. Compare complete sets.
+            var archives=new Dictionary<string,Listing>(StringComparer.Ordinal);
+            foreach (var item in items.ToArray())
+            {
+                string key=PackageLinks.Identity(item.main);
+                if (key=="" || item.parts.Any(p=>PackageLinks.Identity(p)!=key)) continue;
+                if (!archives.TryGetValue(key,out var target)) { archives.Add(key,item); continue; }
+                if (target.parts.Any(a=>item.parts.Any(b=>a.parent==b.data.id || b.parent==a.data.id))) continue;
+                foreach (var part in item.parts)
+                {
+                    target.parts.Add(part);
+                    target.automatic.Add(part.data.id);
+                    byId[part.data.id]=target;
+                }
+                items.Remove(item);
             }
             foreach (var item in items)
             {

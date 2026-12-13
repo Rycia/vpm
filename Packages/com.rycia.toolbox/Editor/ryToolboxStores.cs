@@ -19,7 +19,7 @@ namespace Rycia.Toolbox
         void StoreSettings(Settings s)
         {
             if (!Fold("storeKeys","Store connections  ·  API credentials")) return;
-            Text("Refresh store info requests listing data and supported preview images. Credentials are encrypted for this Windows account in the local config shown above. Leave a field blank to keep the saved key.");
+            Text("Refresh store info requests listing data and supported previews. Automatic import lookup requests text only for matched products. Credentials are encrypted for this Windows account in the local config shown above. Leave a field blank to keep the saved key.");
             Heading("Jinxxy  ·  your own store");
             Text("Open your creator dashboard, create an API key with products_read only, and paste it below. Paste your description as Markdown under Links.");
             if (Button("Jinxxy setup guide")) Application.OpenURL("https://support.jinxxy.com/hc/en-us/articles/28052364650637-How-can-I-access-the-Creator-API");
@@ -65,32 +65,56 @@ namespace Rycia.Toolbox
             catch { Info("Could not protect the credential. Check the token and Windows account. Settings were not saved."); return false; }
         }
 
-        void LinkSection(Product d,string kind,string title)
+        void LinkSection(Product d,string kind,string title,string help)
         {
             var links=d.links.Where(l=>l.type==kind).ToArray();
-            GUILayout.Space(4);
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            var stores=kind=="Creator"?StoreLink.InferredStores(d):Array.Empty<string>();
+            GUILayout.Space(5);
+            using var section=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+            GUILayout.Space(3);
+            using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label(title+"   "+links.Length,EditorStyles.miniBoldLabel,GUILayout.MinWidth(65));
+                GUILayout.Space(4);
+                GUILayout.Label(Tip(title+"   ·   "+(links.Length+stores.Length),help),EditorStyles.boldLabel,GUILayout.Height(22));
                 GUILayout.FlexibleSpace();
-                if (kind=="Product")
+                if (kind=="Creator" && Button(folds.Contains("storeNames")?"Hide names":"Names…","Edit extra platform names used by search filters when a shop has no URL.",90))
                 {
-                    if (GUILayout.Button(Tip("Paste links","Paste one or more store URLs from the clipboard. Separate with spaces, commas or new lines."),EditorStyles.toolbarButton))
-                    {
-                        int count=d.links.Count;
-                        if (!StoreLink.AddProducts(d,EditorGUIUtility.systemCopyBuffer)) Info("Copy one or more store URLs first.");
-                        else if (count==d.links.Count) Info("These store links are already listed.");
-                        else { Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI(); }
-                    }
-                    if (GUILayout.Button(Tip(position.width<430?"Refresh":"Refresh store info","Check linked stores and download supported previews into the draft. Save to keep images locally."),EditorStyles.toolbarButton))
-                        RefreshStores();
+                    if (!folds.Add("storeNames")) folds.Remove("storeNames");
+                    GUI.FocusControl(null); GUIUtility.ExitGUI();
                 }
-                if (GUILayout.Button(Tip("+","Add to "+title),EditorStyles.toolbarButton,W(28)))
+                if (GUILayout.Button(Tip("+","Add a link. "+help),W(30),GUILayout.Height(22)))
                 {
                     var link=new Link { type=kind };
                     d.links.Add(link); openLinks.Add(link); Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI();
                 }
             }
+            if (kind=="Product")
+            {
+                GUILayout.Space(3);
+                using var actions=new EditorGUILayout.HorizontalScope();
+                if (Button("Paste links","Paste direct product URLs separated by spaces, commas or new lines."))
+                {
+                    int count=d.links.Count;
+                    if (!StoreLink.AddProducts(d,EditorGUIUtility.systemCopyBuffer)) Info("Copy one or more product URLs first.");
+                    else if (count==d.links.Count) Info("These product links are already listed.");
+                    else { Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI(); }
+                }
+                if (Button("Fetch store links","Compare package hashes locally with the latest public directory. Append missing product pages to this draft."))
+                    FetchPackageLinks();
+                if (Button(position.width<430?"Refresh":"Refresh store info","Read linked product pages and supported previews. Save to keep the changes."))
+                    RefreshStores();
+                GUILayout.FlexibleSpace();
+            }
+            foreach (var url in stores)
+            {
+                using var row=new EditorGUILayout.HorizontalScope();
+                GUI.Label(GUILayoutUtility.GetRect(0,10000,20,20,GUILayout.ExpandWidth(true)),Tip(url,"Derived from a direct product link. Edit the product URL to change this store."),EditorStyles.miniLabel);
+                if (Button("Copy","Copy storefront address",52)) EditorGUIUtility.systemCopyBuffer=url;
+                if (Button("Open","Visit this storefront",52)) Application.OpenURL(url);
+            }
+            if (kind=="Creator" && folds.Contains("storeNames"))
+                Field("Store names",ref d.sources,"Optional comma-separated platforms for filtering when no URL is available.");
+            GUILayout.Space(3);
             foreach (var l in links)
             {
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
@@ -113,6 +137,7 @@ namespace Rycia.Toolbox
                     if (Button("−","Remove this link from the draft. Saved source history stays available.",27))
                     {
                         openLinks.Remove(l); d.links.Remove(l);
+                        if (kind=="Product" && !d.links.Any(x=>x.type=="Product")) d.skipAutoLinks=true;
                         if (manualLink==l) { manualLink=null; manualValue=""; }
                         Changed(); GUI.FocusControl(null); GUIUtility.ExitGUI();
                     }
@@ -124,7 +149,7 @@ namespace Rycia.Toolbox
         void LinkFields(Product d,Link l)
         {
             using (new EditorGUI.DisabledScope(manualLink==l))
-                Field("URL",ref l.url,l.type=="Product"?"Example: booth.pm/en/items/12345, jinxxy.com/Shop/Item or shop.gumroad.com/l/item":"Paste the web address for this link.");
+                Field("URL",ref l.url,l.type=="Product"?"Use the direct product page, such as jinxxy.com/Shop/Item. Keep private order and download URLs out of this field.":"Paste the web address for this link.");
             var source=StoreLink.Read(l);
             if (source==null)
             {
@@ -187,15 +212,13 @@ namespace Rycia.Toolbox
 
         void StorePanel(Product d)
         {
-            LinkSection(d,"Product","Store links");
+            LinkSection(d,"Product","Product","Direct purchase or download pages for this product. Use one entry per listing. Refresh reads supported pages.");
             foreach (var report in fetchReports.Where(p=>p.Key.StartsWith(RyciaShop.Catalog,StringComparison.Ordinal) && p.Value.error!=""))
                 Text(report.Value.error);
-            if (Fold("extraStores","Stores without a link"+(d.sources==""?"":"  ·  "+d.sources)))
-                Field("Store names",ref d.sources,"Optional platform names separated by commas.");
-            LinkSection(d,"Documentation","Documentation links");
-            LinkSection(d,"Creator","Creator links");
-            LinkSection(d,"License","License links");
-            LinkSection(d,"Other","Other links");
+            LinkSection(d,"Documentation","Documentation","Setup instructions, manuals, tutorials and support articles.");
+            LinkSection(d,"Creator","Store","Creator storefronts are inferred from supported product URLs. Add a shop manually if needed.");
+            LinkSection(d,"License","License","Terms of use or licensing details for this product.");
+            LinkSection(d,"Other","Other","Additional references, community pages or support channels.");
             if (d.storeFacts.Count>0 && Fold("storeHistory","Compare store information",true))
             {
                 Text("Default order   Jinxxy  ›  Gumroad  ›  BOOTH  ›  Rycia  ›  itch.io  ›  Neffertity. Release dates use the most sources, then the earliest date. Use a version to keep it selected across refreshes. Auto restores store priority.");

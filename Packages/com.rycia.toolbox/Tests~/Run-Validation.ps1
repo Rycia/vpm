@@ -26,10 +26,12 @@ $dotnet = "$data\NetCoreRuntime\dotnet.exe"
 $common = @($compiler,'/nologo','/nostdlib','/langversion:9.0',"@$check\references.rsp")
 & $dotnet @common /target:library "/out:$check\Toolbox.dll" "$src\*.cs"
 if ($LASTEXITCODE) { throw 'Editor assembly compilation failed.' }
-$logic = 'ryLibraryScanner','ryPackageInspection','ryToolboxData','ryToolboxCatalog','ryToolboxImages','ryModelReader','ryToolboxMotion','ryToolboxMedia','ryInstallationEvidence','ryYouTubeSession','ryStoreClient','ryStoreMetadata','ryStoreMarkdown','ryProductLayout','ryTitles','ryStoreCredentials','ryStoreHttps','ryToolboxShop' | ForEach-Object { Join-Path $src "$_.cs" }
+$logic = 'ryLibraryScanner','ryPackageInspection','ryToolboxData','ryToolboxCatalog','ryToolboxImages','ryModelReader','ryToolboxMotion','ryToolboxMedia','ryInstallationEvidence','ryYouTubeSession','ryStoreClient','ryStoreMetadata','ryStoreMarkdown','ryProductLayout','ryPackageLinks','ryTitles','ryStoreCredentials','ryStoreHttps','ryToolboxShop' | ForEach-Object { Join-Path $src "$_.cs" }
 $logic += @("$src\ryExportGuide.cs","$src\ryGalleryDownload.cs","$src\ryKnownAssets.cs","$src\ryArchiveDependencies.cs")
 & $dotnet @common /target:exe /nowarn:0649 "/out:$check\Checks.exe" @logic "$PSScriptRoot\ToolboxChecks.cs"
 if ($LASTEXITCODE) { throw 'Fixture compilation failed.' }
+$directoryFile = Join-Path $PSScriptRoot '..\..\..\docs\package-links.json'
+if (Test-Path -LiteralPath $directoryFile) { Copy-Item -LiteralPath $directoryFile -Destination $check }
 $arguments = @("$check\Checks.exe")
 $examples=Join-Path $PSScriptRoot '..\..\com.rycia.packageexporter\Documentation~\Examples'
 if (Test-Path -LiteralPath $examples) { Copy-Item -LiteralPath $examples -Destination "$check\Examples" -Recurse }

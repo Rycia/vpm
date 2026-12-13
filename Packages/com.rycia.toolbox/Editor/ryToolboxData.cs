@@ -20,6 +20,7 @@ namespace Rycia.Toolbox
     {
         public string jinxxyProtected = "", gumroadProtected = "", itchProtected = "";
         public bool capitalizeTitles, ampersandTitles;
+        public bool lookupPackageLinks=true, fillAfterImport=true;
         public List<Root> roots = new();
         public string categories = "", tags = "";
         public int refreshMinutes = 10, cardSize = 215, imageSize = 320;
@@ -71,6 +72,7 @@ namespace Rycia.Toolbox
             documentation = "", rankPC = "Unknown", rankAndroid = "Unknown", rankIOS = "Unknown",
             metrics = "", thumbnail = "", model = "", preferred = "";
         public bool favorite, ignoreParent, requirementsReviewed, keepSeparate;
+        public bool skipAutoLinks;
         public string sortTitle="", matchName="", licenseLabels="", commercialUse="", publicUploads="";
         public List<Credit> contributors=new();
         [JsonIgnore] public string MainCreator=>SplitCreators().FirstOrDefault()??"";

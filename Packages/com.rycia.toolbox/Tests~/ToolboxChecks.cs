@@ -467,6 +467,68 @@ namespace Rycia.Toolbox
             File.Delete(first.file);
             Expect(ScanNow().Count==0,"Previous catalog cannot resurrect an empty directory");
         }
+        static void CheckPackageLinks(string dir)
+        {
+            string index=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"package-links.json");
+            if (File.Exists(index))
+            {
+                var text=File.ReadAllText(index);
+                var keys=Newtonsoft.Json.Linq.JObject.Parse(text).Properties().Select(p=>p.Name).ToArray();
+                Expect(PackageLinks.Parse(text).Count==keys.Length && keys.SequenceEqual(keys.OrderBy(k=>k,StringComparer.Ordinal)),
+                    "Repository database contains sorted SHA-256 keys and canonical product URLs");
+            }
+            var scan=new Scan();
+            Package Make(string title,string body)
+            {
+                string path=Path.Combine(dir,title+".unitypackage");
+                File.WriteAllBytes(path,Encoding.UTF8.GetBytes(body));
+                var info=new FileInfo(path);
+                var part=new Part { data=new Product { file=path+".assetinfo",name=title } };
+                var p=new Package {path=path,owner=part,size=info.Length,stamp=info.LastWriteTimeUtc.Ticks,info=new Variant {path=info.Name}};
+                p.sha256=PackageLinks.Digest(p,default,false,path+".cache");
+                part.packages.Add(p); scan.parts.Add(part);
+                return p;
+            }
+            var a=Make("First","abc"); var b=Make("Second","abc"); var c=Make("Third","xyz");
+            Expect(a.sha256=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" &&
+                PackageLinks.Digest(a,default,false,a.path+".cache")==a.sha256,"SHA-256 of archive bytes and cached fingerprint");
+            var cat=new Catalog();
+            cat.Build(scan);
+            Expect(cat.items.Count==2 && cat.Find(a.owner.data.id)==cat.Find(b.owner.data.id),"Identical hash groups preserve both IDs");
+            b.owner.data.keepSeparate=true; cat.Build(scan);
+            Expect(cat.items.Count==3,"Manual opt-out wins over hash match");
+            b.owner.data.keepSeparate=false;
+            b.owner.packages.Add(c); cat.Build(scan);
+            Expect(cat.items.Count==3,"A shared archive alone cannot combine different package sets");
+            b.owner.packages.Remove(c);
+            string url="https://jinxxy.com/Rycia/sombre";
+            string json=Store.Json(new Dictionary<string,string[]> { [a.sha256]=new[]{url,"https://rycia-soulblight.net/shop/sombre"} });
+            var file=Path.Combine(dir,"match-directory");
+            string called="";
+            var db=PackageLinks.Load(true,default,file,new StoreStub { send=req=>{called=req.RequestUri.AbsoluteUri; return json;} });
+            Expect(called==PackageLinks.Address && db.Count==1,"Lookup only downloads the fixed database URL");
+            var d=new Product();
+            d.links.Add(new Link {type="Documentation",url="https://example.com/help"});
+            Expect(db.Append(d,new[]{a.sha256,b.sha256},true)==2 && d.links.Count==3 &&
+                StoreLink.InferredStores(d).Contains("https://jinxxy.com/rycia"),"Automatic lookup preserves documentation and derives creator pages");
+            d.links.RemoveAt(2);
+            d.links[1].url="jinxxy.com/rycia/sombre/?utm_medium=test";
+            Expect(db.Append(d,new[]{a.sha256},true)==0 && db.Append(d,new[]{a.sha256},false)==1 &&
+                db.Append(d,new[]{a.sha256},false)==0 && d.links.Count==3,"Manual fetch appends only missing canonical product URLs");
+            Expect(db.Append(new Product{skipAutoLinks=true},new[]{a.sha256},true)==0,"Remember explicitly removed product links");
+            var fallback=PackageLinks.Load(true,default,file,new StoreStub {send=req=>json.Replace(url,"https://example.com/download")});
+            Expect(fallback.stale && fallback.Lookup(new[]{a.sha256}).First()==url,"Invalid database retains last validated copy");
+            var source=StoreLink.Read(d.links[1]);
+            Metadata.Record(d,"Jinxxy",source.url,new Dictionary<string,string>{{Metadata.Description,"Keep this"}});
+            var result=new StoreResult();
+            result.Add("Product ID","12"); result.Add("Name","New name"); result.Add(Metadata.Description,"Replacement");
+            PackageLinks.FillBlanks(d,source,result);
+            Expect(d.name=="New name" && d.description=="Keep this" && d.storeFacts.Count==3 &&
+                d.storeFacts.Single(f=>f.field==Metadata.Description).origins.Single().current,"Import fills blanks without invalidating tracked descriptions");
+            File.AppendAllText(a.path,"extra");
+            Expect(PackageLinks.Digest(a,default,false,a.path+".cache")==null,"Changed package cannot reuse cached hash");
+        }
+
         static void CheckCatalogUpdates(string temp)
         {
             Expect(Titles.Sort("[FREE] [For VRChat] Halloween")=="Halloween" && Titles.Sort("(free) (For VRChat) Halloween")=="Halloween" &&
@@ -570,6 +632,7 @@ namespace Rycia.Toolbox
             var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"Toolbox-"+Guid.NewGuid().ToString("N"))).FullName;
             CheckFreshProfile(dir);
             CheckCatalogUpdates(dir);
+            CheckPackageLinks(dir);
             CheckDetection(dir);
             CheckExporter(dir);
             CheckStores(dir);

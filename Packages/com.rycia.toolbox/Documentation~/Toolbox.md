@@ -129,10 +129,21 @@ In **Edit Mode**, the tabs stay visible as you scroll. **Product** holds the des
 ### Add a link and save product details
 
 1. Open the product and click **Edit links…**, or open **Edit Mode > Links**. For a grouped listing, choose the location you want to update. Each location keeps its own links.
-2. Click **+** beside **Store links** and paste the product address. Click a row to expand or collapse it, or **−** to remove it. Documentation, creator, license and other links each have a separate section. Only store links participate in listing lookups.
+2. Click **+** beside **Product** and paste the direct purchase page. Click a row to expand or collapse it, or **−** to remove it. **Store** infers the creator’s shop where possible. For example, `jinxxy.com/Rycia/sombre` gives `jinxxy.com/rycia`. Add a shop manually with **+** or use **Names…** for platforms without URLs. **Documentation**, **License** and **Other** hold your additional references. Only **Product** participates in store lookups.
 3. For several storefronts for the same listing, copy their addresses and click **Paste links**. Use spaces, commas, new lines or a JSON array of strings. For example, copy `jinxxy.com/Rycia/sombre rycia-soulblight.net/shop/sombre/` to create two rows. The Toolbox supplies the secure prefix and skips duplicates. Avoid order pages, private downloads and login links.
-4. For public or authorized lookups, click **Refresh store info**. Review the result under each link. This action contacts stores. The circular refresh arrow in the main browser only rescans your local library.
+4. For public or authorized lookups, click **Refresh store info**. Review the result under each link. This action contacts stores. The circular refresh arrow rescans the library and can check the public link directory.
 5. Compare the returned values, then click **Save** to keep the draft or **Cancel** to discard it. A failed lookup leaves previous values available. You can reopen **Information > Compare store information** to read alternatives later.
+
+### Find a product by package
+
+If you already have a `.unitypackage`, open **Edit Mode > Links > Fetch store links**. This compares the visible packages in the selected location with the latest [public directory](https://rycia.github.io/vpm/package-links.json) and appends missing purchase pages to your draft. Review them, optionally **Refresh store info** for descriptions and images, then **Save**. A purchase page is a hint about the file’s source. Always verify the creator and your license.
+
+Under **Settings > Browsing & scanning** both options start enabled.
+
+- **Find product links automatically** downloads the directory when needed, reusing a validated copy for 24 hours or while offline. Matching runs locally. GitHub Pages receives a normal request for the same file from everyone. No package hashes, filenames, library paths, receipts or API keys are sent to it. Toolbox saves matches directly in records without a product URL. Removing the last product link opts that record out. Use **Fetch store links** to restore a match.
+- **Fill blank fields after import** uses matched product URLs and your configured connections after a successful import to add missing links and text. Existing values are preserved. Turn this option off to keep store requests manual. For imports started outside Toolbox, Unity can report only a name. Toolbox requires one matching library package and an exact installed-file check. Partial imports and ambiguous names can be skipped. Open Toolbox in the same Unity session to process pending matches.
+
+The first scan reads archive bytes in the background. Allow extra time on large libraries. Later scans reuse SHA-256 values for unchanged paths, sizes and modification times. **Rebuild index** recomputes them. Repacking or editing a file changes its hash. Extract ZIP downloads to expose their `.unitypackage` files. A missing match simply means you can add the URL by hand.
 
 ### Descriptions and Markdown
 
@@ -194,7 +205,7 @@ Use an authorized token with `profile:games` access or an [API key for your own 
 | Product license keys, purchase details, notes and store history | Readable JSON in `.assetinfo` beside your product. | Masking a license key on screen only hides it from view. Exclude sidecars from public folders, Git, exports and support attachments. |
 | Receipt files and screenshots | Unencrypted copies in the local purchases folder. | Keep these private. Check for names, email addresses and order numbers before sharing a screenshot. |
 
-**What gets sent on refresh?** Store lookups use HTTPS. The Jinxxy key goes only to `api.creators.jinxxy.com`, the Gumroad token only to `api.gumroad.com` and the itch.io key only to `api.itch.io`. Requests use product identifiers or catalog queries. They exclude license keys, receipts, library files, browser cookies and URL query strings from pasted links. The Toolbox blocks redirects and uses the creator APIs for Jinxxy and Gumroad. It does not scrape their storefronts or run a background store sync.
+**What gets sent on refresh?** Store lookups use HTTPS. The Jinxxy key goes only to `api.creators.jinxxy.com`, the Gumroad token only to `api.gumroad.com` and the itch.io key only to `api.itch.io`. Requests use product identifiers or catalog queries. They exclude license keys, receipts, library files, browser cookies and URL query strings from pasted links. The Toolbox blocks redirects and uses the creator APIs for Jinxxy and Gumroad. Automatic store requests are limited to matched imports when enabled.
 
 **Replace or remove a credential.** Paste a replacement and click **Save**. Leaving a field blank keeps its saved value. To remove it locally, click **Clear saved** beside the field and then **Save**. If a credential may have leaked, revoke it at the issuing store and generate a replacement. Clearing the local copy alone leaves the store credential active.
 
@@ -262,6 +273,8 @@ In **Edit Mode > Product**, set the main creator, then expand **Additional creat
 Products tagged **NSFW** are hidden by default, including from related products and relationship pickers. In the sidebar open **Content** and include **NSFW** to show them alongside other results. The first opt-in asks whether you are at least 18. Declining leaves the tag neutral and allows another attempt. Confirmation lasts for the current Unity editor session. **Only NSFW** narrows results to those listings. Click the active NSFW filter to hide them again. One restricted location flags the entire group. This works with recorded tags and does not classify untagged images automatically.
 
 ## Grouping and paths
+
+Locations with identical complete sets of package SHA-256 hashes can share one card even if their filenames and creators differ. Two different sets that share a bonus file stay separate under this rule. Files remain in place. Explicit splits and **Keep this product separate** take precedence.
 
 Identical nonempty product titles and main creators form one listing across folders, ignoring capitalization and surrounding spaces. Each original record retains its own ID, package files, metadata and avatar associations. Use **Edit Mode > Merge / split > Matching title** to give differently named variants a shared title for matching. Original names remain intact. For example, a product titled “Cape for Base A” can use “Cape” as its matching title. A blank matching title uses the displayed product name. Use **Keep this product separate** on a location to opt out. **Information** lets you edit individual grouped locations. Manually split package records remain separate.
 
@@ -339,7 +352,7 @@ Import, Reinstall and Update always inspect the source again and compare it with
 | Products are combined unexpectedly | Check **Main creator** and **Product**. For matching titles from the same creator, see [Grouping and paths](#grouping-and-paths). If several unrelated files share a product folder, use **Merge / split** or organize them in separate product folders. |
 | A known installation says **Not installed** | Unchecked cards start with this label. Run **Check installation**. For a moved copy, set **Installation folders** to its specific folder under this project’s `Assets` and check again. |
 | **Installed but modified** | Expand **File comparison**. Back up local work before reinstalling. A different release or Unity rewriting a file can also cause this result. |
-| A store lookup is unavailable | Check that the link is under **Store links**, then verify the public URL and which account owns the listing. For a purchase from another seller, use **Enter source details**. If Windows cannot unlock your own credential, re-enter it in settings and save. |
+| A store lookup is unavailable | Check that the link is under **Product** in Links, then verify the public URL and which account owns the listing. For a purchase from another seller, use **Enter source details**. If Windows cannot unlock your own credential, re-enter it in settings and save. |
 | The library looks empty after switching computers | Restore the products with their sidecars, add the new library paths, then refresh. Restore purchase attachments separately and re-enter any creator credentials. See [Data and privacy](#data-and-privacy). |
 
 ## Evidence and limits

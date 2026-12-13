@@ -125,6 +125,7 @@ namespace Rycia.Toolbox
         }
         void OnDisable()
         {
+            StopFingerprints();
             ClearDownloads();
             EditorApplication.update-=Tick;
             EditorApplication.projectChanged-=ProjectChanged;
@@ -164,6 +165,8 @@ namespace Rycia.Toolbox
             if (Busy || Editing) return;
             ReadSettings();
             if (blocked) return;
+            StopFingerprints();
+            verifyExternal=null;
             notice=scanSummary="";
             summaryUntil=0;
             var snapshot=Store.Copy(settings);
@@ -173,11 +176,11 @@ namespace Rycia.Toolbox
                 var result=new Scanner(snapshot,old,token,s=>activity=s,root,rebuild).Run();
                 return ()=>
                 {
-                    var known=old.SelectMany(p=>p.packages).Where(p=>p.inspection!=null)
+                    var known=old.SelectMany(p=>p.packages).Where(p=>p.inspection!=null || p.sha256!=null)
                         .GroupBy(p=>p.Signature).ToDictionary(g=>g.Key,g=>g.First());
                     foreach (var p in result.parts.SelectMany(i=>i.packages))
                         if (!rebuild && known.TryGetValue(p.Signature,out var source))
-                        { p.inspection=source.inspection; p.status=source.status; p.exact=source.exact; p.report=source.report; }
+                        { p.sha256=source.sha256; p.inspection=source.inspection; p.status=source.status; p.exact=source.exact; p.report=source.report; }
                     tree=null; branches=null; documents.Clear(); viewer.Dispose();
                     if (root!=null) result.placeholders.AddRange(scan.placeholders.Where(p=>!Under(p.Folder,root)));
                     scan=result;
@@ -187,6 +190,7 @@ namespace Rycia.Toolbox
                     images.Dispose();
                     nextScan=EditorApplication.timeSinceStartup+settings.refreshMinutes*60;
                     QueueCached();
+                    StartFingerprints(rebuild);
                 };
             });
         }
@@ -238,6 +242,7 @@ namespace Rycia.Toolbox
             if (checking!=null) { CheckBatch(); return; }
             if (inspectionQueue.Count>0) { InspectNext(); return; }
             if (Editing) return;
+            if (!blocked && UpdatePackageLinks(now)) return;
             if (refreshProject)
             {
                 Project();
@@ -259,7 +264,7 @@ namespace Rycia.Toolbox
         {
             stop?.Cancel();
             if (task==null) Cancelled();
-            checking=null; pendingImport=null; inspectionQueue.Clear();
+            checking=null; pendingImport=null; verifyExternal=null; inspectionQueue.Clear();
             foreach (var listing in catalog.items) listing.Installation();
             foreach (var listing in catalog.items) listing.Index(catalog);
             Results(false);
@@ -326,12 +331,12 @@ namespace Rycia.Toolbox
             float Width(string text)=>Mathf.Ceil(style.CalcSize(new GUIContent(text)).x)+2;
             string count=$"{visible.Count:N0} / {catalog.items.Count:N0} products";
             string mode=catalog.project+"  ·  "+filter.scope;
-            string status=Busy?activity:scanSummary;
-            if (Busy)
+            string status=Busy?activity:fingerprints!=null?fingerprints.status:scanSummary;
+            if (Busy || fingerprints!=null)
             {
                 var cancel=new Rect(row.xMax-54,row.y+1,54,18);
                 if (GUI.Button(cancel,Tip("Cancel","Stop background work"),EditorStyles.toolbarButton))
-                { CancelTasks(); GUIUtility.ExitGUI(); }
+                { if (Busy) CancelTasks(); else StopFingerprints(); GUIUtility.ExitGUI(); }
                 row.xMax=cancel.x-6;
             }
             float left=Mathf.Min(Width(count),row.width*.46f);
