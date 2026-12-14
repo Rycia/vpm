@@ -617,6 +617,41 @@
           "vpmDependencies": {},
           "url": "https://github.com/Rycia/vpm/releases/download/com.rycia.toolbox-1.9.7/com.rycia.toolbox-1.9.7.zip",
           "zipSHA256": "b1a9fa22aabcf3006995b30f85cf94e184cc5d293cda92f98d6b3a932dec2fbc"
+        },
+        "2026.1213.1": {
+          "name": "com.rycia.toolbox",
+          "displayName": "Rycia's Toolbox",
+          "version": "2026.1213.1",
+          "ryciaBuild": "2026.12.13.1",
+          "unity": "2022.3",
+          "description": "Browse, organize and inspect local Unity packages, track purchases and check installations in the Windows Unity Editor.",
+          "author": {
+            "name": "Rycia",
+            "url": "https://rycia-soulblight.net/"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.toolbox/Documentation~/Toolbox.md",
+          "changelogUrl": "https://github.com/Rycia/vpm/releases",
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.toolbox"
+          },
+          "keywords": [
+            "vrchat",
+            "editor",
+            "assets",
+            "toolbox"
+          ],
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1",
+            "com.unity.modules.audio": "1.0.0",
+            "com.unity.modules.video": "1.0.0",
+            "com.unity.modules.imgui": "1.0.0",
+            "com.unity.modules.imageconversion": "1.0.0"
+          },
+          "vpmDependencies": {},
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.toolbox-2026.1213.1.zip",
+          "zipSHA256": "81dbe2eb63cb541b1a0292763266ec06308e6bd097d09a41135d6efc88214d7e"
         }
       }
     },
@@ -653,6 +688,78 @@
           "vpmDependencies": {},
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.packageexporter-1.0.0.zip",
           "zipSHA256": "a7d58212eb88146bb2fb3d42dc3b54948f9eadb35457c1f3274ef6a9e8710274"
+        },
+        "2026.1213.1": {
+          "name": "com.rycia.packageexporter",
+          "displayName": "Rycia's Package Exporter",
+          "version": "2026.1213.1",
+          "ryciaBuild": "2026.12.13.1",
+          "unity": "2022.3",
+          "description": "Create repeatable Unity package exports with ordered rules, dependency inspection, versioned filenames and optional installation guides.",
+          "author": {
+            "name": "Rycia",
+            "url": "https://rycia-soulblight.net/"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md",
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.packageexporter"
+          },
+          "keywords": [
+            "unitypackage",
+            "editor",
+            "export",
+            "dependencies",
+            "vrchat"
+          ],
+          "dependencies": {
+            "com.unity.modules.animation": "1.0.0",
+            "com.unity.modules.imgui": "1.0.0",
+            "com.unity.modules.jsonserialize": "1.0.0"
+          },
+          "vpmDependencies": {},
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.packageexporter-2026.1213.1.zip",
+          "zipSHA256": "29108f1c64d042251bfddae1e8e9eac5f6c38907a84cf797e7c2170ad0b0140e"
+        }
+      }
+    },
+    "com.rycia.minitools": {
+      "versions": {
+        "2026.1213.1": {
+          "name": "com.rycia.minitools",
+          "displayName": "Rycia's Minitools",
+          "version": "2026.1213.1",
+          "ryciaBuild": "2026.12.13.1",
+          "unity": "2022.3",
+          "description": "A collection of useful tools too small to warrant their own package.",
+          "author": {
+            "name": "Rycia",
+            "url": "https://rycia-soulblight.net/"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.minitools/Documentation~/Minitools.md",
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.minitools"
+          },
+          "keywords": [
+            "editor",
+            "vrchat",
+            "avatars",
+            "worlds",
+            "textures",
+            "optimizer",
+            "armature",
+            "blendshapes"
+          ],
+          "dependencies": {
+            "com.unity.modules.animation": "1.0.0",
+            "com.unity.modules.imgui": "1.0.0"
+          },
+          "vpmDependencies": {},
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.minitools-2026.1213.1.zip",
+          "zipSHA256": "dee65f458d2663ce8b6892f5e071c41f17096cc543e50b3519d13bfe90aeec8f"
         }
       }
     }

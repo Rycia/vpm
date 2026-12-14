@@ -93,7 +93,7 @@ def write_listing(destination):
     base = "https://" + domain
     if (domain != "vpm.rycia-soulblight.net" or listing["url"] != base + "/index.json"
             or listing["id"] != "com.rycia.vpm" or listing["name"] != "Rycia"
-            or set(listing["packages"]) != {"com.rycia.toolbox", "com.rycia.packageexporter"}):
+            or set(listing["packages"]) != {"com.rycia.toolbox", "com.rycia.packageexporter", "com.rycia.minitools"}):
         raise ValueError("Unexpected listing, domain or package")
     files = ["index.html", "index.json", "listing.css", "listing.js", "cyber-running.webp"]
     for package, entry in listing["packages"].items():
@@ -107,7 +107,7 @@ def write_listing(destination):
                 raise ValueError(f"Invalid release {package} {version}")
             tag = f"{package}-{version}"
             expected = f"https://github.com/Rycia/vpm/releases/download/{tag}/{tag}.zip"
-            if package == "com.rycia.packageexporter":
+            if package != "com.rycia.toolbox" or "ryciaBuild" in info:
                 path = f"downloads/{tag}.zip"
                 expected = f"{base}/{path}"
                 if hashlib.sha256((SITE / path).read_bytes()).hexdigest() != info["zipSHA256"]:

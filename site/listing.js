@@ -7,6 +7,11 @@ const details = $("#package");
 const versions = $("#versions");
 const cards = [];
 const info = {
+  "com.rycia.minitools": {
+    icon: "minitools", platform: "Avatars or Worlds",
+    summary: "Copy armature transforms and blendshape values in either SDK. Bulk optimize textures in avatar projects.",
+    menu: "Rycia → Objects · Rycia → Materials & Textures (Avatars only)"
+  },
   "com.rycia.toolbox": {
     icon: "toolbox", platform: "Windows",
     summary: "Organize your local asset library, preview packages and check what’s already installed before you import.",
@@ -64,7 +69,8 @@ function link(element, address) {
 }
 
 function showPackage(list, extra) {
-  versions.replaceChildren(...list.map((v,i) => new Option("v" + v.version + (i ? "" : "  ·  Latest"), i)));
+  versions.replaceChildren(...list.map((v,i) => new Option(
+    (v.ryciaBuild ? "Build " + v.ryciaBuild + "  ·  VPM " : "v") + v.version + (i ? "" : "  ·  Latest"), i)));
   versions.onchange = () => {
     const item = list[versions.selectedIndex];
     $("#name").textContent = item.displayName;
@@ -104,7 +110,7 @@ function addPackage(list) {
   card.querySelector("h3").textContent = item.displayName;
   card.querySelector("code").textContent = item.name;
   card.querySelector("p").textContent = extra.summary || item.description;
-  card.querySelector(".version").textContent = "v" + item.version;
+  card.querySelector(".version").textContent = "v" + (item.ryciaBuild || item.version);
   card.querySelector(".unity").textContent = "Unity " + item.unity + "+";
   card.querySelector(".platform").textContent = extra.platform || "";
   link(card.querySelector(".guide"),item.documentationUrl);

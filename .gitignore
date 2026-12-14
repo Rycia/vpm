@@ -5,6 +5,8 @@
 *.unitypackage
 *.zip
 !site/downloads/com.rycia.packageexporter-*.zip
+!site/downloads/com.rycia.minitools-*.zip
+!site/downloads/com.rycia.toolbox-*.zip
 *.user
 *.tmp
 *.Purchases/

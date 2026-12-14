@@ -8,6 +8,20 @@
 
 Add this URL once in ALCOM or VRChat Creator Companion. Manage a project, enable the **Rycia** source and select the package you want to install.
 
+## Rycia's Minitools
+
+A collection of useful tools too small to warrant their own package.
+
+Install **Rycia's Minitools** (`com.rycia.minitools`) in an avatar or world project using Unity 2022.3 or later. Unity automatically shows commands for the installed VRChat SDK.
+
+| Open in Unity | What it does | SDK |
+| --- | --- | --- |
+| [Rycia → Materials & Textures → Bulk Optimize Textures](Packages/com.rycia.minitools/Documentation~/Minitools.md#bulk-texture-optimizer) | Apply avatar texture import rules and mobile overrides. Check the selection first. An unsupported or empty selection searches the entire project. | Avatars |
+| [Rycia → Objects → Copy Armature Transforms](Packages/com.rycia.minitools/Documentation~/Minitools.md#copy-armature-transforms) | Copy position, rotation or scale between matching bones. | Avatars or Worlds |
+| [Rycia → Objects → Copy Blendshape Values](Packages/com.rycia.minitools/Documentation~/Minitools.md#copy-blendshape-values) | Transfer matching weights from one mesh to multiple targets. | Avatars or Worlds |
+
+[Installation, examples and precautions](Packages/com.rycia.minitools/Documentation~/Minitools.md)
+
 ## Rycia's Package Exporter
 
 **A persistent, rule-based exporter for Unity creators who ship updates.** Set up each product once, then reopen the same configuration for the next release. New assets in an included folder are picked up automatically. Your exclusions and exceptions stay in place.
@@ -39,7 +53,21 @@ Install **Rycia's Toolbox** (`com.rycia.toolbox`) from the **Rycia** source, the
 
 [Set up your first prefab](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#first-run) · [Folder examples](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#prefab-folder-layouts) · [Store links](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#store-connections) · [API keys](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#creator-api-keys) · [Privacy](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#keeping-your-data-private) · [Full guide](Packages/com.rycia.toolbox/Documentation~/Toolbox.md)
 
-[Release downloads](https://github.com/Rycia/vpm/releases) · [Report an issue](https://github.com/Rycia/vpm/issues) — keep product files, purchase records and credentials private.
+[Release downloads](https://vpm.rycia-soulblight.net/) · [Report an issue](https://github.com/Rycia/vpm/issues) — keep product files, purchase records and credentials private.
+
+## Package versioning
+
+All Rycia packages use **year.month.day.build** starting with `2026.12.13.1`. The build count starts at 1 each day (US Central time). Packages released together share a build number. Increment the last number for the next release that day. Packages that did not change keep their last release.
+
+The site and the `ryciaBuild` field in each package manifest show the full label. [Unity](https://docs.unity3d.com/2022.3/Documentation/Manual/upm-manifestPkg.html) and [VPM](https://vcc.docs.vrchat.com/vpm/packages/#versions-and-ranges) use three numeric fields for stable versions. The installable `version` combines month and day as `month × 100 + day`. This keeps updates ordered, including multiple releases on the same day.
+
+| Build label | Unity, VCC and ALCOM | Meaning |
+| --- | --- | --- |
+| `2026.12.13.1` | `2026.1213.1` | First build on December 13 |
+| `2026.12.13.2` | `2026.1213.2` | Second build that day |
+| `2027.1.5.1` | `2027.105.1` | First build on January 5, without leading zeroes |
+
+Use the three-part version in dependency ranges. Earlier releases keep their original numbers and download URLs.
 
 ## Package references
 
@@ -51,7 +79,7 @@ The public site lives in `site/`. Run `python scripts/Build-Site.py dist/preview
 
 ## Maintaining the listing
 
-1. Work in the package’s folder under `Packages/`. Run the [validation checks](Packages/com.rycia.toolbox/Documentation~/Toolbox.md#automated-checks) and increment the version in `package.json`.
+1. Work in the package’s folder under `Packages/`. Run the relevant checks and update both `ryciaBuild` and `version` in `package.json` according to [Package versioning](#package-versioning).
 2. Run `./scripts/Build-Release.ps1 -Id com.rycia.toolbox` with PowerShell 7.2 or later. This builds a ZIP in `dist/` and updates `site/index.json` with its SHA-256 digest. Each package needs its own explicit release file rules in the script.
-3. For Toolbox, create a GitHub release tagged `<package-id>-<version>` and upload the matching ZIP unchanged before publishing the index. For Package Exporter, run the same script with `-Id com.rycia.packageexporter`. Commit the source, generated `site/downloads/` ZIP and index together so Pages publishes them in a single deployment.
+3. Use `-Id com.rycia.minitools` for Minitools or `-Id com.rycia.packageexporter` for Package Exporter. Commit the source, generated `site/downloads/` ZIPs and index together so Pages publishes them in a single deployment. Older Toolbox downloads remain on GitHub Releases.
 4. The [Pages workflow](.github/workflows/pages.yml) validates the site and database on pull requests and publishes a clean artifact on main. Check the public listing and compare the hash of the downloaded ZIP with the listing. Retain prior releases for projects pinned to earlier versions.

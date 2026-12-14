@@ -53,6 +53,12 @@ input::placeholder { color:#98a0b8 }
 article { --tone:var(--cyan); --tint:#39cbea; background:linear-gradient(125deg,#191e2c,#141722 80%);
   border:1px solid var(--line); border-radius:18px; padding:25px 26px 0; display:flex; flex-direction:column; transition:border-color .18s }
 article.export { --tone:#f4a0ee; --tint:#f071da }
+article.minitools { --tone:#8eeac4; --tint:#52e2aa }
+@media(min-width:1120px) {
+  #packages { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  article { padding:22px 18px 0 }
+  .links { flex-wrap:wrap }
+}
 article:hover { border-color:color-mix(in srgb, var(--tone) 50%,var(--line)) }
 .title { gap:16px }
 .icon { width:54px; height:54px; flex:none; border-radius:14px; display:grid; place-items:center; color:var(--tone);
