@@ -29,7 +29,10 @@ namespace Rycia.Toolbox
         {
             if (settings?.ampersandTitles==true) name=Words.Label(name);
             if (settings?.capitalizeTitles==true)
+            {
                 name=Regex.Replace(name,@"(?<![\p{L}\p{N}'’])\p{Ll}",m=>m.Value.ToUpperInvariant());
+                name=Regex.Replace(name,@"\b(Of|The)\b",m=>name.Take(m.Index).Any(char.IsLetterOrDigit)?m.Value.ToLowerInvariant():m.Value);
+            }
             return name;
         }
         public static string Search(string text)=>Words.Label(text).Replace("'","").Replace("’","").Replace("‘","")

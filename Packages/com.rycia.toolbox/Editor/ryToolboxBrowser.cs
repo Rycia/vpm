@@ -198,7 +198,22 @@ namespace Rycia.Toolbox
         float slide=-1, sidebarHeight;
         double slideTime;
         string tagQuery="";
-        GUIStyle cardName, muted, sidebarButton;
+        GUIStyle sidebarButton;
+        string scrollingTitle;
+        double scrollStarted;
+        static string FitLabel(string text,GUIStyle style,float width)
+        {
+            float Size(string s)=>style.CalcSize(new GUIContent(s)).x;
+            if (Size(text)<=width) return text;
+            int lo=0,hi=text.Length;
+            while (hi-lo>1)
+            {
+                int mid=(lo+hi)/2;
+                if (Size(text.Substring(0,mid)+"…")<=width) lo=mid; else hi=mid;
+            }
+            if (lo>0 && char.IsHighSurrogate(text[lo-1])) lo--;
+            return text.Substring(0,lo)+"…";
+        }
         bool ConfirmAdult()
         {
             if (!SessionState.GetBool(AgeKey,false))
@@ -228,6 +243,8 @@ namespace Rycia.Toolbox
                 int separator=kv.Key.IndexOf('|');
                 labels.Add((kv.Key,(kv.Value>0?"+ ":"− ")+Filter.Display(catalog.tagMap,kv.Key.Substring(0,separator),kv.Key.Substring(separator+1))));
             }
+            if (filter.hiddenState>0 || (filter.hiddenState<0 && sidebarGroups.TryGetValue(Filter.Visibility,out var hidden) && hidden.Length>0))
+                labels.Add((Filter.HiddenKey,(filter.hiddenState>0?"+ ":"− ")+Filter.Hidden));
             foreach (string tag in Filter.Warnings)
             {
                 int value=filter.WarningState(tag);
@@ -303,7 +320,7 @@ namespace Rycia.Toolbox
             EditorGUI.BeginChangeCheck();
             using (new EditorGUILayout.HorizontalScope())
             {
-                filter.query=EditorGUILayout.TextField(filter.query,EditorStyles.toolbarSearchField,GUILayout.ExpandWidth(true));
+                filter.query=ryToolbox.Hint(EditorGUILayout.TextField(filter.query,EditorStyles.toolbarSearchField,GUILayout.ExpandWidth(true)),15,"Search…");
                 if (Button("×","Clear search",oneRow?clearSearch:22)) { filter.query=""; GUI.FocusControl(null); GUI.changed=true; }
                 int mode=GUILayout.Toolbar(settings.list ? 1 : 0,new[]{Tr("Grid"),Tr("List")},W(oneRow?viewMode:83));
                 if ((mode==1)!=settings.list) { settings.list=mode==1; TrySave(settings); }
@@ -449,7 +466,7 @@ namespace Rycia.Toolbox
             {
             var button=new GUIStyle(EditorStyles.miniButton){ alignment=TextAnchor.MiddleLeft,clipping=TextClipping.Clip,
                 padding=new RectOffset(9,4,1,1),fixedHeight=22,stretchWidth=true };
-            tagQuery=EditorGUILayout.TextField(tagQuery,EditorStyles.toolbarSearchField,W(width-33));
+            tagQuery=ryToolbox.Hint(EditorGUILayout.TextField(tagQuery,EditorStyles.toolbarSearchField,W(width-33)),15,"Search…");
             GUI.Label(GUILayoutUtility.GetLastRect(),Tip("","Search filter options by name, such as VN3, Android or NSFW."),GUIStyle.none);
             var groups=sidebarGroups;
             if (tagQuery=="" && Fold("categories","Browse",true))
@@ -505,7 +522,8 @@ namespace Rycia.Toolbox
                     bool warning=group.Key==Filter.Content;
                     filter.states.TryGetValue(group.Key+"|"+tag,out int value);
                     if (warning) value=filter.WarningState(tag);
-                    string tip=warning
+                    if (group.Key==Filter.Visibility) value=filter.hiddenState;
+                    string tip=group.Key==Filter.Visibility?"− Exclude hidden products   · Show all   + Only hidden products. Resets on Unity restart.":warning
                         ? Filter.WarningText(tag)+"\n− Hide   · Show alongside other results   + Match this warning"
                         : group.Key=="Library" && tag==Filter.StoreLinks
                             ? "Checks References → Product across all merged locations.\n+ Has a product link   − Missing product links   · Any"
@@ -649,6 +667,13 @@ namespace Rycia.Toolbox
             {
                 var menu=new GenericMenu();
                 menu.AddItem(new GUIContent(Tr("View product")),false,()=>Navigate(item));
+                if (!Busy && !item.main.unavailable)
+                    menu.AddItem(new GUIContent(data.hideListing?"Show product":"Hide product"),false,()=>{
+                        if (Busy || item.Data!=data) return;
+                        var copy=Store.Copy(data);
+                        copy.hideListing=!data.hideListing;
+                        if (TrySave(copy)) { item.main.data=copy; Rebuild(); }
+                    });
                 var check=new GUIContent(Tr("Check installation status"));
                 if (!Busy && item.packages.Any(p=>!p.info.nsfw || filter.ShowAdult))
                     menu.AddItem(check,false,()=>{ if (!Busy) Queue(item.packages,true); });
@@ -688,14 +713,45 @@ namespace Rycia.Toolbox
                 warning.x+=4; warning.width-=4;
                 GUI.Label(warning,Tip(warningLabel,tooltip),style);
             }
+            if (data.hideListing)
+            {
+                var flag=new Rect(rect.x+4,rect.y+(item.warnings.Length>0?26:5),51,18);
+                EditorGUI.DrawRect(flag,new Color(.21f,.24f,.32f,.96f));
+                GUI.Label(flag,"Hidden",new GUIStyle(EditorStyles.whiteMiniLabel){alignment=TextAnchor.MiddleCenter});
+            }
             using (new EditorGUI.DisabledScope(Busy || item.main.unavailable))
                 if (GUI.Button(star,Tip(data.favorite?"★":"☆","Toggle favorite"),EditorStyles.miniButton)) { Favorite(item); GUIUtility.ExitGUI(); }
             float x=rect.x+(compact?67:9), y=compact?rect.y+3:rect.yMax-76;
-            cardName??=new GUIStyle(EditorStyles.boldLabel){ clipping=TextClipping.Clip };
-            muted??=new GUIStyle(EditorStyles.miniLabel){ clipping=TextClipping.Clip };
+            if (e.type!=EventType.Repaint) return;
+            GUIStyle CardStyle(GUIStyle basis,float light)
+            {
+                var s=new GUIStyle(basis){ clipping=TextClipping.Clip,wordWrap=false,richText=false };
+                float tone=EditorGUIUtility.isProSkin?light:1-light;
+                s.normal.textColor=s.hover.textColor=new Color(tone,tone,tone);
+                return s;
+            }
+            var cardName=CardStyle(EditorStyles.boldLabel,.94f);
+            var muted=CardStyle(EditorStyles.miniLabel,.78f);
             void Line(string text,GUIStyle style)
             {
-                GUI.Label(new Rect(x,y,rect.xMax-x-(compact?30:7),18),text,style);
+                var bounds=new Rect(x,y,Mathf.Max(1,rect.xMax-x-(compact?30:7)),18);
+                float length=style.CalcSize(new GUIContent(text)).x;
+                if (style==cardName && length>bounds.width && overGrid && rect.Contains(e.mousePosition))
+                {
+                    double now=EditorApplication.timeSinceStartup;
+                    if (scrollingTitle!=data.id) { scrollingTitle=data.id; scrollStarted=now; }
+                    float travel=length-bounds.width;
+                    float offset=Mathf.Clamp(((float)((now-scrollStarted)%(travel/28+1.45))-.45f)*28,0,travel);
+                    GUI.BeginGroup(bounds);
+                    GUI.Label(new Rect(-offset,0,length+1,18),text,style);
+                    GUI.EndGroup();
+                    Repaint();
+                }
+                else
+                {
+                    if (style==cardName && scrollingTitle==data.id) scrollingTitle=null;
+                    GUI.Label(bounds,FitLabel(text,style,bounds.width),style);
+                }
                 y+=18;
             }
             string suffix=ForBase(item);
@@ -707,8 +763,15 @@ namespace Rycia.Toolbox
                     GUI.Label(new Rect(after,y+1,size,17),suffix,EditorStyles.centeredGreyMiniLabel);
             }
             Line(item.Display,cardName);
-            if (!compact) Line(Words.First(item.CreditLine,"Unknown creator"),EditorStyles.label);
-            Line((compact ? item.CreditLine+"  ·  " : "")+item.Classification,muted);
+            if (!compact) Line(Words.First(item.CreditLine,"Unknown creator"),CardStyle(EditorStyles.label,.83f));
+            var classification=item.Classification;
+            if (!compact && item.main.Compatibility!="Universal")
+            {
+                var sdk="  ·  "+Words.SDK(item.main.Compatibility);
+                float room=rect.xMax-x-9-muted.CalcSize(new GUIContent(sdk)).x;
+                if (room>24) classification=FitLabel(item.main.Category,muted,room)+sdk;
+            }
+            Line((compact ? item.CreditLine+"  ·  " : "")+classification,muted);
             var badge=new GUIStyle(muted);
             bool modified=item.status==InstallReport.Modified;
             if (modified || item.main.unavailable) badge.normal.textColor=EditorGUIUtility.isProSkin ? new Color(1,.72f,.34f) : new Color(.65f,.26f,0);

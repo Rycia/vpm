@@ -14,8 +14,11 @@ namespace Rycia.Toolbox
         public const string Host="rycia-soulblight.net", Platform="Rycia", Catalog="https://"+Host+"/shop";
         public const string License="Rycia's License", Terms="https://"+Host+"/license/latest/terms-of-use-personal/";
         public static bool Listed(Product d)=>d.links.Any(l=>StoreLink.Read(l)?.platform==Platform);
-        public static string LicenseName(Product d)=>Words.First(d.licenseType,Listed(d)?License:"");
-        public static string LicenseTerms(Product d)=>Words.First(d.licenseUrl,LicenseName(d)==License?Terms:"");
+        public const string FuralityPortal="https://furality.online/accounts", FuralityTerms="https://furality.org/asset-license", FuralityLicense="Furality Asset License";
+        public static bool Furality(Product d)=>Words.CI.Equals(d.MainCreator,"Furality") || !string.IsNullOrWhiteSpace(d.famId) ||
+            d.links.Any(l=>l.type=="Product" && StoreLink.Read(l)?.platform=="Furality") || Words.Split(d.sources).Contains("Furality",Words.CI);
+        public static string LicenseName(Product d)=>Words.First(d.licenseType,Furality(d)?FuralityLicense:Listed(d)?License:"");
+        public static string LicenseTerms(Product d)=>Words.First(d.licenseUrl,Furality(d)?FuralityTerms:LicenseName(d)==License?Terms:"");
         static readonly TimeSpan Limit=TimeSpan.FromMilliseconds(800);
         const RegexOptions Options=RegexOptions.IgnoreCase|RegexOptions.Singleline|RegexOptions.CultureInvariant;
         static string Part(string html,string pattern)=>Regex.Match(html,pattern,Options,Limit).Groups[1].Value;

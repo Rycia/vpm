@@ -15,7 +15,7 @@ namespace Rycia.Toolbox
                 !paths.All(p=>source.inventory.Any(f=>Words.CI.Equals(p,f.path)))) throw new InvalidDataException();
             var child=new Product {
                 name=title,creators=source.creators,contributors=source.contributors,selection=paths.ToList(),
-                category=category=="Avatars"?"Prefabs":category,compatibility=source.compatibility,
+                category=category=="Avatars"?"Prefabs & Systems":category,compatibility=source.compatibility,
                 keepSeparate=true,ignoreParent=category!="Avatars",
                 packages=source.packages.Where(v=>paths.Contains(v.path)).ToList(),
                 inventory=source.inventory.Where(v=>paths.Contains(v.path)).ToList(),

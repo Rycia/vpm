@@ -197,6 +197,7 @@ namespace Rycia.Toolbox
             tags.ExceptWith(Split(Data.suppressed).Select(map.Key));
             tags.UnionWith(Split(Data.tags).Select(map.Key));
             tags.UnionWith(warnings);
+            if (Data.hideListing) tags.Add(Filter.Hidden);
             if (catalog.allowAdult && HasRestricted) tags.Add(Filter.Adult);
             if (tags.Overlaps(Filter.Targets) || tags.Contains("Cross-platform")) tags.Remove("Platform Unknown");
             else tags.Add("Platform Unknown");
@@ -430,7 +431,7 @@ namespace Rycia.Toolbox
     internal sealed class Filter
     {
         static readonly string[] Conventions=Split("2020,2000,Luma,Luma Festival,Legends,Aqua,Sylva,Umbra,Somna,Ultra,Flower Festival").ToArray();
-        static readonly string[] Events=Split("Furality,Stage Flight,VKet,Soaring Fitness,Furry Weekend Atlanta,VRChat New Year,Venues & Events Showcase,Furality Cyber,Furality Pixel,Furality F.Y.N.N.")
+        static readonly string[] Events=Split("Furality,Stage Flight,Virtual Market,Soaring Fitness,Furry Weekend Atlanta,VRChat New Year,Venues & Events Showcase,Furality Cyber,Furality Pixel,Furality F.Y.N.N.")
             .Concat(Conventions.Select(c=>"Furality "+c)).ToArray();
         // Registration history and exceptions are known only to FAM. Never authorize downloads here.
         internal static bool TierMatch(object required,object current,object supporter,object tier,bool registered)
@@ -455,13 +456,15 @@ namespace Rycia.Toolbox
                 if (Has("fynn") || Has("f y n n")) yield return "Furality F.Y.N.N.";
             }
             if (Has("Stage Flight") || Has("StageFlight")) yield return "Stage Flight";
-            if (Has("Virtual Market") || Regex.IsMatch(words,@" vket\d* ")) yield return "VKet";
+            if (Has("Virtual Market") || Regex.IsMatch(words,@" v ?ket\d* ")) yield return "Virtual Market";
             if (Has("Soaring Fitness") || Has("SoaringFitness")) yield return "Soaring Fitness";
             foreach (var label in new[]{"Furry Weekend Atlanta","VRChat New Year","Venues & Events Showcase"})
                 if (Has(Regex.Replace(label,Wild," "))) yield return label;
         }
         const string Wild=@"[^\p{L}\p{N}]+";
         public const string StoreLinks="Store Links";
+        public const string Visibility="Visibility",Hidden="Hidden",HiddenKey=Visibility+"|"+Hidden;
+        [Newtonsoft.Json.JsonIgnore] public int hiddenState=-1;
         public const string Content="Content Warnings", Adult="NSFW", AdultKey=Content+"|"+Adult, Flashing="Epileptic";
         public static readonly string[] Warnings={Adult,Flashing,"Suggestive","Horror","Violent"};
         public static bool DefaultVisible(string tag)=>tag is Flashing or "Horror";
@@ -473,7 +476,7 @@ namespace Rycia.Toolbox
             "Violent"=>"Violent · May depict violence or injury.",
             _=>tag
         };
-        public static readonly string[] LicenseTypes=Split(RyciaShop.License+",VN3 License,MIT,Apache 2.0,BSD 2-Clause,BSD 3-Clause,GPL v3,CC0,CC BY,CC BY-SA,CC BY-NC,CC BY-ND,CC BY-NC-SA,CC BY-NC-ND,Unity Asset Store EULA,Personal License,Commercial License,Custom license").ToArray();
+        public static readonly string[] LicenseTypes=Split(RyciaShop.License+","+RyciaShop.FuralityLicense+",VN3 License,MIT,Apache 2.0,BSD 2-Clause,BSD 3-Clause,GPL v3,CC0,CC BY,CC BY-SA,CC BY-NC,CC BY-ND,CC BY-NC-SA,CC BY-NC-ND,Unity Asset Store EULA,Personal License,Commercial License,Custom license").ToArray();
         public static readonly string[] Rights=Split("Fair use,Attribution required,Redistribution allowed,Redistribution denied,Modifications allowed,Modifications denied").ToArray();
         public static readonly string[] Commercial={"Commercial allowed","Commercial denied"};
         public static readonly string[] Uploads={"Public uploads allowed","Public uploads denied"};
@@ -494,6 +497,7 @@ namespace Rycia.Toolbox
                 ["Available from"]=Split(Platforms+",Unknown Source").ToArray(),
                 ["Acquired from"]=Split(Platforms).Select(s=>"Acquired · "+s).ToArray(),
                 ["Events"]=Events,
+                [Visibility]=new[]{Hidden},
                 [Content]=Warnings,
                 ["Licensing"]=Licenses, ["License type"]=LicenseTypes, ["Usage terms"]=Rights,
                 ["Commercial use"]=Commercial, ["Public uploads"]=Uploads,
@@ -537,13 +541,14 @@ namespace Rycia.Toolbox
         public bool ShowAdult=>WarningState(Adult)>=0;
         public bool Allowed(Listing item)
         {
-            if (item==null) return false;
+            if (item==null || (hiddenState<0 && item.Data.hideListing)) return false;
             foreach (string tag in item.warnings)
                 if (WarningState(tag)<0) return false;
             return true;
         }
         public void Remove(string key)
         {
+            if (key==HiddenKey) { hiddenState=0; return; }
             if (key.StartsWith(Content+"|",StringComparison.Ordinal))
             {
                 var tag=key.Substring(Content.Length+1);
@@ -588,6 +593,7 @@ namespace Rycia.Toolbox
                 if (group=="Performance" && Thresholds.Contains(tag))
                     tag=(Targets.Contains(legacyTarget)?legacyTarget:"PC")+" · "+tag;
                 else if (group=="Product type") tag=Category(tag);
+                else if (group=="Events") tag=Words.Market(tag);
                 else if (group is "Custom" or "Platforms" or "Features" or "Rendering")
                 {
                     tag=aliases.Key(tag);
@@ -605,6 +611,7 @@ namespace Rycia.Toolbox
         }
         public void Cycle(string group,string tag)
         {
+            if (group==Visibility) { hiddenState=hiddenState==1?-1:hiddenState+1; return; }
             if (group=="Content") group=Content;
             if (group==Content)
             {
@@ -658,6 +665,7 @@ namespace Rycia.Toolbox
             {
                 // Keep controls to reveal hidden content, including restricted variants.
                 warnings.UnionWith(item.warnings);
+                if (item.Data.hideListing) tags.Add(Hidden);
                 if (!warnings.Contains(Adult) && item.HasRestricted) warnings.Add(Adult);
                 if (!Allowed(item)) continue;
                 tags.UnionWith(item.tags);
@@ -722,7 +730,7 @@ namespace Rycia.Toolbox
             var tokens=Titles.Tokens(query);
             bool Matches(Listing item)
             {
-                if (!Allowed(item)) return false;
+                if (!Allowed(item) || (hiddenState>0 && !item.Data.hideListing)) return false;
                 // A mixed product can match +NSFW without hiding its safe version under −NSFW.
                 if (included.Length>0 && !included.Any(tag=>tag==Adult
                     ? item.Sensitive || item.HasRestricted : Array.IndexOf(item.warnings,tag)>=0)) return false;

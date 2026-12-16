@@ -21,7 +21,11 @@ namespace Rycia.Toolbox
         internal sealed class Entry
         {
             public string[] links,linkedHashes;
-            public string VersionKey(string hash)=>string.Join(",",links.OrderBy(v=>v,StringComparer.Ordinal));
+            public string VersionKey(string hash)
+            {
+                var pages=links.Where(v=>v!=RyciaShop.FuralityPortal).OrderBy(v=>v,StringComparer.Ordinal);
+                return pages.Any()?string.Join(",",pages):null;
+            }
         }
         readonly HashSet<string> prefixes=new(StringComparer.Ordinal);
         readonly ConcurrentDictionary<string,Entry> rows=new(StringComparer.Ordinal);

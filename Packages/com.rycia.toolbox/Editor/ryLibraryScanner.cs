@@ -397,6 +397,12 @@ namespace Rycia.Toolbox
                 compatibility=root.inherit && root.compatibility=="Unknown" ? parent?.Compatibility ?? "Unknown" : root.compatibility,
                 defaults=tags };
         }
+        internal static string ResetTitle(Part part)
+        {
+            var title=Words.First(part.data.group,new DirectoryInfo(part.Folder).Name);
+            var match=ProductName.Match(title);
+            return match.Success?match.Groups[2].Value.Trim():title;
+        }
         static Product FromFolder(DirectoryInfo dir,string title,string group,string sidecar)
         {
             var match=ProductName.Match(title);

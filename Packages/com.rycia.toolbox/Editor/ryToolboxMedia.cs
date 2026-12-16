@@ -82,6 +82,13 @@ namespace Rycia.Toolbox
             }
         }
 
+        public static void SetHidden(Part owner,Product draft,string path,bool hide)
+        {
+            string Key(string p)=>Words.Local(p)?owner.Rel(p):p;
+            string key=Key(path);
+            draft.hidden.RemoveAll(p=>Words.CI.Equals(Key(p),key));
+            if (hide) draft.hidden.Add(key);
+        }
         public GalleryDraft(Part owner,Product draft,Listing listing)
         {
             var ci=Words.CI;

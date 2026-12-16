@@ -179,7 +179,7 @@ namespace Rycia.Toolbox
                 if (!openAliases.Contains(rule)) continue;
                 if (tags)
                 {
-                    var preferred=EditorGUILayout.DelayedTextField(Tip("Preferred tag","Press Enter to rename. The old name becomes an alias."),rule.preferred);
+                    var preferred=ryToolbox.Hint(EditorGUILayout.DelayedTextField(Tip("Preferred tag","Press Enter to rename. The old name becomes an alias."),rule.preferred),EditorGUIUtility.labelWidth);
                     if (preferred!=rule.preferred) rule.RenameTag(preferred);
                 }
                 else Field("Preferred name",ref rule.preferred,"One display name for these credits.");
@@ -232,7 +232,7 @@ namespace Rycia.Toolbox
                 string.IsNullOrEmpty(Input.compositionString) && (e.keyCode is KeyCode.Return or KeyCode.KeypadEnter);
             if (submit) e.Use();
             GUI.SetNextControlName(control);
-            entry=EditorGUILayout.TextField(Tip(label,tags?"Maned_Wolf's-lady becomes maned wolfs lady. Paste several tags separated by commas.":"Category capitalization is preserved."),entry);
+            entry=ryToolbox.Hint(EditorGUILayout.TextField(Tip(label,tags?"Maned_Wolf's-lady becomes maned wolfs lady. Paste several tags separated by commas.":"Category capitalization is preserved."),entry),EditorGUIUtility.labelWidth);
             if (focusDefinition==control && e.type==EventType.Repaint)
             {
                 EditorGUI.FocusTextInControl(control);

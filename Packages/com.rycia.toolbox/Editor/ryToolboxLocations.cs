@@ -17,7 +17,7 @@ namespace Rycia.Toolbox
         {
             bool show=revealed.Contains(key);
             if (writable)
-                key.value=show ? EditorGUILayout.TextField("Key",key.value) : EditorGUILayout.PasswordField("Key",key.value);
+                key.value=Hint(show ? EditorGUILayout.TextField("Key",key.value) : EditorGUILayout.PasswordField("Key",key.value),EditorGUIUtility.labelWidth);
             else if (show) EditorGUILayout.SelectableLabel(key.value,H(19));
             else GUILayout.Label("••••  ••••  ••••  ••••");
             using var row=new EditorGUILayout.HorizontalScope();
@@ -200,7 +200,7 @@ namespace Rycia.Toolbox
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.Label(Tip("3D Model Preview","Relative path to an OBJ or FBX file, or a model inside an inspected package."),SectionTitle,W(139),H(22));
-                d.model=EditorGUILayout.TextField(d.model??"",GUILayout.MinWidth(30),H(21));
+                d.model=ryToolbox.Hint(EditorGUILayout.TextField(d.model??"",GUILayout.MinWidth(30),H(21)));
                 if (GUILayout.Button(Tip("Choose model file...","Select a local OBJ or FBX model."),W(132),H(21)))
                 {
                     var file=EditorUtility.OpenFilePanelWithFilters("Choose model file",editingPart.Folder,new[]{"Models","obj,fbx"});
@@ -220,6 +220,13 @@ namespace Rycia.Toolbox
             return choice==0 || choice==2;
         }
         ImageCrop cropDraft;
+        void ApplyCropDraft()
+        {
+            if (cropDraft==null) return;
+            edit.crops.RemoveAll(v=>CI.Equals(v.path,cropDraft.path));
+            edit.crops.Add(cropDraft);
+            cropDraft=null;
+        }
         void CropPanel(string path,Texture2D pending)
         {
             var c=cropDraft;
@@ -247,14 +254,14 @@ namespace Rycia.Toolbox
             c.x=EditorGUILayout.Slider(Tr("Horizontal"),c.x,-1,1);
             c.y=EditorGUILayout.Slider(Tr("Vertical"),c.y,-1,1);
             using var buttons=new EditorGUILayout.HorizontalScope();
-            bool apply=Button("Apply crop","Use this framing after saving the product. The source image stays intact.");
-            bool reset=Button("Reset crop","Remove framing and restore the default preview.");
+            bool apply=Button("Apply","Use this framing after saving the product. The source image stays intact.");
+            bool reset=Button("Reset","Remove framing and restore the default preview.");
             if (Button("Cancel") || apply || reset)
             {
                 if (apply || reset)
                 {
                     edit.crops.RemoveAll(v=>CI.Equals(v.path,path));
-                    if (apply) edit.crops.Add(c);
+                    if (apply) ApplyCropDraft();
                     Changed();
                 }
                 cropDraft=null; GUIUtility.ExitGUI();
@@ -313,6 +320,8 @@ namespace Rycia.Toolbox
                     EditorGUI.DrawRect(new Rect(rect.xMax-2,rect.y,2,size),blue);
                 }
                 var inside=new Rect(rect.x+2,rect.y+2,size-4,size-4);
+                // Avoid continuously evicting visible previews in large galleries.
+                if (Event.current.type==EventType.Repaint && (inside.yMax<scroll.y || inside.yMin>scroll.y+position.height)) return;
                 if (preview!=null) ExpandImage(inside,path,pendingImages[path]);
                 Picture(page,inside,editingPart.Resolve(path),Mathf.CeilToInt(size*EditorGUIUtility.pixelsPerPoint*2),
                     fit:!cropped,previewCrop:cropped?crop:null,original:!cropped,pending:preview);
@@ -342,6 +351,8 @@ namespace Rycia.Toolbox
             {
                 if (Button("Crop","Drag or adjust the preview without changing the file.",66))
                 {
+                    if (!editingCrop) ApplyCropDraft();
+                    else { cropDraft=null; GUIUtility.ExitGUI(); }
                     cropDraft=new ImageCrop {path=path,x=crop?.x??0,y=crop?.y??0,zoom=crop?.zoom??1};
                     GUIUtility.ExitGUI();
                 }
@@ -371,12 +382,22 @@ namespace Rycia.Toolbox
             if (crop!=null && Button(crop.enabled?"Switch to Uncropped":"Switch to Cropped"))
             { crop.enabled=!crop.enabled; Changed(); GUIUtility.ExitGUI(); }
         }
+        string pressedMedia, lastMedia;
+        double lastMediaTime;
         void Visibility(Product d,string path,bool hidden)
         {
-            if (!Button(hidden?"Show":"Hide","Change visibility without deleting this file.")) return;
-            if (hidden) d.hidden.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path));
-            else d.hidden.Add(path);
-            Changed(); GUIUtility.ExitGUI();
+            var e=Event.current;
+            var rect=GUILayoutUtility.GetRect(0,10000,22,22,GUILayout.ExpandWidth(true));
+            string key=(hidden?"show:":"hide:")+path;
+            if (e.type==EventType.MouseDown && e.button==0 && rect.Contains(e.mousePosition)) pressedMedia=key;
+            if (!GUI.Button(rect,Tip(hidden?"Show":"Hide","Change visibility without deleting this file."))) return;
+            if (pressedMedia!=key) return;
+            pressedMedia=null;
+            double now=EditorApplication.timeSinceStartup;
+            if (CI.Equals(path,lastMedia) && now-lastMediaTime<.32) return;
+            lastMedia=path; lastMediaTime=now;
+            GalleryDraft.SetHidden(editingPart,d,path,!hidden);
+            DropFocus(); Changed(); Repaint(); GUIUtility.ExitGUI();
         }
         void Paths(List<string> paths,bool folder)
         {

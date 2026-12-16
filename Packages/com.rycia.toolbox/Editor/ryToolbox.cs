@@ -71,7 +71,7 @@ namespace Rycia.Toolbox
         {
             var names=items.Distinct().ToList();
             if (!names.Contains(value)) names.Add(value);
-            return names[EditorGUILayout.Popup(names.IndexOf(value),names.Select(n=>Tr(n)==n?Caption(n):Tr(n)).ToArray(),options)];
+            return names[EditorGUILayout.Popup(names.IndexOf(value),names.Select(n=>(Tr(n)==n?Caption(n):Tr(n)).Replace("&","＆")).ToArray(),options)];
         }
         bool Fold(string id,string label,bool open=false,bool section=false)
         {
@@ -103,6 +103,7 @@ namespace Rycia.Toolbox
             catch { filter=new Filter(); }
             ReadSettings();
             filter.Restore(SessionState.GetBool(AgeKey,false),settings);
+            filter.hiddenState=SessionState.GetInt(prefsKey+".hidden",-1);
             EditorApplication.update+=Tick;
             EditorApplication.projectChanged+=ProjectChanged;
             Project();
@@ -220,6 +221,7 @@ namespace Rycia.Toolbox
         readonly System.Random coverRandom=new();
         void Results(bool reset=true,bool updateSidebar=true)
         {
+            SessionState.SetInt(prefsKey+".hidden",filter.hiddenState);
             if (reset) { gridWheel.Stop(); pendingCard=null; }
             if (catalog.allowAdult!=filter.ShowAdult) { Rebuild(); if (reset) browserScroll=Vector2.zero; return; }
             if (updateSidebar) sidebarGroups=filter.SidebarGroups(catalog,settings);
@@ -231,6 +233,7 @@ namespace Rycia.Toolbox
         }
         void Tick()
         {
+            if (waitingTranslations.Any(t=>t.IsCompleted)) Repaint();
             if (iconWarning) { iconWarning=false; Warn("Product saved. Could not set the Windows folder icon. Check the image and folder permissions."); }
             if (pageWheel.Active || gridWheel.Active || sideWheel.Active) Repaint();
             if (images.Tick() || images.MotionTick()) Repaint();
@@ -316,6 +319,7 @@ namespace Rycia.Toolbox
         void OnGUI()
         {
             if (settings==null) return;
+            if (Event.current.type==EventType.Layout) waitingTranslations.RemoveWhere(t=>t.IsCompleted);
             uiLanguage=ToolboxLanguage.Resolve((preferences??settings).language,
                 System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
             if (Event.current.rawType is EventType.MouseDown or EventType.ScrollWheel or EventType.KeyDown) pendingCard=null;

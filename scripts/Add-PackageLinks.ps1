@@ -16,6 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $directory = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../database')).Path
 $patterns = @(
+    'furality\.online/accounts',
     'www\.vrcarena\.com/assets/[\w.-]+',
     'allvrc\.com/products/[\w.-]+',
     'nexyy\.com/[\w.-]+/[\w.-]+',
@@ -42,12 +43,15 @@ foreach ($file in Get-ChildItem -LiteralPath $directory -File -Filter '*.json') 
 $changed = @{}
 $values = @($Url | ForEach-Object { $_.Trim().TrimEnd('/') })
 $family = @($hashes | Sort-Object -Unique)
+if ($family.Count -gt 1 -and !@($values | Where-Object { $_ -ne 'https://furality.online/accounts' }).Count) {
+    throw 'Add shared portal entries one package at a time to keep distinct products separate.'
+}
 do {
     $previous = $family.Count
     foreach ($key in $family) { if ($rows.ContainsKey($key)) { $values += $rows[$key].links } }
     $values = @($values | Sort-Object -Unique -CaseSensitive)
     foreach ($key in $rows.Keys) {
-        if ($key -notin $family -and @($rows[$key].links | Where-Object { $_ -cin $values }).Count) { $family += $key }
+        if ($key -notin $family -and @($rows[$key].links | Where-Object { $_ -cne 'https://furality.online/accounts' -and $_ -cin $values }).Count) { $family += $key }
     }
 } while ($family.Count -gt $previous)
 if (@($values | Sort-Object -Unique).Count -ne $values.Count) { throw 'Check differently cased URLs.' }

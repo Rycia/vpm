@@ -16,7 +16,7 @@ namespace Rycia.Toolbox
     internal sealed class StoreLink
     {
         public string platform,url,slug,shop,id;
-        public bool ReferenceOnly=>platform is "Discord" or "VRCArena" or "GitHub";
+        public bool ReferenceOnly=>platform is "Furality" or "Discord" or "VRCArena" or "GitHub";
         public bool Directory=>platform is "Nexyy" or "AllVRC";
         public string[] titles=Array.Empty<string>();
         static bool Segment(string s)=>Regex.IsMatch(s,@"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,159}$");
@@ -94,7 +94,9 @@ namespace Rycia.Toolbox
             if (!parts.All(Segment)) return null;
             string slug=parts.Last();
             var source=new StoreLink { slug=slug,url="https://"+host+"/"+string.Join("/",parts),shop="",id="" };
-            if (host=="discord.com" && Regex.IsMatch(uri.AbsolutePath.TrimEnd('/'),@"^/channels/\d{15,22}/\d{15,22}(/\d{15,22})?$"))
+            if (host=="furality.online" && parts.Length==1 && slug=="accounts")
+            { source.platform="Furality"; source.url=RyciaShop.FuralityPortal; }
+            else if (host=="discord.com" && Regex.IsMatch(uri.AbsolutePath.TrimEnd('/'),@"^/channels/\d{15,22}/\d{15,22}(/\d{15,22})?$"))
             { source.platform="Discord"; source.url="https://discord.com/"+string.Join("/",parts); }
             else if (host=="allvrc.com" && parts.Length==2 && parts[0]=="products") source.platform="AllVRC";
             else if (host=="nexyy.com" && parts.Length==2 && !Regex.IsMatch(parts[0],@"(?i)^(api|auth|cdn-cgi|image-proxy|browse|login|sitemaps)$"))
@@ -327,6 +329,26 @@ namespace Rycia.Toolbox
 
     internal sealed partial class StoreClient : IDisposable
     {
+        internal static bool TranslationEndpoint(string value,out Uri uri)=>
+            Uri.TryCreate(value,UriKind.Absolute,out uri) && uri.UserInfo=="" && uri.Query=="" && uri.Fragment=="" &&
+            (uri.Scheme=="https" || (uri.Scheme=="http" && uri.IsLoopback));
+
+        internal static async Task<string> TranslateDescription(Uri endpoint,string text,string language)
+        {
+            try
+            {
+                using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
+                    Timeout=TimeSpan.FromSeconds(25),MaxResponseContentBufferSize=512*1024};
+                using var form=new FormUrlEncodedContent(new Dictionary<string,string>{
+                    ["q"]=text,["source"]="auto",["target"]=language,["format"]="text"});
+                using var response=await client.PostAsync(endpoint,form).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode) return null;
+                var json=await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                return (string)Store.Parse<Newtonsoft.Json.Linq.JObject>(json)?["translatedText"];
+            }
+            catch { return null; }
+        }
+
         const string Jinxxy="https://api.creators.jinxxy.com/v1/", Gumroad="https://api.gumroad.com/v2/";
         readonly HttpClient http;
         readonly Settings settings;

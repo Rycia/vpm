@@ -426,7 +426,7 @@ namespace Rycia.Toolbox
             var cues=player.cues;
             using (new EditorGUILayout.HorizontalScope())
             {
-                string query=EditorGUILayout.TextField(search,EditorStyles.toolbarSearchField);
+                string query=ryToolbox.Hint(EditorGUILayout.TextField(search,EditorStyles.toolbarSearchField),15,"Search…");
                 follow=GUILayout.Toggle(follow,"Follow",EditorStyles.miniButton,GUILayout.Width(62));
                 if (source!=cues || query!=search)
                 {

@@ -399,6 +399,37 @@ namespace Rycia.Toolbox
             Expect(Options()["Custom"].SequenceEqual(new[]{"Stitched"}),"Sidebar restores allowed product tags");
         }
 
+        static void CheckVisibilityAndTitles(string dir)
+        {
+            var s=new Settings {capitalizeTitles=true};
+            Expect(Titles.Display("the tide of the sea",s)=="The Tide of the Sea","Title articles and prepositions");
+            Expect(Words.Category("Prefabs")==Words.Category("Systems") && s.Categories.Count(x=>x=="Prefabs & Systems")==1,"Shared prefab category");
+            Expect(new[]{"VKet","V-ket","Vket"}.All(x=>s.Creator(x)=="Virtual Market" && new TagMap(s.tagAliases).Key(x)=="Virtual Market"),"Virtual Market aliases");
+            var d=new Product {name="Ultra",creators="Furality",hideListing=true,file=Path.Combine(dir,"[Furality] Ultra","test.assetinfo")};
+            var p=new Part {data=d};
+            Expect(Scanner.ResetTitle(p)=="Ultra" && RyciaShop.LicenseTerms(d)==RyciaShop.FuralityTerms,"Furality title and license");
+            var portal=PackageLinks.Parse(new string('a',64),"{\"links\":[\"https://furality.online/accounts\"]}");
+            Expect(portal.VersionKey("hash")==null,"Account portal is never a shared product identity");
+            var scan=new Scan(); scan.parts.Add(p);
+            var catalog=new Catalog(); catalog.Build(scan,s);
+            var filter=new Filter {scope="All"};
+            var history=new Dictionary<string,long>();
+            Expect(!filter.Results(catalog,history).Any() && filter.SidebarGroups(catalog,s)[Filter.Visibility].Contains(Filter.Hidden),"Hidden by default with discoverable control");
+            filter.Cycle(Filter.Visibility,Filter.Hidden);
+            Expect(filter.Results(catalog,history).Count()==1 && Store.Parse<Filter>(Store.Json(filter)).hiddenState==-1,"Hidden is session-only");
+            filter.Cycle(Filter.Visibility,Filter.Hidden);
+            Expect(filter.hiddenState==1 && filter.Results(catalog,history).Count()==1,"Positive hidden filter");
+            d.tags="NSFW"; catalog.Build(scan,s);
+            Expect(!filter.Results(catalog,history).Any(),"Hidden filter respects adult exclusion");
+            GalleryDraft.SetHidden(p,d,"test.png",true);
+            GalleryDraft.SetHidden(p,d,p.Resolve("test.png"),true);
+            Expect(d.hidden.Count==1,"Media visibility is idempotent across relative and absolute paths");
+            GalleryDraft.SetHidden(p,d,"test.png",false);
+            Expect(d.hidden.Count==0,"Media can be restored");
+            Expect(StoreClient.TranslationEndpoint("http://127.0.0.1:5000/translate",out _) &&
+                !StoreClient.TranslationEndpoint("http://example.org/translate",out _) &&
+                !StoreClient.TranslationEndpoint("https://example.org/translate?secret=x",out _),"Only trusted translation URL formats");
+        }
         static void CheckStoreLinks(string dir)
         {
             var settings=new Settings();
@@ -897,7 +928,7 @@ namespace Rycia.Toolbox
                 Expect(records.Count>0 && prefixes.SequenceEqual(File.ReadAllLines(Path.Combine(index,"prefixes.txt"))),
                     "Repository hash index covers every canonical product file");
                 Expect(records.All(pair=>pair.Value.linkedHashes.Length==0) &&
-                    records.SelectMany(pair=>pair.Value.links.Select(url=>(url,group:pair.Value.VersionKey(pair.Key))))
+                    records.SelectMany(pair=>pair.Value.links.Where(url=>url!=RyciaShop.FuralityPortal).Select(url=>(url,group:pair.Value.VersionKey(pair.Key))))
                     .GroupBy(x=>x.url).All(group=>group.Select(x=>x.group).Distinct().Count()==1),
                     "Common product pages share a synchronized identity without hash pointers");
             }
@@ -1112,6 +1143,7 @@ namespace Rycia.Toolbox
             CheckPlatformTags(dir);
             CheckTagRules(dir);
             CheckStoreLinks(dir);
+            CheckVisibilityAndTitles(dir);
             Expect(new Settings().capitalizeTitles && new Settings().ampersandTitles &&
                 !Store.Parse<Settings>("{\"capitalizeTitles\":false}").capitalizeTitles,"New title defaults preserve explicit settings");
             Expect(ToolboxLanguage.Translate("Save",ToolboxLanguage.Resolve("Auto","ja"))=="保存" &&

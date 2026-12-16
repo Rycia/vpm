@@ -250,7 +250,7 @@ namespace Rycia.Toolbox
                 famFiles=Array.Empty<object>(); famSession=null; famNote="Account changed. Check FAM again."; return;
             }
             Text(famNote);
-            famQuery=EditorGUILayout.TextField("Find in FAM",famQuery);
+            famQuery=ryToolbox.Hint(EditorGUILayout.TextField("Find in FAM",famQuery),EditorGUIUtility.labelWidth);
             var terms=Titles.Tokens(famQuery);
             string Name(object file)=>Member(file,"Name") as string??"";
             string EventName(object file)=>Member(file,"ConventionId")?.ToString()??"";
@@ -443,7 +443,7 @@ namespace Rycia.Toolbox
                 }
             }
             Heading(pkg.inspection.files.Count+" package entries");
-            treeSearch=EditorGUILayout.TextField(treeSearch,EditorStyles.toolbarSearchField);
+            treeSearch=ryToolbox.Hint(EditorGUILayout.TextField(treeSearch,EditorStyles.toolbarSearchField),15,"Search…");
             int budget=250;
             void Node(Member f,int depth)
             {
@@ -577,6 +577,8 @@ namespace Rycia.Toolbox
                     if (d.terms!="") { Heading("Recorded Terms"); Text(d.terms); }
                     if (d.licenseNotes!="") { Heading("Your Licensing Notes"); Text(d.licenseNotes); }
                     LinkButton("Licensing terms",RyciaShop.LicenseTerms(d));
+                    if (RyciaShop.Furality(d) && RyciaShop.LicenseTerms(d)!=RyciaShop.FuralityTerms)
+                        LinkButton(RyciaShop.FuralityLicense,RyciaShop.FuralityTerms);
                 }
                 if (part.docs.Count+d.documents.Count>0 || d.documentation!="")
                 {

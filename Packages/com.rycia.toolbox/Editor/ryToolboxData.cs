@@ -69,7 +69,7 @@ All Assets|Alle Assets|Todos los recursos|Toutes les ressources|Todos os recurso
 Favorites|Favoriten|Favoritos|Favoris|Favoritos|お気に入り|즐겨찾기|收藏
 Avatars|Avatare|Avatares|Avatars|Avatares|アバター|아바타|虚拟形象
 Worlds|Welten|Mundos|Mondes|Mundos|ワールド|월드|世界
-Prefabs|Prefabs|Prefabs|Préfabriqués|Prefabs|プレハブ|프리팹|预制体
+Prefabs & Systems|Prefabs & Systeme|Prefabs y sistemas|Préfabriqués et systèmes|Prefabs e sistemas|プレハブとシステム|프리팹 및 시스템|预制体与系统
 Clothing & Accessories|Kleidung & Zubehör|Ropa y accesorios|Vêtements et accessoires|Roupas e acessórios|衣装・アクセサリー|의상 및 액세서리|服装与配饰
 Materials & Textures|Materialien & Texturen|Materiales y texturas|Matériaux et textures|Materiais e texturas|マテリアル・テクスチャ|머티리얼 및 텍스처|材质与纹理
 Animations|Animationen|Animaciones|Animations|Animações|アニメーション|애니메이션|动画
@@ -104,8 +104,9 @@ Purchases & Licensing|Käufe & Lizenzen|Compras y licencias|Achats et licences|C
 References|Verweise|Referencias|Références|Referências|参照|참조|引用
 Files & Listings|Dateien & Einträge|Archivos y fichas|Fichiers et fiches|Arquivos e itens|ファイル・商品|파일 및 목록|文件与条目
 Product|Produkt|Producto|Produit|Produto|商品名|제품|商品
-Main creator|Hauptautor|Creador principal|Créateur principal|Criador principal|主な作者|주 제작자|主创作者
-Sort title|Sortiertitel|Título de orden|Titre de tri|Título de ordenação|並べ替え名|정렬 제목|排序标题
+Title|Titel|Título|Titre|Título|タイトル|제목|标题
+Creators|Urheber|Creadores|Créateurs|Criadores|作者|제작자|创作者
+Sort Title|Sortiertitel|Título de orden|Titre de tri|Título de ordenação|並べ替え名|정렬 제목|排序标题
 Tags|Tags|Etiquetas|Étiquettes|Tags|タグ|태그|标签
 Categories & Tags|Kategorien & Tags|Categorías y etiquetas|Catégories et étiquettes|Categorias e tags|カテゴリ・タグ|카테고리 및 태그|分类与标签
 Custom tags|Eigene Tags|Etiquetas propias|Étiquettes perso.|Tags próprias|カスタムタグ|사용자 태그|自定义标签
@@ -128,8 +129,8 @@ Make Primary|Als Titelbild|Fijar portada|En couverture|Definir capa|メインに
 Unpin|Lösen|Desfijar|Détacher|Desafixar|固定解除|고정 해제|取消固定
 Remove|Entfernen|Quitar|Retirer|Remover|削除|제거|移除
 Crop|Zuschnitt|Recortar|Rogner|Cortar|切り抜き|자르기|裁剪
-Apply crop|Übernehmen|Aplicar recorte|Appliquer|Aplicar corte|適用|적용|应用裁剪
-Reset crop|Zurücksetzen|Restablecer|Réinitialiser|Redefinir|リセット|초기화|重置裁剪
+Apply|Übernehmen|Aplicar recorte|Appliquer|Aplicar corte|適用|적용|应用裁剪
+Reset|Zurücksetzen|Restablecer|Réinitialiser|Redefinir|リセット|초기화|重置裁剪
 Switch to Cropped|Zuschnitt anzeigen|Ver recorte|Voir le recadrage|Mostrar corte|切り抜きに切替|자른 이미지 보기|显示裁剪图
 Switch to Uncropped|Original anzeigen|Ver original|Voir l’original|Mostrar original|元の画像に切替|원본 보기|显示原图
 More from this creator|Mehr vom selben Autor|Más de este creador|Du même créateur|Mais deste criador|同じ作者の商品|이 제작자의 다른 제품|该作者的更多作品
@@ -158,7 +159,8 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
         public List<Root> roots = new();
         public string categories = "", tags = "";
         public int refreshMinutes = 10, cardSize = 215, imageSize = 320;
-        public bool list, sidebarRight;
+        public bool list, sidebarRight, autoTranslate;
+        public string translationUrl="http://127.0.0.1:5000/translate";
         public bool blurAdult=true, blurWarnings=true;
         public List<AliasRule> creatorAliases=new();
         public List<AliasRule> tagAliases=TagMap.DefaultRules();
@@ -167,10 +169,10 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
             foreach (var rule in creatorAliases)
                 if (!string.IsNullOrWhiteSpace(rule.preferred) && (Words.CI.Equals(rule.preferred.Trim(),name) ||
                     Words.Split(rule.aliases).Contains(name,Words.CI))) return rule.preferred.Trim();
-            return name;
+            return Words.Market(name);
         }
         public Limits limits = new();
-        [JsonIgnore] public string[] Categories => Words.Split("Avatars, Worlds, Prefabs, Clothing & Accessories, Shaders, Materials & Textures, Animations, Tools, Audio, Particles & Effects, Systems, Source Files, Miscellaneous," + categories).Select(Words.Category).Distinct(Words.CI).ToArray();
+        [JsonIgnore] public string[] Categories => Words.Split("Avatars, Worlds, Prefabs & Systems, Clothing & Accessories, Shaders, Materials & Textures, Animations, Tools, Audio, Particles & Effects, Source Files, Miscellaneous," + categories).Select(Words.Category).Distinct(Words.CI).ToArray();
         public void Validate()
         {
             if (roots.Any(r => r == null) || limits == null || creatorAliases.Any(r=>r==null)) throw new InvalidDataException();
@@ -244,7 +246,7 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
         readonly Dictionary<string,string> keys=new(Words.CI), names=new(Words.CI);
         public readonly List<string> conflicts=new();
         public string error {get;private set;}="";
-        static string Clean(string value)=>Words.Label(value).Trim();
+        static string Clean(string value)=>Words.Market(Words.Label(value).Trim());
         readonly Dictionary<string,string> custom=new(Words.CI);
         public TagMap(IEnumerable<AliasRule> rules,string definitions="")
         {
@@ -327,7 +329,7 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
             documentation = "", rankPC = "Unknown", rankAndroid = "Unknown", rankIOS = "Unknown",
             metrics = "", thumbnail = "", model = "", preferred = "", famId = "";
         public bool favorite, ignoreParent, requirementsReviewed, keepSeparate;
-        public bool skipAutoLinks;
+        public bool skipAutoLinks, hideListing;
         public List<string> covers=new();
         public List<ImageCrop> crops=new();
         public IEnumerable<string> Covers()=>covers.Prepend(thumbnail).Where(p=>!string.IsNullOrWhiteSpace(p) && !Images.Icon(p)).Distinct(Words.CI);
@@ -466,6 +468,7 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
 
     internal static class Words
     {
+        public static string Market(string name)=>CI.Equals(name,"VKet") || CI.Equals(name,"V-Ket") || CI.Equals(name,"Virtual Market")?"Virtual Market":name;
         public const string Wearables="Clothing & Accessories";
         public static string CustomTag(string value)
         {
@@ -503,6 +506,7 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
         {
             string label=Label(category).Trim();
             return label.ToLowerInvariant() switch {
+                "prefabs" or "systems" or "prefabs & systems"=>"Prefabs & Systems",
                 "clothing" or "accessories" or "clothing & accessories"=>Wearables,
                 "materials" or "textures" or "materials & textures"=>Surfaces,
                 "particles & effects"=>"Particles & Effects",

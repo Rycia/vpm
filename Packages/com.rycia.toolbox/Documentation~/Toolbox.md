@@ -220,6 +220,8 @@ Each file contains only a list of verified product links. One shared exact URL j
 
 Expand a supported store link. Copy the description as Markdown, click **Paste Markdown**, check **Preview**, then choose **Add to draft** and **Save**. For other fields, choose **Enter source details** and select a field. Dates use `YYYY-MM-DD`. Only save text you have permission to keep.
 
+To translate descriptions automatically, enable **Auto-translate descriptions** beside the language setting. This requires a running, keyless LibreTranslate service with language models installed. The default address is `http://127.0.0.1:5000/translate`. You can enter a trusted HTTPS endpoint instead. Opening a description sends its full text, including any links, to that service. Translation is off by default. **Show original** restores the original view, and **Copy Markdown** always copies the source. Translations are cached in memory only.
+
 **Basic Information > Description** also accepts Markdown directly. **Copy Markdown** copies the complete source even when the preview is shortened. The Unity preview shows common formatting such as headings, emphasis and lists. It displays link labels and image placeholders without loading remote files. For complex tables or nested formatting, check the source in **Edit text**. Gumroad rich text is converted to Markdown on refresh. Refresh older listings to retrieve formatting that earlier versions discarded.
 
 When two stores use identical wording with different formatting, expand **Compare store information > Description**. Use **Copy Markdown** for the preferred source or the store-specific copy button for an alternate format.
@@ -332,7 +334,7 @@ Expand **Information > Acquisition History** to preview images, open supported f
 
 ## Browser and product pages
 
-Search treats apostrophes as optional and matches `and` with `&`. Under **Basic Information**, leave **Sort title** blank for automatic sorting or enter your preferred key. For example, `2022 Summer Academy` sorts under S, `A Hat In Time` under H, and `[Free] [For VRChat] Halloween` under H. **Capitalize titles** and **Use & in titles** in library settings change display names only. Your filenames, saved names and matching rules stay intact.
+Search treats apostrophes as optional and matches `and` with `&`. Under **Basic Information**, leave **Sort Title** blank for automatic sorting or enter your preferred key. For example, `2022 Summer Academy` sorts under S, `A Hat In Time` under H, and `[Free] [For VRChat] Halloween` under H. **Capitalize titles** and **Use & in titles** in library settings change display names only. Your filenames, saved names and matching rules stay intact.
 
 The footer shows progress between the product count and project mode. Hover over shortened progress text to see the whole message. **Cancel** stops the current background work. The indexing summary clears ten seconds after queued checks finish. Warnings stay available separately.
 
@@ -346,7 +348,7 @@ The footer shows progress between the product count and project mode. Hover over
 
 In **Settings → Categories & Tags**, type a name and press Enter or type a comma. You can paste several comma-separated entries. Click **×** on a chip to remove it from the settings list. **Save** keeps any unfinished entry and applies the sorted list. Removing a definition leaves existing product assignments in place.
 
-Categories keep their capitalization. Custom tags use lowercase letters and numbers across languages. Apostrophes disappear and separators become spaces. For example, `Maned_Wolf's-lady` becomes `maned wolfs lady`. Matching ignores duplicate entries. In **Edit Mode → Basic Information**, expand **Choose manual tags** to apply your tags.
+Categories keep their capitalization. Custom tags use lowercase letters and numbers across languages. Apostrophes disappear and separators become spaces. For example, `Maned_Wolf's-lady` becomes `maned wolfs lady`. Matching ignores duplicate entries. In **Edit Mode → Basic Information**, search **Choose Manual Tags** to apply your tags.
 
 ## Filters, credits and content warnings
 
@@ -360,7 +362,11 @@ To find missing store links, open **Attributes** in the sidebar and click **Stor
 
 The strip below the sort controls keeps a fixed height. Click any active category or tag to remove only that choice. Use **more** for overflow. The sidebar's search includes licensing and permission tags. **Licensing** separates verification status, license type, usage notes, commercial use and public uploads. Record only known terms. Empty fields leave permission unspecified. The fair use label is a manual note. Original documents remain available under Information.
 
-In **Edit Mode > Basic Information**, set the main creator, then expand **Additional Creators & Contributors** to add named collaborators and optional roles. Existing comma-separated credits remain searchable. Saving in the editor converts the additional names into credit rows. The main creator determines automatic matches.
+In **Edit Mode > Basic Information**, type a name in **Creators** and press comma or Enter. Drag a name onto another to change the order. The first creator determines automatic matches. Press × to remove a credit. **Reset** beside **Title** restores the name derived from the folder or file group. Saving clears a redundant sort title.
+
+Right-click a card and choose **Hide product**, or select **Hidden** in Basic Information. Under **Visibility**, click **− Hidden** once to include hidden products or twice to see only those products. Right-click a hidden card and choose **Show product** to unhide it permanently. The filter returns to exclusion when Unity restarts. Content warnings still apply.
+
+**Prefabs & Systems** includes both older categories. Vket and V-Ket credits and event tags display as **Virtual Market**. Hover over a truncated card title to read it as it scrolls.
 
 **Mixed packages.** In **Edit Mode > Files & Listings**, expand a package and check **NSFW package**. After saving, the regular listing remains visible with a notice. Set **Content Warnings → NSFW** to neutral or positive to see, edit or unmark the restricted archive. A positive NSFW filter also finds products with a restricted variant. Keep shared covers and descriptions safe for the regular listing. The package flag applies to the archive, and does not classify a shared gallery or hide files in Windows Explorer.
 
@@ -402,7 +408,7 @@ In Settings, expand **Library Paths** and click a path to edit it. Use the arrow
 
 Use **Make Primary** on several images to rotate visible covers on search, filtering and refresh. **Unpin** returns an image to the gallery. The last explicitly chosen cover supplies the Windows folder icon.
 
-Choose **Crop** beside an image. Drag the preview or adjust the zoom, horizontal and vertical sliders. **Apply crop** stages the framing and **Save** stores it in the product sidecar. A blue border marks the active preview. **Switch to Uncropped** keeps the saved framing for later. **Reset crop** removes it. The original file and expanded image remain intact.
+Choose **Crop** beside an image. Drag the preview or adjust the zoom, horizontal and vertical sliders. **Apply** stages the framing. **Save** also applies an open crop before storing the product sidecar. A blue border marks the active preview. **Switch to Uncropped** keeps the saved framing for later. **Reset** removes it. The original file and expanded image remain intact.
 
 
 In **Edit Mode > Media**, the cover stays above the collapsible **Shown** and **Hidden** sections. Use **Preview size** to resize the previews. Drag the handle within a section or use the arrows. **Make Primary** reveals the image and pins it as the cover. Hiding a cover shows the next visible image.
@@ -474,6 +480,8 @@ Right-click a product card and choose **Check installation status**. To check ma
 
 ### Events and Furality Asset Manager
 
+Known Furality downloads link to the [account portal](https://furality.online/accounts). This shared address never groups unrelated packages into one product. Open the [Furality Asset License](https://furality.org/asset-license) from Purchases & Licensing to check the current terms.
+
 Use **Events** to filter by convention or series. A third-party outfit named Furality Ultra matches both event tags. **Available From > Furality** identifies the source separately. You can also add event tags manually in Basic Information.
 
 1. Open an event product and select **Get Furality Asset Manager** if needed. Import the [official installer](https://furality.org/ultra/assets) yourself and sign in through **Open FAM**. The SDK is optional.
@@ -498,7 +506,7 @@ Import, Reinstall and Update always inspect the source again and compare it with
 | No cards after a scan | Choose **Clear filters**, then change **Auto** to **All**. Check that the path is enabled, writable and recursive. Choose a local folder outside Unity projects. The scanner skips drive roots, links and junctions. |
 | Deeply nested files are missing or unreadable | Try a shorter library path such as `D:\Library`. Long paths can cause file errors in some Windows and Unity setups. Move each whole product folder with its sidecar, update the library path and refresh. |
 | One product has no import button | Check that you extracted the seller’s ZIP and kept the actual `.unitypackage`. Check **Exclude** patterns and click **Rescan**. |
-| Products are combined unexpectedly | Check **Main creator** and the product title. For matching titles from the same creator, see [Grouping and paths](#grouping-and-paths). If several unrelated files share a product folder, use **Files & Listings** or organize them in separate product folders. |
+| Products are combined unexpectedly | Check the first name in **Creators** and the product title. For matching titles from the same creator, see [Grouping and paths](#grouping-and-paths). If several unrelated files share a product folder, use **Files & Listings** or organize them in separate product folders. |
 | A known installation says **Not installed** | Unchecked cards start with this label. Run **Check installation**. For a moved copy, set **Installation folders** to its specific folder under this project’s `Assets` and check again. |
 | **Installed but modified** | Expand **File comparison**. Back up local work before reinstalling. A different release or Unity rewriting a file can also cause this result. |
 | A store lookup is unavailable | Check that the link is under **Product** in References, then verify the public URL and which account owns the listing. For a purchase from another seller, use **Enter source details**. If Windows cannot unlock your own credential, re-enter it in settings and save. |

@@ -11,7 +11,7 @@ SITE = ROOT / "site"
 DATABASE = ROOT / "database"
 HASH = re.compile("[0-9a-f]{64}")
 PRODUCT = re.compile(
-    r"https://(?:www\.vrcarena\.com/assets/[\w.-]+|(?:github|jinxxy)\.com/[\w.-]+/[\w.-]+"
+    r"https://(?:furality\.online/accounts|www\.vrcarena\.com/assets/[\w.-]+|(?:github|jinxxy)\.com/[\w.-]+/[\w.-]+"
     r"|rycia-soulblight\.net/shop/[\w-]+|www\.artbyneffertity\.com/store/(?:vr/)?[\w.-]+"
     r"|booth\.pm/items/[0-9]{1,18}|(?:[\w-]+\.)?gumroad\.com/l/[\w.-]+"
     r"|allvrc\.com/products/[\w.-]+|nexyy\.com/[\w.-]+/[\w.-]+"
@@ -49,10 +49,12 @@ def read_records(sync=False):
             raise ValueError(f"Invalid or duplicate public link in {key}")
         records[key] = row
     # Union overlapping page sets transitively, preserving case-sensitive product paths.
+    portal = "https://furality.online/accounts"
     by_url = {}
     for key, row in records.items():
         for url in row["links"]:
-            by_url.setdefault(url, []).append(key)
+            if url != portal:
+                by_url.setdefault(url, []).append(key)
     visited = set()
     changes = {}
     for start in records:
@@ -67,7 +69,7 @@ def read_records(sync=False):
             for url in records[key]["links"]:
                 if url not in pages:
                     pages.add(url)
-                    pending.extend(by_url[url])
+                    pending.extend(by_url.get(url, ()))
         visited.update(members)
         if len(pages) > 12 or len(set(map(str.lower, pages))) != len(pages):
             raise ValueError(f"Review conflicting product links for {start}")
@@ -99,7 +101,7 @@ def write_directory(destination):
     # The 1.5 reader rejects an entire response if a single provider is unknown.
     legacy = {}
     for key, row in records.items():
-        urls = [u for u in row["links"] if not u.startswith(("https://www.vrcarena.com/", "https://github.com/", "https://allvrc.com/", "https://nexyy.com/"))]
+        urls = [u for u in row["links"] if not u.startswith(("https://www.vrcarena.com/", "https://github.com/", "https://allvrc.com/", "https://nexyy.com/", "https://furality.online/"))]
         if urls:
             legacy[key] = urls
     payload = json.dumps(legacy, separators=(",", ":")).encode("ascii")

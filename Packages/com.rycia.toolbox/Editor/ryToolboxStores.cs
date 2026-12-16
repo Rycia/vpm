@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using static Rycia.Toolbox.Words;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,7 +44,7 @@ namespace Rycia.Toolbox
         void Credential(string title,ref string input,ref string stored)
         {
             using var row=new EditorGUILayout.HorizontalScope();
-            input=EditorGUILayout.PasswordField(Tip(title,"Paste to replace. Save settings to apply."),input??"");
+            input=ryToolbox.Hint(EditorGUILayout.PasswordField(Tip(title,"Paste to replace. Save settings to apply."),input??""),EditorGUIUtility.labelWidth);
             if (stored!="" && Button("Clear saved","Remove this credential when settings are saved.",90))
             { input=stored=""; Changed(); }
         }
@@ -235,7 +236,7 @@ namespace Rycia.Toolbox
                 Text("Use only information you have permission to save. Dates use YYYY-MM-DD.");
                 manualField=EditorGUILayout.Popup("Source field",manualField,Metadata.Editable);
                 if (Metadata.Editable[manualField]==Metadata.Description) EditDescription(ref manualValue,"source");
-                else manualValue=EditorGUILayout.TextArea(manualValue,EditorStyles.textArea,GUILayout.MinHeight(65));
+                else manualValue=ryToolbox.Hint(EditorGUILayout.TextArea(manualValue,EditorStyles.textArea,GUILayout.MinHeight(65)));
                 using var row=new EditorGUILayout.HorizontalScope();
                 using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(manualValue)))
                     if (Button("Add to draft"))
@@ -323,11 +324,54 @@ namespace Rycia.Toolbox
                 if (Button("Copy Markdown","Copy the complete description with its original formatting.",110)) EditorGUIUtility.systemCopyBuffer=value;
             }
             if (preview) Markdown(value);
-            else value=EditorGUILayout.TextArea(value??"",new GUIStyle(EditorStyles.textArea){wordWrap=true,richText=false},GUILayout.MinHeight(68));
+            else value=ryToolbox.Hint(EditorGUILayout.TextArea(value??"",new GUIStyle(EditorStyles.textArea){wordWrap=true,richText=false},GUILayout.MinHeight(68)));
+        }
+        readonly Dictionary<string,Task<string>> translations=new();
+        readonly HashSet<string> originals=new();
+        readonly HashSet<Task<string>> waitingTranslations=new();
+        string Translated(string value)
+        {
+            if (!settings.autoTranslate || Editing) return value;
+            if (!StoreClient.TranslationEndpoint(settings.translationUrl,out var endpoint) || value.Length>32000)
+            {
+                Text(value.Length>32000?"Description exceeds the translation limit.":"Check the translation URL in Settings.");
+                return value;
+            }
+            string language=ToolboxLanguage.Codes[uiLanguage+1];
+            string key=Store.Hash(endpoint.AbsoluteUri+"\n"+language+"\n"+value);
+            if (!translations.TryGetValue(key,out var task))
+            {
+                if (translations.Count>=48)
+                {
+                    var done=translations.FirstOrDefault(x=>x.Value.IsCompleted).Key;
+                    if (done==null) return value;
+                    translations.Remove(done); originals.Remove(done);
+                }
+                translations[key]=task=StoreClient.TranslateDescription(endpoint,value,language);
+            }
+            if (!task.IsCompleted || waitingTranslations.Contains(task))
+            {
+                waitingTranslations.Add(task);
+                GUILayout.Label("Translating…",EditorStyles.miniLabel);
+                return value;
+            }
+            bool original=originals.Contains(key);
+            bool failed=task.IsFaulted || task.IsCanceled || string.IsNullOrWhiteSpace(task.Result);
+            using var row=new EditorGUILayout.HorizontalScope();
+            GUILayout.Label(failed?"Translation unavailable":original?"Original":"Auto-translated · "+language,EditorStyles.miniLabel);
+            if (Button(failed?"Retry":original?"Show translation":"Show original","The original Markdown stays unchanged.",125))
+            {
+                if (failed) translations.Remove(key);
+                else if (original) originals.Remove(key); else originals.Add(key);
+                GUIUtility.ExitGUI();
+            }
+            return failed || original?value:task.Result;
         }
         void DescriptionView(string value,string id)
         {
             if (string.IsNullOrWhiteSpace(value)) return;
+            var source=value;
+            value=Translated(value);
             bool full=value.Length<=550 || folds.Contains("full"+id);
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -337,7 +381,7 @@ namespace Rycia.Toolbox
                     GUIUtility.ExitGUI();
                 }
                 GUILayout.FlexibleSpace();
-                if (Button("Copy Markdown","Copy the full source, including links and formatting.",110)) EditorGUIUtility.systemCopyBuffer=value;
+                if (Button("Copy Markdown","Copy the full source, including links and formatting.",110)) EditorGUIUtility.systemCopyBuffer=source;
             }
             Markdown(full?value:value.Substring(0,550)+"…");
         }

@@ -14,11 +14,22 @@ namespace Rycia.Toolbox
         readonly HashSet<Key> revealed=new();
         readonly HashSet<string> split=new(CI);
         int editTab;
-        static void Field(string label,ref string value,string help="") => value=EditorGUILayout.TextField(Tip(label,First(help,Help(label))),value??"");
+        internal static string Hint(string value,float offset=0,string example="Type here…")
+        {
+            if (Event.current.type==EventType.Repaint && string.IsNullOrEmpty(value))
+            {
+                var rect=GUILayoutUtility.GetLastRect();
+                rect.xMin+=offset+5; rect.height=EditorGUIUtility.singleLineHeight;
+                if (rect.width>12) GUI.Label(rect,example,new GUIStyle(EditorStyles.centeredGreyMiniLabel){alignment=TextAnchor.MiddleLeft,clipping=TextClipping.Clip});
+            }
+            return value;
+        }
+        static void Field(string label,ref string value,string help="") =>
+            value=Hint(EditorGUILayout.TextField(Tip(label,First(help,Help(label))),value??""),EditorGUIUtility.labelWidth);
         static void Area(string label,ref string value)
         {
             GUILayout.Label(Tip(label,Help(label)),EditorStyles.miniBoldLabel);
-            value=EditorGUILayout.TextArea(value??"",EditorStyles.textArea,GUILayout.MinHeight(50));
+            value=ryToolbox.Hint(EditorGUILayout.TextArea(value??"",EditorStyles.textArea,GUILayout.MinHeight(50)));
         }
         static void Pick(string label,ref string value,IEnumerable<string> items)
         {
@@ -33,7 +44,7 @@ namespace Rycia.Toolbox
         void SyncDirty()
         {
             if (!Editing) return;
-            if (!string.IsNullOrWhiteSpace(categoryEntry) || !string.IsNullOrWhiteSpace(tagEntry) ||
+            if (cropDraft!=null || !string.IsNullOrWhiteSpace(creatorInput) || !string.IsNullOrWhiteSpace(categoryEntry) || !string.IsNullOrWhiteSpace(tagEntry) ||
                 pendingImages.Count>0 || (manualLink!=null && !string.IsNullOrWhiteSpace(manualValue)) ||
                 !string.IsNullOrWhiteSpace(jinxxyInput+gumroadInput+itchInput) ||
                 (edit?.purchases.Any(p=>p.attachments.Any(a=>a.pending!=""))??false) || Snapshot()!=baseline)
@@ -54,8 +65,17 @@ namespace Rycia.Toolbox
             if (dirty && !EditorUtility.DisplayDialog(Title,"Discard unsaved changes?","Discard","Keep editing")) return false;
             EndEdit(); return true;
         }
+        static void DropFocus()
+        {
+            if (Event.current!=null) GUI.FocusControl(null);
+            GUIUtility.keyboardControl=0;
+            EditorGUIUtility.editingTextField=false;
+        }
         void EndEdit()
         {
+            DropFocus();
+            creatorInput=manualSearch="";
+            pressedMedia=lastMedia=null;
             hasUnsavedChanges=dirty=false;
             jinxxyInput=gumroadInput=itchInput=manualValue=imageAddress="";
             ClearDownloads();
@@ -84,6 +104,7 @@ namespace Rycia.Toolbox
             if (listing==null) return;
             if (page!=listing) Navigate(listing);
             viewer.Dispose();
+            DropFocus();
             reading.Clear(); primarySelected=false; editingPart=part; edit=Store.Copy(part.data);
             edit.category=Category(edit.category);
             foreach (var legacy in edit.SplitCreators().Skip(1))
@@ -132,6 +153,10 @@ namespace Rycia.Toolbox
                 EndEdit(); Refresh(); return true;
             }
             if (edit==null) return true;
+            ApplyCropDraft();
+            AddCreators(creatorInput);
+            creatorInput="";
+            if ((edit.sortTitle??"").Trim()==(edit.name??"").Trim()) edit.sortTitle="";
             edit.relations.RemoveAll(r=>r.id=="");
             Titles.Unique(edit.relations);
             if (!PrepareLinks(edit)) return false;
@@ -154,6 +179,13 @@ namespace Rycia.Toolbox
             var s=preferences;
             int language=Math.Max(0,Array.IndexOf(ToolboxLanguage.Codes,s.language));
             s.language=ToolboxLanguage.Codes[EditorGUILayout.Popup(Tr("Language"),language,ToolboxLanguage.Names)];
+            s.autoTranslate=EditorGUILayout.ToggleLeft("Auto-translate descriptions into the Toolbox language",s.autoTranslate);
+            if (s.autoTranslate)
+            {
+                Field("LibreTranslate URL",ref s.translationUrl,"Keyless LibreTranslate /translate endpoint. HTTP is allowed only on this computer.");
+                Text("Opening a description sends its full text to this service. Use a trusted server. The default needs LibreTranslate running locally.");
+                if (!StoreClient.TranslationEndpoint(s.translationUrl,out _)) Text("Use HTTPS or a local HTTP endpoint without credentials or query parameters.");
+            }
             Heading("Shared Library");
             Text(Store.Config);
             BatchSettings();
@@ -264,7 +296,7 @@ namespace Rycia.Toolbox
             int next=GUILayout.SelectionGrid(editTab,sections.Select(Tr).ToArray(),position.width>=890?sections.Length:position.width>=485?3:2,EditorStyles.miniButton);
             if (next!=editTab)
             {
-                editTab=next; scroll=Vector2.zero; revealed.Clear(); GUI.FocusControl(null); GUIUtility.ExitGUI();
+                editTab=next; scroll=Vector2.zero; revealed.Clear(); DropFocus(); GUIUtility.ExitGUI();
             }
         }
         void Pair(Action left,Action right)
@@ -281,53 +313,133 @@ namespace Rycia.Toolbox
             }
             finally { EditorGUIUtility.labelWidth=previous; }
         }
+        string manualSearch="",creatorInput="";
+        void Chips(string[] labels,float extra,Action<int,Rect> draw)
+        {
+            if (labels.Length==0) { Text("No matches"); return; }
+            var widths=labels.Select(t=>EditorStyles.miniButton.CalcSize(new GUIContent(t)).x+extra).ToArray();
+            var cells=ProductLayout.Tags(widths,Mathf.Max(80,position.width-45),true,out _,false);
+            float h=25*(cells.Last().line+1);
+            var area=GUILayoutUtility.GetRect(0,10000,h,h,GUILayout.ExpandWidth(true));
+            for (int i=0;i<cells.Count;i++)
+            {
+                var c=cells[i];
+                draw(i,new Rect(area.x+c.x,area.y+25*c.line,c.width,22));
+            }
+        }
+        void TagButtons(Product d,string[] choices,bool warnings)
+        {
+            var map=catalog.tagMap;
+            var labels=choices.Select(t=>warnings?t:map.Display(t)).ToArray();
+            var tags=Split(d.tags).ToList();
+            Chips(labels,10,(i,r)=>{
+                string tag=choices[i];
+                bool Matches(string value)=>CI.Equals(warnings?value:map.Key(value),tag);
+                bool active=tags.Any(Matches);
+                if (GUI.Toggle(r,active,Tip(labels[i],warnings?Filter.WarningText(tag):"Toggle "+labels[i]),EditorStyles.miniButton)==active) return;
+                if (active) tags.RemoveAll(Matches); else tags.Add(tag);
+                d.tags=string.Join(", ",tags); DropFocus(); Changed(); GUIUtility.ExitGUI();
+            });
+        }
+        void AddCreators(string text)
+        {
+            foreach (var name in Split(text))
+            {
+                if (edit.Credits().Contains(name,CI)) continue;
+                if (edit.MainCreator=="") edit.creators=name;
+                else edit.contributors.Add(new Credit{name=name,role="Creator"});
+            }
+        }
+        void CreatorEditor(Product d)
+        {
+            var e=Event.current;
+            string key="Creators."+d.id;
+            GUI.SetNextControlName(key);
+            bool enter=e.type==EventType.KeyDown && e.keyCode==KeyCode.Return && GUI.GetNameOfFocusedControl()==key && Input.compositionString=="";
+            if (enter) e.Use();
+            creatorInput=Hint(EditorGUILayout.TextField(Tip("Creators","First credit is the main creator. Drag names to reorder."),creatorInput),
+                EditorGUIUtility.labelWidth,"Add a creator with comma or Enter…").Replace('，',',').Replace('、',',');
+            int cut=enter?creatorInput.Length:creatorInput.LastIndexOf(',');
+            if (cut>=0)
+            {
+                AddCreators(creatorInput.Substring(0,cut));
+                creatorInput=enter?"":creatorInput.Substring(cut+1);
+                DropFocus(); EditorGUI.FocusTextInControl(key); Changed(); GUIUtility.ExitGUI();
+            }
+            var names=d.Credits().ToList();
+            if (names.Count==0) return;
+            void SaveOrder()
+            {
+                var old=d.contributors;
+                d.creators=names.FirstOrDefault()??"";
+                d.contributors=names.Skip(1).Select(n=>old.FirstOrDefault(c=>CI.Equals(c.name,n))??new Credit{name=n,role="Creator"}).ToList();
+                // A promoted contributor can still have a specific credit such as rigging.
+                d.contributors.AddRange(old.Where(c=>CI.Equals(c.name,d.creators) && c.role!="" && c.role!="Creator"));
+                DropFocus(); Changed(); GUIUtility.ExitGUI();
+            }
+            Chips(names.ToArray(),39,(i,r)=>{
+                string name=names[i];
+                var grip=new Rect(r.x,r.y,r.width-20,r.height);
+                GUI.Box(grip,Tip("≡  "+name,i==0?"Main creator":"Drag onto another name to reorder"),EditorStyles.miniButtonLeft);
+                if (GUI.Button(new Rect(grip.xMax,r.y,20,r.height),"×",EditorStyles.miniButtonRight))
+                { names.RemoveAt(i); SaveOrder(); }
+                EditorGUIUtility.AddCursorRect(grip,MouseCursor.Pan);
+                if (!grip.Contains(e.mousePosition)) return;
+                if (e.type==EventType.MouseDown && e.button==0)
+                {
+                    DragAndDrop.PrepareStartDrag(); DragAndDrop.SetGenericData(key,name);
+                    DragAndDrop.StartDrag(name); e.Use();
+                }
+                if ((e.type==EventType.DragUpdated || e.type==EventType.DragPerform) &&
+                    DragAndDrop.GetGenericData(key) is string from && names.Contains(from))
+                {
+                    DragAndDrop.visualMode=DragAndDropVisualMode.Move;
+                    if (e.type==EventType.DragPerform)
+                    { DragAndDrop.AcceptDrag(); e.Use(); names.Remove(from); names.Insert(i,from); SaveOrder(); }
+                    else e.Use();
+                }
+            });
+        }
         void EditGUI()
         {
             var d=edit;
             switch (editTab)
             {
                 case 0:
-                    GUILayout.Space(5);
-                    Pair(()=>Field("Product",ref d.name),()=>Field("Main creator",ref d.creators,"Primary credit used to match listings. Add collaborators separately below."));
-                    Field("Sort title",ref d.sortTitle,"Leave blank to sort automatically. Leading dates, A and The move to the end.");
-                    if (string.IsNullOrWhiteSpace(d.sortTitle) && Titles.Sort(d.name)!=d.name)
-                        GUILayout.Label("Automatic sort   ·   "+Titles.Sort(d.name),EditorStyles.miniLabel);
-                    if (Fold("credits","Additional Creators & Contributors  ("+d.contributors.Count+")"))
-                        Rows(d.contributors,"Credits",credit=>{
-                            Field("Name",ref credit.name,"Searchable contributor or co-creator name. Leave blank to omit.");
-                            Field("Role",ref credit.role,"Optional credit, for example Creator, Textures, Rigging or Port.");
-                        });
+                    Heading("Basic Information");
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        GUI.SetNextControlName("title."+d.id);
+                        Field("Title",ref d.name);
+                        if (Button("Reset","Restore the title from the source folder or file name.",60))
+                        { DropFocus(); d.name=Scanner.ResetTitle(editingPart); Changed(); GUIUtility.ExitGUI(); }
+                    }
+                    Field("Sort Title",ref d.sortTitle,"Leave blank for automatic sorting. Leading dates, A and The move to the end.");
+                    CreatorEditor(d);
                     Pair(()=>Pick("Category",ref d.category,new[]{""}.Concat(settings.Categories)),
                          ()=>Pick("Compatibility",ref d.compatibility,new[]{""}.Concat(Filter.Compatibility)));
                     if (d.category=="" || d.compatibility=="") Text("Library defaults   ·   "+Category(editingPart.category)+"   ·   "+SDK(editingPart.compatibility));
                     Pair(()=>Field("Version",ref d.version),()=>d.favorite=EditorGUILayout.Toggle(Tip("Favorite","Show this product in Favorites across projects."),d.favorite));
+                    d.hideListing=EditorGUILayout.Toggle(Tip("Hidden","Exclude this listing by default. Reveal it with Visibility → Hidden."),d.hideListing);
                     EditDescription(ref d.description,"local");
                     Heading("Tags");
                     Field("Manual tags",ref d.tags,"Separate tags with commas. Settings → Tag Aliases groups equivalent names without changing these spellings.");
                     Field("Suppress tags",ref d.suppressed,"Hide inherited or detected tags, e.g. AudioLink, PC");
                     Heading(Filter.Content);
-                    foreach (string warning in Filter.Warnings)
-                        ToggleTag(ref d.tags,warning,Filter.WarningText(warning)+" Applies to the entire merged product.");
-                    if (Fold("tagpicker","Choose manual tags"))
-                    {
-                        var map=catalog.tagMap;
-                        foreach (var group in Filter.Groups(settings,map).Where(g=>g.Key is "Custom" or "Events" or "Features" or "Platforms" or "Rendering" or "Library"))
-                            foreach (string tag in group.Value)
-                            {
-                                if (group.Key=="Library" && tag==Filter.StoreLinks) continue;
-                                var tags=Split(d.tags).ToList();
-                                bool Matches(string text)=>CI.Equals(map.Key(text),tag);
-                                bool has=tags.Any(Matches);
-                                if (EditorGUILayout.ToggleLeft(map.Display(tag),has)!=has)
-                                { if (has) tags.RemoveAll(Matches); else tags.Add(tag); d.tags=string.Join(", ",tags); }
-                            }
-                    }
-                    if (Fold("dates","Release Dates"))
+                    TagButtons(d,Filter.Warnings,true);
+                    Heading("Choose Manual Tags");
+                    manualSearch=Hint(EditorGUILayout.TextField(manualSearch,EditorStyles.toolbarSearchField),15,"Search tags…");
+                    var map=catalog.tagMap;
+                    var available=Filter.Groups(settings,map).Where(g=>g.Key is "Custom" or "Events" or "Features" or "Platforms" or "Rendering" or "Library")
+                        .SelectMany(g=>g.Value).Where(t=>t!=Filter.StoreLinks && !Filter.Warnings.Contains(t,CI))
+                        .Distinct(CI).Where(t=>map.Display(t).IndexOf(manualSearch,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+                    TagButtons(d,available,false);
+                    Heading("Release Dates");
                     {
                         Pair(()=>DateField("Released",ref d.release),()=>DateField("Updated",ref d.updated));
                         DateField("Added",ref d.added);
                     }
-                    if (Fold("ranks","Performance"))
+                    Heading("Performance");
                     {
                         if (First(d.category,editingPart.category)=="Avatars")
                         {
@@ -337,7 +449,7 @@ namespace Rycia.Toolbox
                         }
                         Area("Performance metrics",ref d.metrics);
                     }
-                    if (Fold("notes","Documentation & Private Notes"))
+                    Heading("Documentation & Private Notes");
                         Pair(()=>Area("Documentation",ref d.documentation),()=>Area("Private notes",ref d.notes));
                     break;
                 case 1: EditMedia(); break;
@@ -346,6 +458,7 @@ namespace Rycia.Toolbox
                     Pick("Status",ref d.license,new[]{"Auto"}.Concat(Filter.Licenses));
                     LicenseFields(d);
                     Field("Terms URL",ref d.licenseUrl);
+                    if (RyciaShop.Furality(d)) LinkButton(RyciaShop.FuralityLicense,RyciaShop.FuralityTerms);
                     if (RyciaShop.LicenseName(d)==RyciaShop.License && d.licenseUrl=="")
                         LinkButton("Default · Rycia's License · Latest personal terms",RyciaShop.Terms);
                     Area("Recorded terms",ref d.terms); Area("Your licensing notes",ref d.licenseNotes);
@@ -497,7 +610,7 @@ namespace Rycia.Toolbox
         void OnGUI()
         {
             if (items==null) { Close(); return; }
-            var next=EditorGUILayout.TextField(query,EditorStyles.toolbarSearchField);
+            var next=ryToolbox.Hint(EditorGUILayout.TextField(query,EditorStyles.toolbarSearchField),15,"Search…");
             if (next!=query) { query=next; FindMatches(); }
             if (matches.Length==0) { GUILayout.Label("No matches",EditorStyles.centeredGreyMiniLabel); return; }
             var bounds=GUILayoutUtility.GetRect(0,10000,0,10000,GUILayout.ExpandHeight(true),GUILayout.ExpandWidth(true));
