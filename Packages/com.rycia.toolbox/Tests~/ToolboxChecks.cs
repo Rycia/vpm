@@ -175,25 +175,38 @@ namespace Rycia.Toolbox
             Expect(new[]{"https://jinxxy.com.bad.test/S/P","https://gumroad.com@bad.test/l/s","ftp://shop.booth.pm/items/1","https://shop.gumroad.com:8443/l/p","https://booth.pm/items/1%2f2"}
                 .All(u=>StoreLink.Read(new Link {url=u})==null) && StoreLink.Read(new Link {url=j.url,type="Other"})==null,"Reject unsupported URLs, ports and non-product links");
             string secret=Guid.NewGuid().ToString("N");
-            var google=Store.Parse<Settings>("{\"translationUrl\":\"https://example.org\",\"autoTranslate\":true}");
-            Expect(google.googleProtected=="" && !Store.Json(google).Contains("translationUrl") && !Store.Json(google).Contains("autoTranslate"),"Old endpoint retired without enabling Google");
-            google.googleProtected=StoreCredentials.Seal(secret);
-            Expect(!Store.Json(google).Contains(secret),"Google key encrypted");
-            google.file=Path.Combine(dir,"wrong-google-config.json");
-            try { Store.Save(google); } catch (InvalidDataException) {}
-            Expect(!File.Exists(google.file),"Google key restricted to user config");
+            var prefs=Store.Parse<Settings>("{\"googleProtected\":\"retired\",\"autoTranslate\":true}");
+            Expect(!prefs.translateDescriptions && !Store.Json(prefs).Contains("retired"),"MyMemory requires opt-in and drops retired keys");
+            string email="person+toolbox@example.org";
+            prefs.translationEmailProtected=StoreCredentials.Seal(email);
+            Expect(!Store.Json(prefs).Contains(email) && StoreCredentials.Open(Store.Copy(prefs).translationEmailProtected)==email,"MyMemory email encrypted");
+            Expect(MyMemory.ValidEmail(email) && !MyMemory.ValidEmail("bad address") && MyMemory.Limit(true)==50000 && MyMemory.Limit(false)==5000,"MyMemory email validation and character tiers");
+            var unicodeSample=string.Concat(Enumerable.Repeat("こんにちは。👋 Bonjour\n",90));
+            var chunks=MyMemory.Segments(unicodeSample).ToArray();
+            Expect(chunks.Length>1 && string.Concat(chunks)==unicodeSample && chunks.All(c=>Encoding.UTF8.GetByteCount(c)<=500 && !char.IsHighSurrogate(c.Last())),"MyMemory Unicode segments");
+            string folder=Path.Combine(dir,"translations");
             int sent=0;
-            var translation=new StoreStub {send=req=>{
-                sent++;
-                var json=Newtonsoft.Json.Linq.JObject.Parse(req.Content.ReadAsStringAsync().Result);
-                if (req.Method.Method!="POST" || req.RequestUri.AbsoluteUri!="https://translation.googleapis.com/language/translate/v2" ||
-                    req.Headers.GetValues("X-Goog-Api-Key").Single()!=secret || json["source"]!=null ||
-                    (string)json["target"]!="en" || (string)json["format"]!="text" || (string)json["q"]!="こんにちは") throw new Exception();
-                return "{\"data\":{\"translations\":[{\"translatedText\":\"Hello\"}]}}";
-            }};
-            Expect(StoreClient.TranslateDescription("","こんにちは","en",translation).Result==null && sent==0,"No translation without key");
-            Expect(StoreClient.TranslateDescription(google.googleProtected,"こんにちは","en",translation).Result=="Hello" && sent==1,"Google translation uses fixed endpoint and language detection");
-            Expect(StoreClient.TranslateDescription(google.googleProtected,"test","en",new StoreStub{send=_=>null}).Result==null,"Google failure preserves source");
+            MyMemory.Result Translate(string q,string lang="en",string address="")=>
+                MyMemory.Translate(folder,address,q,lang,CancellationToken.None,new StoreStub{send=req=>{
+                    sent++;
+                    var uri=req.RequestUri;
+                    if (uri.Host!="api.mymemory.translated.net" || uri.AbsolutePath!="/get" || req.Method.Method!="GET" ||
+                        !uri.Query.Contains("autodetect%7C"+lang) || uri.Query.Contains("&de=")!=(address!="") ||
+                        (address!="" && !uri.Query.Contains(Uri.EscapeDataString(email)))) throw new Exception();
+                    if (q=="pause") return "{\"responseStatus\":429,\"quotaFinished\":true}";
+                    if (q=="same") return "{\"responseStatus\":\"403\",\"responseDetails\":\"PLEASE SELECT TWO DISTINCT LANGUAGES\"}";
+                    return "{\"responseStatus\":200,\"responseData\":{\"translatedText\":\"Hello\"}}";
+                }});
+            Expect(Translate("こんにちは").text=="Hello" && Translate("こんにちは").text=="Hello" && sent==1,"MyMemory disk cache avoids a second request");
+            Expect(Translate("こんにちは","de").text=="Hello" && Translate("さようなら").text=="Hello" && sent==3,"MyMemory target and text invalidate cache");
+            Expect(Translate("same").text=="same" && Translate("same").text=="same" && sent==4,"MyMemory same language preserves source");
+            Expect(Translate("pause").retry>DateTime.UtcNow && Translate("blocked").text==null && sent==5 && Translate("こんにちは").text=="Hello","MyMemory quota pauses requests but permits cache hits");
+            Expect(Translate("blocked","en",prefs.translationEmailProtected).text=="Hello" && sent==6,"MyMemory email tier sends encoded email only when enabled");
+            if (Environment.GetEnvironmentVariable("TOOLBOX_TRANSLATION_SMOKE")=="1")
+            {
+                var live=MyMemory.Translate(Path.Combine(dir,"live-translation"),"","これはアバター用の衣装です。","en",CancellationToken.None);
+                Expect(!string.IsNullOrWhiteSpace(live.text) && live.text.Contains("avatar"),"MyMemory live Japanese translation");
+            }
             var config=new Settings { jinxxyProtected=StoreCredentials.Seal(secret),gumroadProtected=StoreCredentials.Seal(secret+"g"),itchProtected=StoreCredentials.Seal(secret+"i") };
             Expect(!Store.Json(config).Contains(secret) && StoreCredentials.Open(Store.Copy(config).jinxxyProtected)==secret,"Windows user encryption survives config serialization");
             config.file=Path.Combine(dir,"alternate.json");

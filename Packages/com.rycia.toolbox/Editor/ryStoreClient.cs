@@ -327,42 +327,144 @@ namespace Rycia.Toolbox
         }
     }
 
-    internal sealed partial class StoreClient : IDisposable
+    internal static class MyMemory
     {
-        internal static async Task<string> TranslateDescription(string encryptedKey,string text,string language,HttpMessageHandler fixture=null)
+        internal sealed class Result
         {
-            if (string.IsNullOrWhiteSpace(encryptedKey) || string.IsNullOrWhiteSpace(text) || text.Length>32000) return null;
+            public string text, error;
+            public DateTime retry;
+        }
+        public static string Folder=>Path.Combine(Store.ProfileDirectory,"Translations");
+        public static int Limit(bool email)=>email?50000:5000;
+        public static bool ValidEmail(string email)
+        {
+            if (string.IsNullOrEmpty(email) || email.Length>254 || email.Any(c=>c<=32 || c>=127)) return false;
             try
             {
-                using var client=new HttpClient(fixture??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
-                    Timeout=TimeSpan.FromSeconds(25),MaxResponseContentBufferSize=512*1024};
-                client.DefaultRequestHeaders.Add("X-Goog-Api-Key",StoreCredentials.Open(encryptedKey));
-                var result=new StringBuilder();
-                // Bound JSON size even with escaped control characters. Prefer paragraph boundaries.
-                for (int start=0;start<text.Length;)
-                {
-                    int end=Math.Min(start+15000,text.Length);
-                    if (end<text.Length)
-                    {
-                        int split=text.LastIndexOfAny(new[]{'\n','。','.',' '},end-1,5000);
-                        if (split>=0) end=split+1;
-                        if (char.IsHighSurrogate(text[end-1])) end--;
-                    }
-                    var body=new JObject {["q"]=text.Substring(start,end-start),["target"]=language,["format"]="text"};
-                    using var content=new StringContent(body.ToString(Newtonsoft.Json.Formatting.None),Encoding.UTF8,"application/json");
-                    using var response=await client.PostAsync("https://translation.googleapis.com/language/translate/v2",content).ConfigureAwait(false);
-                    if (!response.IsSuccessStatusCode) return null;
-                    var json=await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    var translated=(string)Store.Parse<JObject>(json)?["data"]?["translations"]?[0]?["translatedText"];
-                    if (string.IsNullOrWhiteSpace(translated)) return null;
-                    result.Append(translated);
-                    start=end;
-                }
-                return result.ToString();
+                var address=new System.Net.Mail.MailAddress(email);
+                return address.Address==email && address.Host.Contains(".");
             }
-            catch { return null; }
+            catch (FormatException) { return false; }
+        }
+        // The API limits q to 500 UTF-8 bytes. Preserve whitespace around each request.
+        internal static IEnumerable<string> Segments(string text)
+        {
+            int start=0;
+            while (start<text.Length)
+            {
+                int end=start,stop=start,bytes=0;
+                while (end<text.Length)
+                {
+                    int size=char.IsSurrogatePair(text,end)?2:1;
+                    bytes+=Encoding.UTF8.GetByteCount(text,end,size);
+                    if (bytes>500) break;
+                    end+=size;
+                    if ("。！？.!?\n".Contains(text[end-1])) stop=end;
+                    else if (char.IsWhiteSpace(text[end-1]) && stop==start && bytes>=420) stop=end;
+                }
+                if (end<text.Length && stop>start) end=stop;
+                yield return text.Substring(start,end-start);
+                start=end;
+            }
         }
 
+        static string UsagePath(string folder,bool email)=>Path.Combine(folder,email?"email.json":"anonymous.json");
+        static JObject Usage(string path)
+        {
+            string today=DateTime.UtcNow.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+            if (File.Exists(path))
+            {
+                var old=Store.Parse<JObject>(Store.Read(path,4096));
+                if ((string)old["date"]==today) return old;
+            }
+            return new JObject {["date"]=today,["used"]=0,["paused"]=false};
+        }
+        public static string UsageLabel(bool email)
+        {
+            try
+            {
+                var usage=Usage(UsagePath(Folder,email));
+                return $"Requested today (UTC)   {(int)usage["used"]:N0} / {Limit(email):N0} characters"+((bool)usage["paused"]?"   ·   Paused":"");
+            }
+            catch { return "Usage unavailable"; }
+        }
+        static bool Reserve(string folder,bool email,int chars,bool pause=false)
+        {
+            var file=UsagePath(folder,email);
+            using var gate=new Mutex(false,@"Local\RyciaToolboxUsage"+Store.Hash(file));
+            try { if (!gate.WaitOne(2000)) throw new IOException(); }
+            catch (AbandonedMutexException) {}
+            try
+            {
+                var usage=Usage(file);
+                if (pause) usage["paused"]=true;
+                else
+                {
+                    int count=(int)usage["used"]+chars;
+                    if ((bool)usage["paused"] || count>Limit(email)) return false;
+                    usage["used"]=count;
+                }
+                Store.Atomic(file,Encoding.UTF8.GetBytes(Store.Json(usage)),File.Exists(file));
+                return true;
+            }
+            finally { gate.ReleaseMutex(); }
+        }
+        static readonly object queue=new();
+        static Result Paused()=>new Result{error="MyMemory daily limit · original shown",retry=DateTime.UtcNow.Date.AddDays(1)};
+        // Run on a worker. Serialize requests so another window can reuse completed segments.
+        internal static Result Translate(string folder,string protectedEmail,string text,string language,
+            CancellationToken token,HttpMessageHandler fixture=null)
+        {
+            try
+            {
+                lock (queue)
+                {
+                    token.ThrowIfCancellationRequested();
+                    Directory.CreateDirectory(folder);
+                    bool identified=!string.IsNullOrEmpty(protectedEmail);
+                    string email=identified?StoreCredentials.Open(protectedEmail):"";
+                    if (identified && !ValidEmail(email)) return new Result{error="Check the MyMemory email in Settings"};
+                    string suffix=identified?"&de="+Uri.EscapeDataString(email):"";
+                    using var client=new HttpClient(fixture??new StoreHttps(512*1024)){Timeout=TimeSpan.FromSeconds(25)};
+                    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+                    var output=new StringBuilder();
+                    foreach (var segment in Segments(text))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        string q=segment.Trim();
+                        if (!q.Any(char.IsLetter)) { output.Append(segment); continue; }
+                        string path=Path.Combine(folder,Store.Hash("v1\n"+language+"\n"+q)+".rycache");
+                        string translated=File.Exists(path)?Store.Read(path,128*1024):null;
+                        if (string.IsNullOrWhiteSpace(translated))
+                        {
+                            if (!Reserve(folder,identified,q.Length)) return Paused();
+                            string url="https://api.mymemory.translated.net/get?langpair=autodetect%7C"+Uri.EscapeDataString(language)+
+                                "&q="+Uri.EscapeDataString(q)+suffix;
+                            using var response=client.GetAsync(url,token).GetAwaiter().GetResult();
+                            JObject json=response.IsSuccessStatusCode?Store.Parse<JObject>(response.Content.ReadAsStringAsync().GetAwaiter().GetResult()):null;
+                            string status=(string)json?["responseStatus"];
+                            if ((int)response.StatusCode==429 || status=="429" || (bool?)json?["quotaFinished"]==true)
+                            {
+                                Reserve(folder,identified,0,true);
+                                return Paused();
+                            }
+                            if (status=="403" && (string)json["responseDetails"]=="PLEASE SELECT TWO DISTINCT LANGUAGES") translated=q;
+                            else if (status=="200") translated=(string)json["responseData"]?["translatedText"];
+                            if (string.IsNullOrWhiteSpace(translated)) throw new InvalidDataException();
+                            Store.Atomic(path,Encoding.UTF8.GetBytes(translated),File.Exists(path));
+                        }
+                        int offset=segment.Length-segment.TrimStart().Length;
+                        output.Append(segment,0,offset).Append(translated).Append(segment.Substring(offset+q.Length));
+                    }
+                    return new Result{text=output.ToString()};
+                }
+            }
+            catch { return new Result{error="MyMemory unavailable · original shown"}; }
+        }
+    }
+
+    internal sealed partial class StoreClient : IDisposable
+    {
         const string Jinxxy="https://api.creators.jinxxy.com/v1/", Gumroad="https://api.gumroad.com/v2/";
         readonly HttpClient http;
         readonly Settings settings;

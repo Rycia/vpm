@@ -145,7 +145,7 @@ namespace Rycia.Toolbox
             EditorApplication.projectChanged-=ProjectChanged;
             stop?.Cancel(); task=null; pendingImport=null; inspectionQueue.Clear(); checking=null;
             viewer.Dispose(); images.Dispose();
-            if (translationBadge!=null) DestroyImmediate(translationBadge);
+            ResetTranslations();
             if (prefsKey!=null) Remember();
         }
         void Remember()

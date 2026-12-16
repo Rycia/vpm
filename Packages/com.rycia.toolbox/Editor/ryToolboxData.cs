@@ -160,7 +160,9 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
         public string categories = "", tags = "";
         public int refreshMinutes = 10, cardSize = 215, imageSize = 320;
         public bool list, sidebarRight;
-        public string googleProtected="";
+        public bool translateDescriptions;
+        public string translationEmailProtected="";
+        [JsonProperty("googleProtected")] private string OldGoogleKey { set {} }
         // Consume obsolete settings without retaining the old endpoint in extension data.
         [JsonProperty("translationUrl")] private string OldEndpoint { set {} }
         [JsonProperty("autoTranslate")] private bool OldTranslationFlag { set {} }
@@ -629,7 +631,7 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
             if (record is Product product) product.Validate();
             if (record is Settings settings)
             {
-                if ((settings.jinxxyProtected != "" || settings.gumroadProtected != "" || settings.itchProtected != "" || settings.googleProtected != "") && record.file != Config) throw new InvalidDataException();
+                if ((settings.jinxxyProtected != "" || settings.gumroadProtected != "" || settings.itchProtected != "" || settings.translationEmailProtected != "") && record.file != Config) throw new InvalidDataException();
                 settings.Validate();
                 Directory.CreateDirectory(Path.GetDirectoryName(record.file));
             }

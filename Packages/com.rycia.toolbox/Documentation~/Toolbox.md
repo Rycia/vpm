@@ -222,13 +222,15 @@ Expand a supported store link. Copy the description as Markdown, click **Paste M
 
 ### Automatic description translation
 
-Google Translate powers optional description translation through the [Cloud Translation API](https://cloud.google.com/translate). No translation server is needed.
+Enable **Settings → Description Translation → Automatically translate descriptions with MyMemory**, then save. No account, billing setup, server or API key is needed. The target is your Toolbox language. This setting starts off so you can choose whether to share descriptions.
 
-1. Choose a Google Cloud project with billing enabled and [enable the Cloud Translation API](https://console.cloud.google.com/apis/library/translate.googleapis.com).
-2. [Create an API key](https://console.cloud.google.com/apis/credentials), restrict it to Cloud Translation API and set a quota to control spending. [Google pricing](https://cloud.google.com/translate/pricing) applies.
-3. Open **Settings → Description Translation**, paste the **Google API key** and save. The key is encrypted for your Windows account in the local config. Leave the field blank to keep it or choose **Clear saved** and save to stop translation.
+[MyMemory](https://mymemory.translated.net/doc/usagelimits.php) allows 5,000 characters per day anonymously or 50,000 with a valid contact email. Paste an address into **Optional email** and save for the higher allowance. The saved address is encrypted for your Windows account. Leave the field blank to keep it or choose **Clear saved** and save to return to anonymous requests.
 
-Opening a description sends its full text, including links, to Google. Google detects the source language and translates into the Toolbox language. **Show original** and **Copy Markdown** preserve the source. Translations stay in memory and may be requested again after the window closes or cached results expire.
+Opening a description sends uncached text, including links and any personal information in the description, and the optional email to MyMemory over HTTPS. Avoid enabling this for private descriptions. **Show original** and **Copy Markdown** preserve the source. Translation quality and Markdown formatting can vary.
+
+Toolbox saves translated segments under %LOCALAPPDATA%\Rycia\Toolbox\Translations on this PC. Reopening the same text in the same target language reuses the saved translation across projects and restarts. Editing a description requests only segments without matching cached text. Closing Toolbox and removing the .rycache files clears translations.
+
+The usage counter estimates characters requested on this PC since midnight UTC. MyMemory can enforce its own limits earlier. At the limit, cached translations still work and the original appears for unfinished descriptions. Toolbox can resume on the next UTC day.
 
 **Basic Information > Description** also accepts Markdown directly. **Copy Markdown** copies the complete source even when the preview is shortened. The Unity preview shows common formatting such as headings, emphasis and lists. It displays link labels and image placeholders without loading remote files. For complex tables or nested formatting, check the source in **Edit text**. Gumroad rich text is converted to Markdown on refresh. Refresh older listings to retrieve formatting that earlier versions discarded.
 
