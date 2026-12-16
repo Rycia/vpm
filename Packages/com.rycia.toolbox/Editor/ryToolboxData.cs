@@ -159,8 +159,11 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
         public List<Root> roots = new();
         public string categories = "", tags = "";
         public int refreshMinutes = 10, cardSize = 215, imageSize = 320;
-        public bool list, sidebarRight, autoTranslate;
-        public string translationUrl="http://127.0.0.1:5000/translate";
+        public bool list, sidebarRight;
+        public string googleProtected="";
+        // Consume obsolete settings without retaining the old endpoint in extension data.
+        [JsonProperty("translationUrl")] private string OldEndpoint { set {} }
+        [JsonProperty("autoTranslate")] private bool OldTranslationFlag { set {} }
         public bool blurAdult=true, blurWarnings=true;
         public List<AliasRule> creatorAliases=new();
         public List<AliasRule> tagAliases=TagMap.DefaultRules();
@@ -626,7 +629,7 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
             if (record is Product product) product.Validate();
             if (record is Settings settings)
             {
-                if ((settings.jinxxyProtected != "" || settings.gumroadProtected != "" || settings.itchProtected != "") && record.file != Config) throw new InvalidDataException();
+                if ((settings.jinxxyProtected != "" || settings.gumroadProtected != "" || settings.itchProtected != "" || settings.googleProtected != "") && record.file != Config) throw new InvalidDataException();
                 settings.Validate();
                 Directory.CreateDirectory(Path.GetDirectoryName(record.file));
             }

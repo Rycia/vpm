@@ -46,7 +46,7 @@ namespace Rycia.Toolbox
             if (!Editing) return;
             if (cropDraft!=null || !string.IsNullOrWhiteSpace(creatorInput) || !string.IsNullOrWhiteSpace(categoryEntry) || !string.IsNullOrWhiteSpace(tagEntry) ||
                 pendingImages.Count>0 || (manualLink!=null && !string.IsNullOrWhiteSpace(manualValue)) ||
-                !string.IsNullOrWhiteSpace(jinxxyInput+gumroadInput+itchInput) ||
+                !string.IsNullOrWhiteSpace(jinxxyInput+gumroadInput+itchInput+googleInput) ||
                 (edit?.purchases.Any(p=>p.attachments.Any(a=>a.pending!=""))??false) || Snapshot()!=baseline)
                 Changed();
             else hasUnsavedChanges=dirty=false;
@@ -77,7 +77,7 @@ namespace Rycia.Toolbox
             creatorInput=manualSearch="";
             pressedMedia=lastMedia=null;
             hasUnsavedChanges=dirty=false;
-            jinxxyInput=gumroadInput=itchInput=manualValue=imageAddress="";
+            googleInput=jinxxyInput=gumroadInput=itchInput=manualValue=imageAddress="";
             ClearDownloads();
             expandedEntries.Clear(); baseline=null;
             openLinks.Clear(); folds.Remove("previewTextsource"); folds.Remove("previewTextlocal"); markdownCache.Clear();
@@ -149,6 +149,8 @@ namespace Rycia.Toolbox
                 }
                 catch { Info("Choose distinct absolute local folders outside Unity projects. Drive roots and junctions are excluded."); return false; }
                 if (!SaveCredentials(preferences) || !TrySave(preferences)) return false;
+                if (settings.googleProtected!=preferences.googleProtected)
+                { translations.Clear(); originals.Clear(); waitingTranslations.Clear(); }
                 settings=preferences;
                 EndEdit(); Refresh(); return true;
             }
@@ -179,12 +181,14 @@ namespace Rycia.Toolbox
             var s=preferences;
             int language=Math.Max(0,Array.IndexOf(ToolboxLanguage.Codes,s.language));
             s.language=ToolboxLanguage.Codes[EditorGUILayout.Popup(Tr("Language"),language,ToolboxLanguage.Names)];
-            s.autoTranslate=EditorGUILayout.ToggleLeft("Auto-translate descriptions into the Toolbox language",s.autoTranslate);
-            if (s.autoTranslate)
+            Heading("Description Translation");
+            Text("Save a Google API key to automatically translate opened descriptions into the Toolbox language. Google receives the full description and may charge for usage. Clear the key to disable.");
+            Credential("Google API key",ref googleInput,ref s.googleProtected);
+            Text("Enable billing and the Cloud Translation API in Google Cloud. Create an API key restricted to that API and set a usage quota. The key is encrypted for your Windows account.");
+            using (new EditorGUILayout.HorizontalScope())
             {
-                Field("LibreTranslate URL",ref s.translationUrl,"Keyless LibreTranslate /translate endpoint. HTTP is allowed only on this computer.");
-                Text("Opening a description sends its full text to this service. Use a trusted server. The default needs LibreTranslate running locally.");
-                if (!StoreClient.TranslationEndpoint(s.translationUrl,out _)) Text("Use HTTPS or a local HTTP endpoint without credentials or query parameters.");
+                if (Button("Enable Cloud Translation API")) Application.OpenURL("https://console.cloud.google.com/apis/library/translate.googleapis.com");
+                if (Button("Create API key")) Application.OpenURL("https://console.cloud.google.com/apis/credentials");
             }
             Heading("Shared Library");
             Text(Store.Config);

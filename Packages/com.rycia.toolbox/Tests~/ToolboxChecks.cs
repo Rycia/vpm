@@ -175,6 +175,25 @@ namespace Rycia.Toolbox
             Expect(new[]{"https://jinxxy.com.bad.test/S/P","https://gumroad.com@bad.test/l/s","ftp://shop.booth.pm/items/1","https://shop.gumroad.com:8443/l/p","https://booth.pm/items/1%2f2"}
                 .All(u=>StoreLink.Read(new Link {url=u})==null) && StoreLink.Read(new Link {url=j.url,type="Other"})==null,"Reject unsupported URLs, ports and non-product links");
             string secret=Guid.NewGuid().ToString("N");
+            var google=Store.Parse<Settings>("{\"translationUrl\":\"https://example.org\",\"autoTranslate\":true}");
+            Expect(google.googleProtected=="" && !Store.Json(google).Contains("translationUrl") && !Store.Json(google).Contains("autoTranslate"),"Old endpoint retired without enabling Google");
+            google.googleProtected=StoreCredentials.Seal(secret);
+            Expect(!Store.Json(google).Contains(secret),"Google key encrypted");
+            google.file=Path.Combine(dir,"wrong-google-config.json");
+            try { Store.Save(google); } catch (InvalidDataException) {}
+            Expect(!File.Exists(google.file),"Google key restricted to user config");
+            int sent=0;
+            var translation=new StoreStub {send=req=>{
+                sent++;
+                var json=Newtonsoft.Json.Linq.JObject.Parse(req.Content.ReadAsStringAsync().Result);
+                if (req.Method.Method!="POST" || req.RequestUri.AbsoluteUri!="https://translation.googleapis.com/language/translate/v2" ||
+                    req.Headers.GetValues("X-Goog-Api-Key").Single()!=secret || json["source"]!=null ||
+                    (string)json["target"]!="en" || (string)json["format"]!="text" || (string)json["q"]!="こんにちは") throw new Exception();
+                return "{\"data\":{\"translations\":[{\"translatedText\":\"Hello\"}]}}";
+            }};
+            Expect(StoreClient.TranslateDescription("","こんにちは","en",translation).Result==null && sent==0,"No translation without key");
+            Expect(StoreClient.TranslateDescription(google.googleProtected,"こんにちは","en",translation).Result=="Hello" && sent==1,"Google translation uses fixed endpoint and language detection");
+            Expect(StoreClient.TranslateDescription(google.googleProtected,"test","en",new StoreStub{send=_=>null}).Result==null,"Google failure preserves source");
             var config=new Settings { jinxxyProtected=StoreCredentials.Seal(secret),gumroadProtected=StoreCredentials.Seal(secret+"g"),itchProtected=StoreCredentials.Seal(secret+"i") };
             Expect(!Store.Json(config).Contains(secret) && StoreCredentials.Open(Store.Copy(config).jinxxyProtected)==secret,"Windows user encryption survives config serialization");
             config.file=Path.Combine(dir,"alternate.json");
@@ -426,9 +445,6 @@ namespace Rycia.Toolbox
             Expect(d.hidden.Count==1,"Media visibility is idempotent across relative and absolute paths");
             GalleryDraft.SetHidden(p,d,"test.png",false);
             Expect(d.hidden.Count==0,"Media can be restored");
-            Expect(StoreClient.TranslationEndpoint("http://127.0.0.1:5000/translate",out _) &&
-                !StoreClient.TranslationEndpoint("http://example.org/translate",out _) &&
-                !StoreClient.TranslationEndpoint("https://example.org/translate?secret=x",out _),"Only trusted translation URL formats");
         }
         static void CheckStoreLinks(string dir)
         {

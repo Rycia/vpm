@@ -220,7 +220,15 @@ Each file contains only a list of verified product links. One shared exact URL j
 
 Expand a supported store link. Copy the description as Markdown, click **Paste Markdown**, check **Preview**, then choose **Add to draft** and **Save**. For other fields, choose **Enter source details** and select a field. Dates use `YYYY-MM-DD`. Only save text you have permission to keep.
 
-To translate descriptions automatically, enable **Auto-translate descriptions** beside the language setting. This requires a running, keyless LibreTranslate service with language models installed. The default address is `http://127.0.0.1:5000/translate`. You can enter a trusted HTTPS endpoint instead. Opening a description sends its full text, including any links, to that service. Translation is off by default. **Show original** restores the original view, and **Copy Markdown** always copies the source. Translations are cached in memory only.
+### Automatic description translation
+
+Google Translate powers optional description translation through the [Cloud Translation API](https://cloud.google.com/translate). No translation server is needed.
+
+1. Choose a Google Cloud project with billing enabled and [enable the Cloud Translation API](https://console.cloud.google.com/apis/library/translate.googleapis.com).
+2. [Create an API key](https://console.cloud.google.com/apis/credentials), restrict it to Cloud Translation API and set a quota to control spending. [Google pricing](https://cloud.google.com/translate/pricing) applies.
+3. Open **Settings → Description Translation**, paste the **Google API key** and save. The key is encrypted for your Windows account in the local config. Leave the field blank to keep it or choose **Clear saved** and save to stop translation.
+
+Opening a description sends its full text, including links, to Google. Google detects the source language and translates into the Toolbox language. **Show original** and **Copy Markdown** preserve the source. Translations stay in memory and may be requested again after the window closes or cached results expire.
 
 **Basic Information > Description** also accepts Markdown directly. **Copy Markdown** copies the complete source even when the preview is shortened. The Unity preview shows common formatting such as headings, emphasis and lists. It displays link labels and image placeholders without loading remote files. For complex tables or nested formatting, check the source in **Edit text**. Gumroad rich text is converted to Markdown on refresh. Refresh older listings to retrieve formatting that earlier versions discarded.
 

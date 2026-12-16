@@ -329,22 +329,36 @@ namespace Rycia.Toolbox
 
     internal sealed partial class StoreClient : IDisposable
     {
-        internal static bool TranslationEndpoint(string value,out Uri uri)=>
-            Uri.TryCreate(value,UriKind.Absolute,out uri) && uri.UserInfo=="" && uri.Query=="" && uri.Fragment=="" &&
-            (uri.Scheme=="https" || (uri.Scheme=="http" && uri.IsLoopback));
-
-        internal static async Task<string> TranslateDescription(Uri endpoint,string text,string language)
+        internal static async Task<string> TranslateDescription(string encryptedKey,string text,string language,HttpMessageHandler fixture=null)
         {
+            if (string.IsNullOrWhiteSpace(encryptedKey) || string.IsNullOrWhiteSpace(text) || text.Length>32000) return null;
             try
             {
-                using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
+                using var client=new HttpClient(fixture??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
                     Timeout=TimeSpan.FromSeconds(25),MaxResponseContentBufferSize=512*1024};
-                using var form=new FormUrlEncodedContent(new Dictionary<string,string>{
-                    ["q"]=text,["source"]="auto",["target"]=language,["format"]="text"});
-                using var response=await client.PostAsync(endpoint,form).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) return null;
-                var json=await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                return (string)Store.Parse<Newtonsoft.Json.Linq.JObject>(json)?["translatedText"];
+                client.DefaultRequestHeaders.Add("X-Goog-Api-Key",StoreCredentials.Open(encryptedKey));
+                var result=new StringBuilder();
+                // Bound JSON size even with escaped control characters. Prefer paragraph boundaries.
+                for (int start=0;start<text.Length;)
+                {
+                    int end=Math.Min(start+15000,text.Length);
+                    if (end<text.Length)
+                    {
+                        int split=text.LastIndexOfAny(new[]{'\n','。','.',' '},end-1,5000);
+                        if (split>=0) end=split+1;
+                        if (char.IsHighSurrogate(text[end-1])) end--;
+                    }
+                    var body=new JObject {["q"]=text.Substring(start,end-start),["target"]=language,["format"]="text"};
+                    using var content=new StringContent(body.ToString(Newtonsoft.Json.Formatting.None),Encoding.UTF8,"application/json");
+                    using var response=await client.PostAsync("https://translation.googleapis.com/language/translate/v2",content).ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode) return null;
+                    var json=await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    var translated=(string)Store.Parse<JObject>(json)?["data"]?["translations"]?[0]?["translatedText"];
+                    if (string.IsNullOrWhiteSpace(translated)) return null;
+                    result.Append(translated);
+                    start=end;
+                }
+                return result.ToString();
             }
             catch { return null; }
         }
