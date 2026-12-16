@@ -61,7 +61,7 @@ namespace Rycia.PackageExporter
             package = new PackageDetails
             {
                 name = (item.name ?? "").Trim(), version = (item.version ?? "").Trim(),
-                author = (item.author ?? "").Trim()
+                author = (item.author ?? "").Trim(), id = item.vpmListing ? (item.packageId ?? "").Trim() : null
             };
             prerelease = IsPrerelease(package.version);
             listing = item.vpmListing;
@@ -83,7 +83,8 @@ namespace Rycia.PackageExporter
         public const string RepoSuffix = ".alcomrepositories";
         private const string Header = "Package dependencies for ";
         public readonly List<DependencyRow> rows;
-        private readonly DependencyRow[] guideRows;
+        internal readonly DependencyRow[] guideRows;
+        private readonly bool embedded;
         public readonly bool hasPoiyomiPro, offerToon;
         public readonly string[] listings;
         public readonly string title;
@@ -94,6 +95,7 @@ namespace Rycia.PackageExporter
         public DependencyReport(PackageConfiguration config, Evaluation evaluation, string filename)
         {
             title = Path.GetFileNameWithoutExtension(filename);
+            embedded = config.embedInstaller;
             var used = new HashSet<string>(evaluation.packages.Select(p => p.id));
             // Neither stale references nor saved overrides can create new rows.
             rows = evaluation.projectPackages.Values.OrderBy(p => p.name, StringComparer.OrdinalIgnoreCase)
@@ -110,6 +112,7 @@ namespace Rycia.PackageExporter
 
         public static bool IsGenerated(string path)
         {
+            if (path.StartsWith("Assets/RyciaCommissionSetup/", StringComparison.OrdinalIgnoreCase)) return true;
             if (path.EndsWith(RepoSuffix, StringComparison.OrdinalIgnoreCase)) return true;
             if (!path.EndsWith(TextSuffix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return false;
             try
@@ -124,21 +127,29 @@ namespace Rycia.PackageExporter
             catch (UnauthorizedAccessException) { return true; }
         }
 
-        public string Guide(DateTimeOffset when)
+        public string Guide(DateTimeOffset when, string sha256 = null)
         {
             var timeZone = TimeZoneInfo.Local;
             var zone = timeZone.IsDaylightSavingTime(when) ? timeZone.DaylightName : timeZone.StandardName;
             var text = new StringBuilder();
             text.AppendLine(Header + title + ".unitypackage");
+            text.AppendLine("SHA-256: " + (sha256 ?? "Calculated when the package is exported"));
             text.AppendLine("Unity " + Application.unityVersion);
             text.AppendLine("Exported " + when.ToString("yyyy-MM-dd HH:mm:ss 'UTC'zzz", CultureInfo.InvariantCulture) + " (" + zone + ")");
             text.AppendLine();
             text.AppendLine("BEFORE IMPORTING");
-            text.AppendLine("Install all required dependencies before importing any .unitypackage files.");
+            if (embedded)
+            {
+                text.AppendLine("Open a VRChat SDK project, import both setup files, then follow the Unity prompt.");
+                text.AppendLine("Setup installs supported VPM packages before importing your content.");
+                text.AppendLine("Install any separately purchased or manual requirements first.");
+            }
+            else text.AppendLine("Install all required dependencies before importing any .unitypackage files.");
             text.AppendLine("The versions listed below are the minimum required for each dependency. For detected");
             text.AppendLine("packages, these are the versions used when exporting this package.");
             text.AppendLine();
-            text.AppendLine("Use the source listed for each dependency. Install VPM packages through VCC or ALCOM.");
+            text.AppendLine(embedded ? "For manual installation or updates, use the listed sources in VCC or ALCOM." :
+                "Use the source listed for each dependency. Install VPM packages through VCC or ALCOM.");
             text.AppendLine("Importing a VPM dependency as a .unitypackage file instead can break your package.");
             if (guideRows.Any(r => r.prerelease))
             {
@@ -163,7 +174,8 @@ namespace Rycia.PackageExporter
             else text.AppendLine("No additional VPM listings are included. You can skip importing the repository file.");
             text.AppendLine("The repository file is for ALCOM only. It adds package sources. It does not install packages.");
             text.AppendLine();
-            text.AppendLine("Exported with Rycia's Package Exporter.");
+            text.AppendLine("Exported by Rycia's Package Exporter - https://vpm.rycia-soulblight.net/");
+            text.AppendLine("VPM listing - https://vpm.rycia-soulblight.net/index.json");
             return text.Replace('\u2014', '-').ToString();
         }
 
@@ -202,10 +214,17 @@ namespace Rycia.PackageExporter
             }
         }
 
-        public void Write(string staging)
+        internal static string Hash(string path)
+        {
+            using (var input = File.OpenRead(path))
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
+        }
+
+        public void Write(string staging, string archive)
         {
             var utf8 = new UTF8Encoding(false);
-            File.WriteAllText(Path.Combine(staging, GuideName), Guide(DateTimeOffset.Now), utf8);
+            File.WriteAllText(Path.Combine(staging, GuideName), Guide(DateTimeOffset.Now, Hash(archive)), utf8);
             File.WriteAllLines(Path.Combine(staging, RepositoriesName), listings, utf8);
         }
     }

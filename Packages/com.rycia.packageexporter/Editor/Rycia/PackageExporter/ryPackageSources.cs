@@ -14,7 +14,7 @@ namespace Rycia.PackageExporter
         private const string Curated = "https://vrchat-community.github.io/vpm-listing-curated/index.json";
         // URL hints only, consulted after reading a local manifest. No repository
         // or package manager listing is ever enumerated to populate the inventory.
-        private static string ListingFallback(string id)
+        internal static string ListingFallback(string id)
         {
             switch (id)
             {
@@ -27,7 +27,9 @@ namespace Rycia.PackageExporter
                 case "dev.vrlabs.av3manager": return Curated;
                 case "com.vrcfury.vrcfury": return "https://vcc.vrcfury.com/";
                 case "com.poiyomi.pro":
+                case "com.poiyomi.thryeditor":
                 case "com.poiyomi.toon": return "https://poiyomi.github.io/vpm/index.json";
+                case "com.rycia.packageexporter": return "https://vpm.rycia-soulblight.net/index.json";
                 case "nadena.dev.modular-avatar":
                 case "nadena.dev.ndmf": return "https://vpm.nadena.dev/vpm.json";
                 case "jp.lilxyzw.liltoon": return "https://lilxyzw.github.io/vpm-repos/vpm.json";

@@ -255,6 +255,7 @@ namespace Rycia.PackageExporter
                 if (display?.evaluation != null)
                 {
                     var evaluation = display.evaluation;
+                    foreach (var error in evaluation.layout.errors) EditorGUILayout.HelpBox(error, MessageType.Error);
                     GUILayout.Label("Included: " + evaluation.ExportPaths.Length + "   Excluded: " + evaluation.ExcludedCount +
                         "   Conflicts: " + evaluation.Conflicts, EditorStyles.miniLabel);
                     if (evaluation.Invalid && config.view != 1)
@@ -322,6 +323,11 @@ namespace Rycia.PackageExporter
         private void ConfigMenu(PackageConfiguration config)
         {
             var menu = new GenericMenu();
+            var last = EditorPrefs.GetString(PackageExport.HistoryKey(config), "");
+            var show = new GUIContent("Show me the last export");
+            if (string.IsNullOrEmpty(last)) menu.AddDisabledItem(show);
+            else menu.AddItem(show, false, () => ShowExport(last));
+            menu.AddSeparator("");
             menu.AddItem(new GUIContent("Duplicate"), false, () => Change(() => Settings.packages.Insert(Settings.packages.IndexOf(config) + 1, config.Duplicate())));
             var index = Settings.packages.IndexOf(config);
             AddMove(menu, "Move up", index > 0, () => Move(Settings.packages, index, -1));
@@ -428,6 +434,7 @@ namespace Rycia.PackageExporter
                 }
                 menu.ShowAsContext();
             }
+            DrawRewrites(config);
         }
         private void DrawRule(PackageConfiguration config, ExportRule rule, Display display)
         {

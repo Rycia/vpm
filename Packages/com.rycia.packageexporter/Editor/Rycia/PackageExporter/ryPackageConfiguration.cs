@@ -23,6 +23,8 @@ namespace Rycia.PackageExporter
         public string filename = "New Package <version>";
         public string directory = "";
         public List<ExportRule> rules = new List<ExportRule>();
+        public List<ExportRewrite> rewrites = new List<ExportRewrite>();
+        public bool embedInstaller;
         public bool exportDependencies;
         public bool poiyomiProOnly;
         public List<DependencyOverride> dependencyOverrides = new List<DependencyOverride>();
@@ -50,7 +52,7 @@ namespace Rycia.PackageExporter
     {
         public bool enabled = true, expanded = true;
         public bool optional, vpmListing;
-        public string name = "", author = "", version = "", source = "";
+        public string name = "", author = "", version = "", source = "", packageId = "";
     }
 
     [Serializable]

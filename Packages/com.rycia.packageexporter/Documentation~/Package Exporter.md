@@ -53,6 +53,18 @@ This example ships an avatar and its finished textures while keeping editable so
 - **Restrict to folder** limits a pattern to one folder and its descendants. Leave it empty to match across Assets. Name matching ignores case by default. Hover over a field for syntax examples.
 - **Include Files** and **Include Folders** follow Unity's asset IDs (GUIDs). Moving or renaming an asset in the Project window preserves its rule. Deleting and recreating it can change its ID, so replace any missing rule reference.
 
+## Change where files import
+
+Use **Rule View > + Rewrite folder** to keep your working layout private and give customers a tidy import folder.
+
+1. Drag an existing source folder such as `Assets/~ Materials/Rycia` into **From**.
+2. Enter `Assets/Rycia/Moonfang Dragon/Rycia Skin` in **To**. The destination can be new.
+3. Open **Tree View**. The new folder and its contents appear in blue. Hover for the original and exported paths. Double-click still finds the original file.
+
+For example, `Rycia Body.mat` will import under `Rycia Skin`. Subfolders follow the same mapping. Rules and dependency checks run against the original files first. Each path is rewritten once, using the most specific matching source. Two files cannot share an output path. The exporter keeps GUIDs and does not move project assets. Check any scripts that load files by literal path, as those strings stay unchanged.
+
+Empty folders are omitted unless you explicitly select that exact folder with **Include Folders**. Including a parent alone does not preserve its empty children.
+
 ## Check what will ship
 
 **Tree View** and **Rule View** edit the same saved rules. **Dependency View** controls the instructions that go alongside the package. Changing those instructions leaves the selected assets alone.
@@ -90,7 +102,7 @@ If a prefab uses a shader or a tool from an external package, your customer need
 2. Review **Used packages**. Detected packages start checked and appear as required. Expand a row to verify the author, version and source. Untick a package to omit it from the guide. This does not remove the underlying reference.
 3. Check **Unused packages** for optional recommendations. These start unchecked. Both sections come from packages installed in your project's `Packages` folder with a readable `package.json`. A repository in your package manager alone doesn't create a row.
 4. Use **+ Add manual dependency** for something the scan cannot see, such as FinalIK or a stub. Enter its name, author, minimum version and source. Choose **Required** or **Optional**. Supply a public HTTPS **VPM listing** for a repository, or choose **Website / store / instructions** for a product page or setup note. Keep private links and credentials out of the guide.
-5. Read the preview. Detected versions come from the exporting project and are presented as minimums. Check compatibility yourself. If the materials rely on Pro features, turn off **Offer Poiyomi Toon as an alternative to Pro**. The option only changes the instructions.
+5. Read the preview. Detected versions come from the exporting project and are presented as minimums. Check compatibility yourself. If the materials rely on Pro features, turn off **Offer Poiyomi Toon as an alternative to Pro**. This affects both the guide and embedded setup.
 
 For the first example release, you'll have three files together in the export folder.
 
@@ -101,6 +113,21 @@ For the first example release, you'll have three files together in the export fo
 | `ExampleAvatar v1.unitypackage` | Import into Unity after installing the dependencies through their intended distribution channels. |
 
 The repository file only adds sources. It does not install packages. Each additional VPM listing appears once. Use **Reset** on a row to restore automatic detection or **Reset overrides** for the configuration.
+
+The guide includes a SHA-256 checksum of the finished .unitypackage, including setup when enabled. The example uses an illustrative hash. On Windows, run `Get-FileHash '.\ExampleAvatar v1.unitypackage'` in PowerShell and compare the result with the guide from the same release.
+
+## Send a single commission file
+
+**Dependency View > Embed Automatic Dependency Installation** starts off for each configuration. You can turn it on without saving a separate guide.
+
+1. Check the required packages and their public HTTPS VPM listings. Optional entries stay out. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
+2. Export and test in a clean VRChat SDK project using the recipient's Unity version. Send the single .unitypackage. It contains the generated editor script and a verified copy of the content. It does not bundle third-party packages.
+3. Tell your client to **import both files**, choose a Poiyomi edition if asked, then click **Continue**. They should only run setup from a trusted creator. Unity installs missing VPM packages from their listings without opening VCC or ALCOM. Content imports after setup. If existing files or GUIDs overlap, Unity asks them to review the import.
+4. They can choose **Remove setup** to delete the installer and its content copy, or **Keep setup** to retry later from **Rycia > Commission setup**. This leaves installed packages and imported content in place.
+
+Setup requires internet access and a working VRChat SDK project. It uses the exported versions, including prereleases, when available and compatible. It checks declared VPM requirements and preserves compatible installed versions. If an installed version conflicts, update it first. Setup skips FinalIK Stub when it detects FinalIK. Poiyomi Pro requires the publisher's own sign-in and download. Choosing Toon does not convert Pro materials.
+
+For future updates, setup records packages in the project's VPM manifest. It saves a Rycia .alcomrepositories file in the project root for the sources it consulted. Import that list into ALCOM or add the corresponding listings in VCC to check for updates. Enable prerelease visibility when needed. Setup leaves global repository preferences alone.
 
 ## Version your releases
 
@@ -140,7 +167,7 @@ Use **⋮ > Duplicate** beside a configuration, give the copy its own filename s
 
 | Problem | Try this |
 | --- | --- |
-| I can't find the export | Look at **Export location** and the Unity Console. A blank destination uses `Assets`. If the configured folder is unavailable, the exporter warns and falls back to `Assets`. |
+| I can't find the export | Choose **⋮ > Show me the last export** on that configuration. Unity selects the file inside Assets or reveals it in your file browser. Bulk export remembers the original destination. History starts after your first successful export on this machine. |
 | Export stopped | Check Rule View for invalid patterns or missing references, then confirm at least one file is included. Check both destinations for existing package and guide filenames. |
 | A dependency appears to be duplicated | Compare the full paths and check which file the prefab or controller references. Two identically named clips can have different GUIDs. See [Inspecting and replacing dependencies](#inspecting-and-replacing-dependencies). |
 | A dependency seems unnecessary | Look at the referring asset before excluding it. For example, a VRChat menu can have a saved `Parameters` link that the SDK populated separately from the visible controls. |

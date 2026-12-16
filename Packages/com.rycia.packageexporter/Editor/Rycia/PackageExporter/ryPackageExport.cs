@@ -10,16 +10,21 @@ namespace Rycia.PackageExporter
     internal static class PackageExport
     {
         public const string Prefix = "[Rycia's Package Exporter] ";
+        internal static string HistoryKey(PackageConfiguration config)
+        {
+            return "Rycia.PackageExporter.Last." + Application.dataPath + "." + config.id;
+        }
         public static string Export(PackageConfiguration config, Evaluation evaluation, string bulkDirectory = null, bool allowWarnings = false,
             Action<string, float> progress = null)
         {
+            if (evaluation.layout.errors.Count > 0) throw new InvalidOperationException(evaluation.layout.errors[0]);
             if (evaluation.Invalid) throw new InvalidOperationException("Fix invalid rules and missing rule references before exporting.");
             var paths = evaluation.ExportPaths;
-            if (paths.Length == 0) throw new InvalidOperationException("This configuration contains no exportable assets.");
+            if (paths.Length == 0 && evaluation.layout.empty.Count == 0) throw new InvalidOperationException("This configuration contains no exportable assets.");
             if (paths.Any(p => !File.Exists(DependencyResolver.PhysicalPath(p)))) throw new InvalidOperationException("Assets changed during validation. Refresh and try again.");
             // Recheck the output list independently of the preview and before creating any archive.
             var guard = new ShaderGuard(evaluation.rules);
-            foreach (var path in paths)
+            foreach (var path in paths.Concat(evaluation.layout.empty))
                 if (!guard.Visible(path, out _)) throw new InvalidOperationException("Protected shader output blocked. Refresh the package and review " + path);
             var shaders = evaluation.shaders;
             if (shaders.Risk || shaders.hidden.Count > 0)
@@ -63,9 +68,11 @@ namespace Rycia.PackageExporter
             }
             if (File.Exists(preview.FullPath)) throw new IOException("Export already exists; nothing was overwritten: " + preview.FullPath);
             DependencyReport report = null;
+            var setup = config.embedInstaller ? new DependencyReport(config, evaluation, preview.filename) : null;
+            if (setup != null) CommissionSetup.Validate(setup);
             if (config.exportDependencies)
             {
-                report = new DependencyReport(config, evaluation, preview.filename);
+                report = setup ?? new DependencyReport(config, evaluation, preview.filename);
                 report.CheckDestination(preview.directory);
                 if (copyPath != null) report.CheckDestination(Path.GetDirectoryName(copyPath));
             }
@@ -76,14 +83,19 @@ namespace Rycia.PackageExporter
             try
             {
                 progress?.Invoke("Exporting " + preview.filename, .2f);
-                AssetDatabase.ExportPackage(paths, temporary, ExportPackageOptions.Default);
-                if (!File.Exists(temporary) || new FileInfo(temporary).Length == 0) throw new IOException("Unity did not produce a package.");
+                if (paths.Length > 0)
+                {
+                    AssetDatabase.ExportPackage(paths, temporary, ExportPackageOptions.Default);
+                    if (!File.Exists(temporary) || new FileInfo(temporary).Length == 0) throw new IOException("Unity did not produce a package.");
+                }
                 progress?.Invoke("Checking contents of " + preview.filename, .6f);
-                var verified = PackageArchive.Prepare(temporary, paths, out var removed);
+                var verified = PackageArchive.Prepare(temporary, paths, out var removed, evaluation.layout);
                 if (removed > 0) Debug.LogWarning(Prefix + "Removed " + removed + " unexpected Unity archive entries; only the resolved asset set will be published.");
                 progress?.Invoke("Saving " + preview.filename, .8f);
-                report?.Write(staging);
+                if (setup != null) verified = CommissionSetup.Wrap(verified, temporary + ".setup", setup, evaluation);
+                report?.Write(staging, verified);
                 PublishSet(verified, staging, preview.FullPath, report);
+                EditorPrefs.SetString(HistoryKey(config), preview.FullPath);
                 Debug.Log(Prefix + Path.GetFileNameWithoutExtension(preview.filename) + " exported to \"" + preview.FullPath + "\".");
                 if (copyPath != null)
                 {
@@ -97,6 +109,7 @@ namespace Rycia.PackageExporter
             {
                 if (File.Exists(temporary)) File.Delete(temporary);
                 if (File.Exists(temporary + ".verified")) File.Delete(temporary + ".verified");
+                File.Delete(temporary + ".setup");
                 if (report != null)
                 {
                     File.Delete(Path.Combine(staging, report.GuideName));

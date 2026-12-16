@@ -302,10 +302,18 @@ namespace Rycia.PackageExporter
             documented.manualDependencies.Add(new ManualDependency { name = "Optional helper", optional = true,
                 version = "1.0.0-beta.1", vpmListing = true, source = listing });
             documented.manualDependencies.Add(new ManualDependency { name = "Disabled helper", enabled = false });
-            PackageExport.Export(documented, guideEvaluation, bulk, true);
+            var guideArchive = PackageExport.Export(documented, guideEvaluation, bulk, true);
+            Check(!documented.embedInstaller && EditorPrefs.GetString(PackageExport.HistoryKey(documented)) == guideArchive,
+                "Setup starts off and last export points to the original bulk output");
+            var recipe = CommissionSetup.Recipe(new DependencyReport(documented, guideEvaluation, "Commission.unitypackage"));
+            Check(recipe["roots"].Count() == 1 && (string)recipe["roots"][0] == "com.rycia.exporter-test" &&
+                recipe["pins"]["com.rycia.exporter-transitive"] != null && recipe["manual"].Count() == 1,
+                "Only required items become setup roots, with transitive pins and separate manual requirements");
             var textName = Path.Combine(original, guide.GuideName);
             var repoName = Path.Combine(original, guide.RepositoriesName);
             var content = File.ReadAllText(textName);
+            Check(content.Contains("SHA-256: " + DependencyReport.Hash(guideArchive)) &&
+                content.Contains("https://vpm.rycia-soulblight.net/index.json"), "Guide identifies the final archive and VPM listing");
             var optionalStart = content.IndexOf("OPTIONAL DEPENDENCIES", StringComparison.Ordinal);
             Check(content.Contains("FinalIK 2.0") && content.IndexOf("FinalIK 2.0", StringComparison.Ordinal) < optionalStart &&
                 content.Contains("Author - Fixture Author") && content.Contains("Source - Unity Asset Store") &&
@@ -340,6 +348,21 @@ namespace Rycia.PackageExporter
             File.WriteAllLines(Path.Combine(Output, "expected-assets.txt"), Eval(config).ExportPaths);
             var fixedName = new PackageConfiguration { filename = "Collision", directory = original, rules = new List<ExportRule> { Explicit(RuleType.IncludeFiles, Root + "/Avatar/Readme.txt") } };
             var fixedExport = PackageExport.Export(fixedName, Eval(fixedName), original, true);
+            var rewrite = fixedName.Duplicate();
+            rewrite.rewrites.Add(new ExportRewrite { source = AssetReference.FromPath(Root), destination = "Assets/General" });
+            rewrite.rewrites.Add(new ExportRewrite { source = AssetReference.FromPath(Root + "/Avatar"), destination = "Assets/Client/Art" });
+            var mapped = Eval(rewrite);
+            Check(mapped.ExportPaths.Single() == Root + "/Avatar/Readme.txt" &&
+                mapped.layout.Output(mapped.ExportPaths.Single()) == "Assets/Client/Art/Readme.txt", "Nested rewrite runs after evaluation");
+            var rewrittenArchive = PackageArchive.Prepare(fixedExport, mapped.ExportPaths, out _, mapped.layout);
+            Check(File.Exists(rewrittenArchive) && rewrittenArchive != fixedExport, "Rewrite creates an independent output archive");
+            rewrite.rewrites[0].destination = "Assets/../invalid";
+            Check(Eval(rewrite).Invalid, "Unsafe rewrite destinations block export");
+            AssetDatabase.CreateFolder(Root, "Empty");
+            AssetDatabase.CreateFolder(Root + "/Empty", "Implicit");
+            resolver.Invalidate();
+            var empty = new PackageConfiguration { rules = new List<ExportRule> { Explicit(RuleType.IncludeFolders, Root + "/Empty") } };
+            Check(Eval(empty).layout.empty.SequenceEqual(new[] { Root + "/Empty" }), "Only explicitly selected empty folders survive");
             Check(File.Exists(fixedExport), "Same original and bulk destination produces one package");
             rejected = false; try { PackageExport.Export(fixedName, Eval(fixedName), null, true); } catch (IOException) { rejected = true; }
             Check(rejected, "Existing original package is never overwritten");

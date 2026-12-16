@@ -13,6 +13,9 @@ namespace Rycia.PackageExporter
         private sealed class Item : TreeViewItem
         {
             public string path, explanation, tooltip;
+            public string shown;
+            public readonly HashSet<string> sources = new HashSet<string>();
+            public readonly HashSet<string> from = new HashSet<string>();
             public ResolvedAsset asset;
             public bool folder, external;
             public int total, included;
@@ -23,7 +26,7 @@ namespace Rycia.PackageExporter
         private readonly Action save;
         private readonly Action refresh;
         private readonly PackageEstimates estimates;
-        private GUIStyle cautionFolder, cautionFile;
+        private GUIStyle cautionFolder, cautionFile, mappedFolder, mappedFile;
         private Evaluation evaluation;
         public PackageTree(PackageConfiguration configuration, Evaluation evaluation, Action<IEnumerable<string>, bool> edit, Action save,
             Action refresh = null, PackageEstimates estimates = null)
@@ -45,13 +48,34 @@ namespace Rycia.PackageExporter
             items.Clear();
             var root = new TreeViewItem(0, -1, "Root") { children = new List<TreeViewItem>() };
             var byPath = new Dictionary<string, Item>();
-            foreach (var asset in evaluation.assets.Values.OrderBy(a => a.path, StringComparer.Ordinal))
+            var layout = evaluation.layout;
+            foreach (var asset in evaluation.assets.Values.OrderBy(a => layout.Output(a.path), StringComparer.Ordinal).ThenByDescending(a => a.included))
             {
-                var item = Ensure(asset.path, root, byPath);
+                var folder = AssetDatabase.IsValidFolder(asset.path);
+                var output = layout.Output(asset.path);
+                if (folder && !layout.folders.Contains(output)) continue;
+                var item = Ensure(output, root, byPath);
+                // Keep the exported row authoritative if an excluded file has the same destination.
+                if (!folder && item.asset != null) continue;
+                item.path = asset.path;
+                item.sources.Add(asset.path);
+                if (output != asset.path) item.from.Add(asset.path);
                 item.asset = asset;
                 item.explanation = asset.Explanation;
                 item.tooltip = Tooltip(asset);
-                item.folder = AssetDatabase.IsValidFolder(asset.path);
+                item.folder = folder;
+                if (output != asset.path)
+                {
+                    var source = asset.path;
+                    for (var parent = item.parent as Item; parent != null && parent.shown != "Assets"; parent = parent.parent as Item)
+                    {
+                        var next = Path.GetDirectoryName(source)?.Replace('\\', '/');
+                        if (string.IsNullOrEmpty(next) || layout.Output(next) != parent.shown) break;
+                        source = next;
+                        parent.sources.Add(source);
+                        parent.from.Add(source);
+                    }
+                }
             }
             var packageFiles = evaluation.assets.Values.Where(a => a.external).ToLookup(a => a.path.Split('/')[1]);
             foreach (var package in evaluation.packages)
@@ -68,8 +92,24 @@ namespace Rycia.PackageExporter
             }
             foreach (var item in items.Values.OrderByDescending(i => i.depth))
             {
-                if (!item.folder) { item.total = 1; item.included = item.asset != null && item.asset.included ? 1 : 0; }
-                if (item.parent is Item parent) { parent.total += item.total; parent.included += item.included; }
+                if (!item.folder || layout.empty.Contains(item.path))
+                { item.total++; if (item.asset != null && item.asset.included) item.included++; }
+                if (item.sources.Count == 0 && !item.external) item.sources.Add(item.path);
+                if (item.from.Count > 0)
+                {
+                    var origin = "Rewritten from:\n" + string.Join("\n", item.from.OrderBy(p => p)) + "\nExported to:\n" + item.shown;
+                    item.tooltip = origin + "\n\n" + item.tooltip;
+                    item.explanation = origin + "\n" + item.explanation;
+                    if (item.asset == null) item.path = item.from.First();
+                }
+                if (item.parent is Item parent)
+                {
+                    parent.total += item.total; parent.included += item.included;
+                    // A synthetic parent can represent several real project folders.
+                    if (!parent.external && parent.shown != "Assets" && parent.asset == null && parent.from.Count == 0 &&
+                        (item.from.Count != 0 || !AssetDatabase.IsValidFolder(parent.shown)))
+                        parent.sources.UnionWith(item.sources);
+                }
                 item.icon = AssetDatabase.GetCachedIcon(item.path) as Texture2D;
                 if (item.icon == null) item.icon = EditorGUIUtility.IconContent(item.folder ? "Folder Icon" : "DefaultAsset Icon").image as Texture2D;
             }
@@ -107,7 +147,7 @@ namespace Rycia.PackageExporter
             var id = (int)(hash & 0x7fffffff); if (id == 0) id = 1;
             while (items.ContainsKey(id)) id++;
             var item = new Item { id = id, depth = parent.depth + 1, displayName = Path.GetFileName(path),
-                path = path, folder = true, external = AssetPaths.Under(path, "Packages"), explanation = path, tooltip = path };
+                path = path, shown = path, folder = true, external = AssetPaths.Under(path, "Packages"), explanation = path, tooltip = path };
             parent.AddChild(item); items[id] = item; byPath[path] = item;
             return item;
         }
@@ -125,7 +165,7 @@ namespace Rycia.PackageExporter
                 {
                     EditorGUI.BeginChangeCheck();
                     var newValue = EditorGUI.Toggle(checkbox, new GUIContent("", item.tooltip), enabled);
-                    if (EditorGUI.EndChangeCheck()) edit(new[] { item.path }, newValue);
+                    if (EditorGUI.EndChangeCheck()) edit(item.sources, newValue);
                 }
                 EditorGUI.showMixedValue = false;
                 rect.x += 21; rect.width -= 21;
@@ -150,6 +190,17 @@ namespace Rycia.PackageExporter
                 style = item.folder ? cautionFolder : cautionFile;
                 GUI.color = previous;
             }
+            else if (item.from.Count > 0)
+            {
+                if (mappedFile == null)
+                {
+                    mappedFile = new GUIStyle(EditorStyles.label);
+                    mappedFolder = new GUIStyle(EditorStyles.boldLabel);
+                    mappedFile.normal.textColor = mappedFolder.normal.textColor =
+                        EditorGUIUtility.isProSkin ? new Color(.38f, .76f, 1f) : new Color(.02f, .33f, .72f);
+                }
+                style = item.folder ? mappedFolder : mappedFile;
+            }
             else if (item.asset != null && (item.asset.Conflict || item.asset.missing || item.asset.brokenMotions.Count > 0)) GUI.color = new Color(1f, .65f, .25f);
             else if (item.asset != null && !item.asset.included && !item.external) GUI.color = new Color(previous.r, previous.g, previous.b, .58f);
             GUI.Label(new Rect(rect.x, rect.y, rect.width - statusWidth, rect.height), new GUIContent(item.displayName, item.tooltip), style);
@@ -162,7 +213,8 @@ namespace Rycia.PackageExporter
         protected override bool DoesItemMatchSearch(TreeViewItem item, string search)
         {
             var node = (Item)item;
-            return node.path.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
+            return node.shown.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                node.path.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
                 (node.asset != null && node.asset.Status.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0);
         }
         protected override void DoubleClickedItem(int id)
@@ -173,14 +225,14 @@ namespace Rycia.PackageExporter
         {
             if (!items.TryGetValue(id, out var item)) return;
             var menu = new GenericMenu();
-            var assets = item.folder ? evaluation.assets.Values.Where(a => AssetPaths.Under(a.path, item.path)).ToArray()
+            var assets = item.folder ? evaluation.assets.Values.Where(a => AssetPaths.Under(evaluation.layout.Output(a.path), item.shown)).ToArray()
                 : new[] { item.asset };
             DependencyNavigation.Menu(menu, item.path, assets, evaluation);
             if (!item.folder && item.asset != null && !item.asset.missing)
                 DependencyReplacement.Menu(menu, item.asset, configuration, refresh);
             menu.ShowAsContext();
         }
-        public string[] SelectedPaths { get { return GetSelection().Where(items.ContainsKey).Select(i => items[i]).Where(i => !i.external).Select(i => i.path).ToArray(); } }
+        public string[] SelectedPaths { get { return GetSelection().Where(items.ContainsKey).Select(i => items[i]).Where(i => !i.external).SelectMany(i => i.sources).Distinct().ToArray(); } }
         public string SelectionExplanation
         {
             get

@@ -164,11 +164,12 @@ namespace Rycia.PackageExporter
         public readonly HashSet<string> warnings = new HashSet<string>();
         public readonly List<ExternalPackage> packages = new List<ExternalPackage>();
         public ShaderGuard shaders;
+        public readonly ExportLayout layout = new ExportLayout();
         private string[] exportPaths;
         public string[] ExportPaths { get { return exportPaths ?? (exportPaths = assets.Values.Where(a => a.included && !a.missing && !a.external && AssetPaths.Exportable(a.path)).Select(a => a.path).OrderBy(p => p, StringComparer.Ordinal).ToArray()); } }
         public int Conflicts { get; internal set; }
         public int ExcludedCount { get; internal set; }
-        public bool Invalid { get { return rules.Any(r => r.rule.enabled && r.warnings.Count > 0); } }
+        public bool Invalid { get { return layout.errors.Count != 0 || rules.Any(r => r.rule.enabled && r.warnings.Count > 0); } }
     }
 
     internal static class RuleEvaluator
@@ -273,6 +274,7 @@ namespace Rycia.PackageExporter
             foreach (var rule in result.rules)
                 rule.affected = files.Count(a => rule.Matches(a.path));
             result.packages.AddRange(ExternalPackages.Inspect(result.assets.Values.Where(a => a.external).Select(a => a.path), result.projectPackages));
+            result.layout.Build(config, result);
             return result;
         }
 

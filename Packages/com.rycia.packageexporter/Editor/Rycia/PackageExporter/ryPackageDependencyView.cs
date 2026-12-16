@@ -16,6 +16,10 @@ namespace Rycia.PackageExporter
             bool save = EditorGUILayout.ToggleLeft(new GUIContent("Save dependency guide and ALCOM repository list",
                 "Write both files beside every export of this configuration, including bulk copies. This does not change the assets in the package."), config.exportDependencies, EditorStyles.boldLabel);
             if (save != config.exportDependencies) Change(() => config.exportDependencies = save, false);
+            var embed = EditorGUILayout.ToggleLeft(new GUIContent("Embed Automatic Dependency Installation",
+                "On import, Unity offers to install this package's required VPM dependencies directly from their public listings, bypassing VCC and ALCOM. Requires a VRChat SDK project and internet access. Optional packages stay optional."),
+                config.embedInstaller, EditorStyles.boldLabel);
+            if (embed != config.embedInstaller) Change(() => { config.embedInstaller = embed; if (display != null) display.report = null; }, false);
             if (display?.evaluation == null) return;
             var filename = display.preview?.error == null ? display.preview?.filename : null;
             if (display.report == null || display.reportName != filename)
@@ -24,12 +28,17 @@ namespace Rycia.PackageExporter
                 display.report = new DependencyReport(config, display.evaluation, filename ?? "Preview.unitypackage");
             }
             var report = display.report;
+            if (embed)
+            {
+                EditorGUILayout.HelpBox("Send just the .unitypackage. The recipient approves setup in Unity. The content imports after setup. Paid packages may require sign-in.", MessageType.Info);
+                foreach (var issue in CommissionSetup.Problems(report)) EditorGUILayout.HelpBox(issue, MessageType.Warning);
+            }
             if (save && filename != null)
                 EditorGUILayout.LabelField(report.GuideName + "\n" + report.RepositoriesName, EditorStyles.wordWrappedMiniLabel);
             if (report.hasPoiyomiPro)
             {
                 var label = new GUIContent("Offer Poiyomi Toon as an alternative to Pro",
-                    "Lists either edition in one guide entry. Turn this off if your materials require Pro. This does not convert materials or change installed packages.");
+                    "Offer either edition in the guide and automatic setup. Turn this off if your materials require Pro. Materials are not converted.");
                 bool offer = EditorGUILayout.ToggleLeft(label, report.offerToon);
                 if (offer != report.offerToon)
                     Change(() => { config.poiyomiProOnly = !offer; display.report = null; }, false);
@@ -45,7 +54,8 @@ namespace Rycia.PackageExporter
                     if (GUILayout.Button(new GUIContent("Reset overrides", "Restore automatic selections and links for this configuration. Undo is available."), EditorStyles.toolbarButton))
                         Change(() => { config.dependencyOverrides.Clear(); display.report = null; }, false);
             }
-            EditorGUILayout.LabelField("Tick packages to list them in the guide. Expand a row to inspect or change its source.", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField(embed ? "Checked used packages are required for setup. Unused packages are optional recommendations. Expand a row to check its listing." :
+                "Tick packages to list them in the guide. Expand a row to inspect or change its source.", EditorStyles.wordWrappedMiniLabel);
             DrawPackageGroup(config, display, report, true);
             DrawPackageGroup(config, display, report, false);
             DrawManualDependencies(config, display);
@@ -92,6 +102,12 @@ namespace Rycia.PackageExporter
                             item.author = EditorGUILayout.TextField(new GUIContent("Author", "Enter the publisher or creator. Leave blank to omit."), item.author);
                             item.version = EditorGUILayout.TextField(new GUIContent("Version", "Enter the minimum required version, for example 2.2 or 1.0.0-beta.1. Leave blank if unknown."), item.version);
                             item.vpmListing = EditorGUILayout.Popup("Source type", item.vpmListing ? 1 : 0, ManualSources) == 1;
+                            if (item.vpmListing)
+                            {
+                                const string idHint = "For automatic setup, enter the exact name from package.json, e.g. com.vrcfury.vrcfury. Leave blank for manual installation.";
+                                item.packageId = EditorGUILayout.TextField(new GUIContent("VPM package ID", idHint), item.packageId);
+                                FieldTooltip(idHint);
+                            }
                             var hint = item.vpmListing
                                 ? "Enter a public HTTPS repository listing, such as https://example.org/index.json. This listing also goes into the ALCOM file."
                                 : "Enter a public store link or a short instruction, such as Install from the Unity Asset Store. This appears only in the text guide.";
@@ -111,7 +127,7 @@ namespace Rycia.PackageExporter
                             EditorGUILayout.HelpBox("Use a public HTTPS listing URL without credentials, a query or a fragment.", MessageType.Warning);
                     }
                 }
-                if (GUILayout.Button(new GUIContent("+ Add manual dependency", "List a dependency outside Packages, such as FinalIK. This only changes the installation guide and its repository list.")))
+                if (GUILayout.Button(new GUIContent("+ Add manual dependency", "List a dependency outside Packages, such as FinalIK. Required VPM entries with an ID can also be installed by embedded setup.")))
                     Change(() => { config.manualDependencies.Add(new ManualDependency()); display.report = null; }, false);
             }
         }

@@ -21,7 +21,7 @@ function New-ValidationProject([string]$destination) {
     New-Item -ItemType Directory -Force -Path "$destination\Assets\Exporter", "$destination\Packages", "$destination\ProjectSettings" | Out-Null
     Copy-Item -Path "$sourceCode\*.cs", "$sourceCode\*.asmdef", "$sourceCode\*.meta" -Destination "$destination\Assets\Exporter"
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageExporterValidation.cs') -Destination "$destination\Assets\Exporter"
-    Set-Content -LiteralPath "$destination\Packages\manifest.json" -Value '{"dependencies":{}}'
+    Set-Content -LiteralPath "$destination\Packages\manifest.json" -Value '{"dependencies":{"com.unity.nuget.newtonsoft-json":"3.2.1"}}'
     Set-Content -LiteralPath "$destination\ProjectSettings\ProjectVersion.txt" -Value ("m_EditorVersion: " + $editorVersion)
 }
 function Invoke-Unity([string]$destination, [string]$method, [string]$logName, [bool]$quit = $true) {
