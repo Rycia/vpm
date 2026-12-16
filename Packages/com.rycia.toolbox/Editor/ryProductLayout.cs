@@ -31,7 +31,7 @@ namespace Rycia.Toolbox
     internal static class ProductLayout
     {
         // Plan before drawing so Layout and Repaint reserve the same number of rows.
-        public static List<(float x,int line,float width)> Tags(float[] widths,float available,bool expanded,out bool overflow)
+        public static List<(float x,int line,float width)> Tags(float[] widths,float available,bool expanded,out bool overflow,bool showToggle=true)
         {
             var positions=new List<(float,int,float)>();
             void Pack(bool reserve)
@@ -51,7 +51,7 @@ namespace Rycia.Toolbox
             }
             Pack(false);
             overflow=positions.Count>0 && positions[positions.Count-1].Item2>1;
-            if (overflow) Pack(true);
+            if (overflow && showToggle) Pack(true);
             return positions;
         }
 

@@ -119,23 +119,17 @@ namespace Rycia.Toolbox
         void EditMedia()
         {
             var d=edit;
-            Field("Preview model",ref d.model,"Relative model file or an inspected package member path.");
-            if (Button("Choose local OBJ or FBX…"))
-            {
-                var file=EditorUtility.OpenFilePanelWithFilters("Preview model",editingPart.Folder,new[]{"Models","obj,fbx"});
-                if (file!="") { d.model=editingPart.Rel(Full(file)); Changed(); }
-            }
             var gallery=new GalleryDraft(editingPart,d,page);
             var paths=gallery.images;
             Heading(gallery.Heading);
-            if (Button("Fetch media from stores","Check the direct product pages in References and add new image previews to this draft.")) RefreshStores(true);
+            if (Button("Fetch missing media from metadata...","Check the direct product pages in References and add new image previews to this draft.")) RefreshStores(true);
             using (new EditorGUILayout.HorizontalScope())
             {
                 Field("Image URL",ref imageAddress,"Direct public image address. Save keeps the image locally without the URL.");
                 using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(imageAddress)))
                     if (Button("Add from URL","Download and preview a local copy. Up to 16 MB.",104)) { GUI.FocusControl(null); FetchImage(); }
             }
-            if (Button("+  Associate image…"))
+            if (Button("Add Image from Files..."))
             {
                 var file=EditorUtility.OpenFilePanelWithFilters("Image",editingPart.Folder,new[]{"Images","jpg,jpeg,png,webp,gif,bmp,tiff"});
                 if (file!="" && !Images.Icon(file)) { var added=editingPart.Rel(Full(file)); d.removedImages.RemoveAll(x=>CI.Equals(x,added)); d.images.AddIfMissing(added); Changed(); }
@@ -143,16 +137,7 @@ namespace Rycia.Toolbox
             if (gallery.Count==0)
                 Text(page.Placeholder(catalog)!=null
                     ? "The card uses a grayscale preview from its avatar base. Add an image to give this product its own cover."
-                    : "No images or videos yet. Associate an image or add a tutorial below.");
-            else using (new EditorGUILayout.HorizontalScope())
-            {
-                using (new EditorGUI.DisabledScope(gallery.hidden.Count==0))
-                    if (Button("Show all","Restore all gallery images and videos."))
-                    { d.hidden.Clear(); Changed(); GUIUtility.ExitGUI(); }
-                using (new EditorGUI.DisabledScope(gallery.shown.Count==0))
-                    if (Button("Hide all","Hide every preview without deleting files."))
-                    { d.hidden=gallery.hidden.Concat(gallery.shown).Distinct(CI).ToList(); Changed(); GUIUtility.ExitGUI(); }
-            }
+                    : "No images or videos yet. Add an image or add a tutorial below.");
             if (paths.Count>0)
             {
                 using var zoomRow=new EditorGUILayout.HorizontalScope();
@@ -168,7 +153,20 @@ namespace Rycia.Toolbox
             foreach (bool hidden in new[]{false,true})
             {
                 var group=(hidden?gallery.hidden:gallery.shown).Where(p=>!CI.Equals(p,primary)).ToList();
-                if (!Fold("mediaGroup"+hidden,(hidden?"Hidden":"Shown")+"   ·   "+group.Count,true)) continue;
+                SectionDivider();
+                bool expanded;
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    expanded=Fold("mediaGroup"+hidden,(hidden?"Hidden":"Shown")+"   ·   "+group.Count,true,true);
+                    using var disabled=new EditorGUI.DisabledScope((hidden?gallery.hidden:gallery.shown).Count==0);
+                    if (GUILayout.Button(Tip(hidden?"Show all":"Hide all",hidden?"Restore all images and videos.":"Hide all images and videos, including the primary image."),W(85),H(24)))
+                    {
+                        if (hidden) d.hidden.Clear();
+                        else d.hidden=gallery.hidden.Concat(gallery.shown).Distinct(CI).ToList();
+                        Changed(); GUIUtility.ExitGUI();
+                    }
+                }
+                if (!expanded) continue;
                 var sortable=group.Where(p=>paths.Contains(p,CI)).ToList();
                 foreach (string path in group)
                 {
@@ -197,6 +195,17 @@ namespace Rycia.Toolbox
                 }
             },showCount:false);
             Text("Local videos are also discovered automatically. YouTube loads in a browser only when you choose to play it.");
+            SectionDivider();
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Label(Tip("3D Model Preview","Relative path to an OBJ or FBX file, or a model inside an inspected package."),SectionTitle,W(139),H(22));
+                d.model=EditorGUILayout.TextField(d.model??"",GUILayout.MinWidth(30),H(21));
+                if (GUILayout.Button(Tip("Choose model file...","Select a local OBJ or FBX model."),W(132),H(21)))
+                {
+                    var file=EditorUtility.OpenFilePanelWithFilters("Choose model file",editingPart.Folder,new[]{"Models","obj,fbx"});
+                    if (file!="") { GUI.FocusControl(null); d.model=editingPart.Rel(Full(file)); Changed(); }
+                }
+            }
         }
         [SerializeField] float mediaSize=82;
         const string RemoveUntil="Rycia.Toolbox.MediaRemoveUntil";

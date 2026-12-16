@@ -29,7 +29,8 @@ namespace Rycia.Toolbox
         }
         void BatchSettings()
         {
-            Heading("Store Data & Contributions");
+            Heading("Database Sync & Contribution");
+            EditorGUILayout.HelpBox("The community database on GitHub matches package hashes to product links. Sync Package Info adds missing links. Sync & Download also uses those links to fill missing details and add new previews. Both sync options share a one-hour limit.\n\nToolbox uses supported APIs and permitted sources, and skips scraping where a store disallows it. Enter unavailable details manually. Export saves a local file for review without uploading it.",MessageType.Info);
             if (EditorApplication.timeSinceStartup>=readCooldown)
             {
                 readCooldown=EditorApplication.timeSinceStartup+1;
@@ -37,18 +38,14 @@ namespace Rycia.Toolbox
                 catch { nextFetch=DateTime.MaxValue; }
             }
             bool cooling=nextFetch>DateTime.UtcNow;
-            using (new EditorGUI.DisabledScope(dirty || batch!=null || cooling || scan.parts.Count==0))
-            {
-                if (Button("Sync GitHub hashes","Compare eligible packages across the whole library and append missing product links only. Both library sync options share a one-hour limit."))
-                { StartBatch(true); GUIUtility.ExitGUI(); }
-                if (Button("Fetch all store links & data","Once per hour for this Windows profile. Save missing details and new previews from supported product pages."))
-                { StartBatch(); GUIUtility.ExitGUI(); }
-            }
+            ActionGrid(new (string label,string tip,Action run)[] {
+                ("Sync Package Info with GitHub","Compare hashes and add missing product links only. GitHub Pages receives the full hash for possible matches.",()=>StartBatch(true)),
+                ("Sync & Download Data from Store Info","Also contact linked stores for missing details, descriptions and new media.",()=>StartBatch()),
+                ("Export Database File for Data Contribution","Save a local text file of eligible package hashes and direct product links. Nothing is uploaded.",ExportContributions)
+            },i=>dirty || scan.parts.Count==0 || (i<2 && (batch!=null || cooling)));
+            if (dirty) Text("Save changes before syncing or exporting.");
             if (batch!=null) Text("Store fetch paused while editing. Close settings to continue.");
             else if (cooling) Text(nextFetch==DateTime.MaxValue?"Cannot read the last fetch time.":"Next library fetch at "+nextFetch.ToLocalTime().ToString("t")+".");
-            using (new EditorGUI.DisabledScope(dirty || scan.parts.Count==0))
-                if (Button("Export database contributions…","Save a local text file of package hashes and direct product links. Nothing is submitted automatically."))
-                { ExportContributions(); GUIUtility.ExitGUI(); }
             Text("Review every match before sharing. Exclude extras and private files with Omit from database export under Files & Listings.");
         }
         IEnumerable<Part> IncludedParts()=>scan.parts.Where(p=>!p.unavailable && !p.placeholder && filter.Allowed(catalog.Find(p.data.id)));

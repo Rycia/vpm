@@ -33,7 +33,8 @@ namespace Rycia.Toolbox
         void SyncDirty()
         {
             if (!Editing) return;
-            if (pendingImages.Count>0 || (manualLink!=null && !string.IsNullOrWhiteSpace(manualValue)) ||
+            if (!string.IsNullOrWhiteSpace(categoryEntry) || !string.IsNullOrWhiteSpace(tagEntry) ||
+                pendingImages.Count>0 || (manualLink!=null && !string.IsNullOrWhiteSpace(manualValue)) ||
                 !string.IsNullOrWhiteSpace(jinxxyInput+gumroadInput+itchInput) ||
                 (edit?.purchases.Any(p=>p.attachments.Any(a=>a.pending!=""))??false) || Snapshot()!=baseline)
                 Changed();
@@ -62,6 +63,7 @@ namespace Rycia.Toolbox
             openLinks.Clear(); folds.Remove("previewTextsource"); folds.Remove("previewTextlocal"); markdownCache.Clear();
             manualLink=null; fetchReports.Clear(); reading.Clear();
             openAliases.Clear();
+            categoryEntry=tagEntry=focusDefinition="";
             preferences=null; edit=null; editingPart=null;
             revealed.Clear(); split.Clear(); scroll=Vector2.zero;
             documents.Clear();
@@ -107,6 +109,8 @@ namespace Rycia.Toolbox
         {
             if (preferences!=null)
             {
+                AddDefinitions(ref preferences.categories,ref categoryEntry,false);
+                AddDefinitions(ref preferences.tags,ref tagEntry,true);
                 var tagMap=new TagMap(preferences.tagAliases);
                 if (tagMap.error!="") { Info(tagMap.error); return false; }
                 try
@@ -155,8 +159,9 @@ namespace Rycia.Toolbox
             AliasRules(s,true);
             LibraryPaths(s);
             Heading("Categories & Tags");
-            Field("Custom categories",ref s.categories,"Comma separated, e.g. Hair, Vehicles");
-            Field("Custom tags",ref s.tags,"Comma separated, e.g. Winter, Dance");
+            Text("Press Enter or type a comma to add an entry. Click × to remove it. Custom tags use lowercase letters, numbers and spaces.");
+            DefinitionField("Custom categories",ref s.categories,ref categoryEntry,false);
+            DefinitionField("Custom tags",ref s.tags,ref tagEntry,true);
             Heading("Browsing & Scanning");
             s.blurAdult=EditorGUILayout.ToggleLeft(Tip("Blur NSFW thumbnails until hovered","Applies after age confirmation, including related cards. Does not enable NSFW content."),s.blurAdult);
             s.blurWarnings=EditorGUILayout.ToggleLeft(Tip("Blur other content warnings until hovered","Blur Epileptic, Suggestive, Horror and Violent thumbnails. Applies independently of the NSFW setting."),s.blurWarnings);

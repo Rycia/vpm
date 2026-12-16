@@ -301,7 +301,7 @@ namespace Rycia.Toolbox
         public void Build(Scan scan,Settings settings=null,bool showAdult=false)
         {
             allowAdult=showAdult;
-            tagMap=settings==null ? TagMap.Default : new TagMap(settings.tagAliases);
+            tagMap=settings==null ? TagMap.Default : new TagMap(settings.tagAliases,settings.tags);
             foreach (var part in scan.parts) part.tagMap=tagMap;
             byId.Clear(); byCreator.Clear(); items.Clear(); owners.Clear(); placeholders.Clear();
             foreach (var part in scan.placeholders)
@@ -472,7 +472,7 @@ namespace Rycia.Toolbox
             .ToDictionary(pair=>pair.target+" · "+pair.threshold);
         public static Dictionary<string,string[]> Groups(Settings settings,TagMap map=null)
         {
-            map??=new TagMap(settings.tagAliases);
+            map??=new TagMap(settings.tagAliases,settings.tags);
             var groups=new Dictionary<string,string[]> {
                 ["Compatibility"]=Compatibility, ["Product type"]=settings.Categories,
                 ["Available from"]=Split(Platforms+",Unknown Source").ToArray(),
@@ -560,7 +560,7 @@ namespace Rycia.Toolbox
         }
         public void Bind(Settings settings,TagMap map=null)
         {
-            aliases=map??new TagMap(settings.tagAliases);
+            aliases=map??new TagMap(settings.tagAliases,settings.tags);
             var previousStates=states;
             states=new Dictionary<string,int>();
             var builtins=Groups(settings,aliases);

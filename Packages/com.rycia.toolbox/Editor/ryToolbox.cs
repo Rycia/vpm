@@ -45,7 +45,22 @@ namespace Rycia.Toolbox
         static GUIContent Tip(string text,string help) => new(text,help);
         static bool Button(string label,string tip="",float width=0) => width>0 ?
             GUILayout.Button(Tip(label,tip),W(width)) : GUILayout.Button(Tip(label,tip));
-        static void Heading(string label) { GUILayout.Space(7); GUILayout.Label(label,EditorStyles.boldLabel); }
+        static GUIStyle SectionTitle=>new GUIStyle(EditorStyles.boldLabel) {
+            fontSize=14, fixedHeight=0, alignment=TextAnchor.MiddleLeft, clipping=TextClipping.Clip
+        };
+        static void SectionDivider()
+        {
+            GUILayout.Space(8);
+            var line=GUILayoutUtility.GetRect(0,10000,1,1,GUILayout.ExpandWidth(true));
+            if (Event.current.type==EventType.Repaint)
+                EditorGUI.DrawRect(line,new Color(.5f,.5f,.5f,.36f));
+            GUILayout.Space(3);
+        }
+        static void Heading(string label)
+        {
+            SectionDivider();
+            GUILayout.Label(Tip(label,label),SectionTitle,H(22));
+        }
         static void Text(string text)
         {
             if (!string.IsNullOrWhiteSpace(text)) GUILayout.Label(text,EditorStyles.wordWrappedLabel);
@@ -56,12 +71,14 @@ namespace Rycia.Toolbox
             if (!names.Contains(value)) names.Add(value);
             return names[EditorGUILayout.Popup(names.IndexOf(value),names.Select(Caption).ToArray(),options)];
         }
-        bool Fold(string id,string label,bool open=false)
+        bool Fold(string id,string label,bool open=false,bool section=false)
         {
             bool was=folds.Contains(id)^open;
-            var rect=GUILayoutUtility.GetRect(0,10000,21,21,GUILayout.ExpandWidth(true));
+            float height=section?25:21;
+            var rect=GUILayoutUtility.GetRect(0,10000,height,height,GUILayout.ExpandWidth(true));
             bool changed=GUI.changed;
-            bool now=GUI.Toggle(rect,was,Tip(label,was?"Collapse "+label:"Expand "+label),EditorStyles.foldoutHeader);
+            var style=section?new GUIStyle(EditorStyles.foldoutHeader){fontSize=14,fixedHeight=0}:EditorStyles.foldoutHeader;
+            bool now=GUI.Toggle(rect,was,Tip(label,was?"Collapse "+label:"Expand "+label),style);
             GUI.changed=changed;
             if (now!=was && !folds.Add(id)) folds.Remove(id);
             return now;

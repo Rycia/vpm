@@ -175,9 +175,9 @@ The first scan reads archive bytes in the background. If an inspection is taking
 
 ### Fetch links and missing information for the library
 
-For a directory-only check, save edits and choose **Settings → Store Data & Contributions → Sync GitHub hashes**. It checks all eligible packages across the library and appends missing product links. It skips hidden products and packages, locations where you removed automatic links, and compressed files until extracted. This action shares a one-hour cooldown with the full fetch across projects on this Windows profile.
+For a directory-only check, save edits and choose **Settings → Database Sync & Contribution → Sync Package Info with GitHub**. It checks all eligible packages across the library and appends missing product links. It skips hidden products and packages, locations where you removed automatic links, and compressed files until extracted. This action shares a one-hour cooldown with the full fetch across projects on this Windows profile.
 
-For store details and previews too, choose **Settings > Store Data & Contributions > Fetch all store links & data** and review the confirmation. The command checks the library, including products outside the current search. Content warning visibility still applies. It adds matching product references, then contacts supported stores for those and existing direct URLs. It uses the same GitHub hash requests as manual lookup. Creator-only APIs require your authorized account. Private downloads and arbitrary storefronts are never crawled.
+For store details and previews too, choose **Settings > Database Sync & Contribution > Sync & Download Data from Store Info** and review the confirmation. The command checks the library, including products outside the current search. Content warning visibility still applies. It adds matching product references, then contacts supported stores for those and existing direct URLs. It uses the same GitHub hash requests as manual lookup. Creator-only APIs require your authorized account. Private downloads and arbitrary storefronts are never crawled.
 
 Existing names, credits, dates, versions, descriptions and primary images are kept. New descriptions remain available under **References > Compare store information**. Toolbox compares wording, file hashes and decoded still previews to avoid repeated descriptions and duplicate images, including hidden images. Only approved preview hosts are used. Video previews remain links. Each pass considers up to 24 preview URLs per location and 64 MB of new images per location.
 
@@ -189,7 +189,7 @@ A SHA-256 identifies the exact archive bytes. A filename alone cannot identify a
 
 1. Check **References > Product** for each product. Add only direct public pages for the exact item. Each package in that location inherits those URLs for the export. Separate unrelated products first.
 2. Expand each package under **Files & Listings > Package Versions & Files**. Check **Omit from database export** for private builds, edits, personalized files, bundled dependencies and any uncertain matches. Save. This exclusion affects contribution files only.
-3. In **Settings > Store Data & Contributions**, click **Export database contributions…** and choose a new `.txt` file outside your library. The export contains sorted SHA-256 keys and supported direct URLs. Missing, unlinked, omitted and conflicting matches are skipped. No automatic upload occurs.
+3. In **Settings > Database Sync & Contribution**, click **Export Database File for Data Contribution** and choose a new `.txt` file outside your library. The export contains sorted SHA-256 keys and supported direct URLs. Missing, unlinked, omitted and conflicting matches are skipped. No automatic upload occurs.
 4. Open the file and review every pair. Remove anything you do not want publicly associated with your GitHub account. A hash can identify a specific file. Keep receipts, keys, sidecars and packages private.
 5. Open a [Database Update Request](https://github.com/Rycia/vpm/issues/new?template=database-update-request.md), attach only the reviewed text file and describe any verified release groups. A maintainer checks the evidence before adding matches. Sharing a store page alone is insufficient to link versions.
 
@@ -331,6 +331,12 @@ The footer shows progress between the product count and project mode. Hover over
 - Cards center-crop images. Use **Fit** on the detail image to inspect the complete picture. Wide windows show the gallery alongside package and information tabs. Thumbnails preserve transparency. The gallery and cards show their own backgrounds through transparent pixels. Older thumbnails regenerate on demand. A 256-pixel source cannot supply extra detail on a larger display.
 - Hover a card to animate its first eligible gallery image. Hover an individual gallery thumbnail to animate that image. Leaving returns to the still. GIF and animated WebP playback is bounded to 300 frames, up to 512 pixels per edge and a memory budget. Long animations can loop an excerpt.
 
+## Custom categories and tags
+
+In **Settings → Categories & Tags**, type a name and press Enter or type a comma. You can paste several comma-separated entries. Click **×** on a chip to remove it from the settings list. **Save** keeps any unfinished entry and applies the sorted list. Removing a definition leaves existing product assignments in place.
+
+Categories keep their capitalization. Custom tags use lowercase letters and numbers across languages. Apostrophes disappear and separators become spaces. For example, `Maned_Wolf's-lady` becomes `maned wolfs lady`. Matching ignores duplicate entries. In **Edit Mode → Basic Information**, expand **Choose manual tags** to apply your tags.
+
 ## Filters, credits and content warnings
 
 Use **Platforms** to find PC, Android or iOS products. Under **Performance**, select a rank tag for each platform you care about. For example, selecting **PC · Good or better** and **Android · Medium or better** finds avatars meeting both limits. Changing the PC limit keeps the Android limit. An avatar needs a platform tag to appear under that platform’s **Unknown** rank. Record measured ranks under **Edit Mode → Basic Information → Performance**.
@@ -387,19 +393,23 @@ In **Edit Mode > Media**, the cover stays above the collapsible **Shown** and **
 
 **Remove** detaches an existing image from this listing or discards a pending download. Original files remain on disk. Reassociate a local file to restore it. The ten-minute option confirms this removal and skips further image prompts for the session until the timer expires. Save to keep changes or cancel the draft to undo them.
 
+Use **Hide all** beside **Shown** to hide every image and video, including the cover. **Show all** beside **Hidden** restores them. These buttons also work when the sections are collapsed.
+
+At the bottom of **Media**, use **3D Model Preview → Choose model file...** to pick a local OBJ or FBX. You can also type a relative path or a model path from an inspected package.
+
 ## Add an image from a URL
 
-**Gallery visibility.** The Gallery total in **Edit Mode > Media** counts shown and hidden images and videos, including the primary thumbnail, automatic discoveries and unsaved previews. A grayscale image borrowed from a base is a placeholder and does not count toward the product’s own media. Use **Shown**, **Hidden**, **Hide all** and **Show all** to control the gallery without deleting files. Choose **Fetch media from stores** for images and preview links without updating other fields. Review and save the draft. An add-on or edit with no media and one visible avatar base uses a grayscale copy of that avatar’s thumbnail. Hiding a gallery intentionally leaves it hidden.
+**Gallery visibility.** The Gallery total in **Edit Mode > Media** counts shown and hidden images and videos, including the primary thumbnail, automatic discoveries and unsaved previews. A grayscale image borrowed from a base is a placeholder and does not count toward the product’s own media. Use **Shown**, **Hidden**, **Hide all** and **Show all** to control the gallery without deleting files. Choose **Fetch missing media from metadata...** for images and preview links without updating other fields. Review and save the draft. An add-on or edit with no media and one visible avatar base uses a grayscale copy of that avatar’s thumbnail. Hiding a gallery intentionally leaves it hidden.
 
 **Windows folder icons.** Choose **Make Primary** and save to set a centered square crop as the product folder icon. Toolbox writes a hidden `.rycia-toolbox.ico` and updates the icon entries in `desktop.ini`. Windows folders have one icon, so listings sharing a folder share the most recently selected icon. Refresh Explorer if necessary. Scanning removes old ICO media references while leaving the original files alone.
 
-**Store previews.** Choose **References > Refresh store info**, review **Media**, then **Save**. Supported Rycia-hosted gallery images and animations become local gallery files. The first visible shop image supplies the card cover unless you chose a **Make Primary**. Existing local files are checked by content and a small decoded preview before another copy is added. An animation can coexist with its still image. Removing a staged download or cancelling the edit leaves your originals untouched. The refresh checks up to 24 URLs, 16 MB per image and 64 MB in a draft.
+**Store previews.** Choose **References > Refresh store info**, review **Media**, then **Save**. Supported Rycia-hosted gallery images and animations become local gallery files. The first visible shop image supplies the card cover unless you selected a cover with **Make Primary**. Existing local files are checked by content and a small decoded preview before another copy is added. An animation can coexist with its still image. Removing a staged download or cancelling the edit leaves your originals untouched. The refresh checks up to 24 URLs, 16 MB per image and 64 MB in a draft.
 
 Only approved preview hosts from creator API results are requested for itch.io, Jinxxy and Gumroad. Supported video preview links open in the browser. The gallery fetch skips embedded players and private files. Download an authorized itch.io upload separately from References. Third-party CDN links embedded in a Rycia page are skipped. For a missing preview, use a local file you can keep. Review [Jinxxy’s API requirements](https://jinxxy.com/terms-of-service), [Gumroad’s terms](https://gumroad.com/terms) and [Neffertity’s terms](https://www.artbyneffertity.com/tos) before reusing content.
 
 In **Edit Mode > Media > Gallery**, paste a direct public image link into **Image URL** and click **Add from URL**. This contacts the image host without store credentials. Review the thumbnail, then choose **Make Primary** for a cover, **Remove** to discard it, or **Save** to keep it in the product folder. The Toolbox keeps the image bytes and a local filename. It does not store the web address or contact the host again when browsing.
 
-Use an image you have permission to keep. The download limit is 16 MB per image or your configured file limit, whichever is lower. Redirects, sign-in screens and links to web pages are unsupported. Use **Associate image…** for a local file.
+Use an image you have permission to keep. The download limit is 16 MB per image or your configured file limit, whichever is lower. Redirects, sign-in screens and links to web pages are unsupported. Use **Add Image from Files...** for a local file.
 
 ## Videos, tutorials and transcripts
 

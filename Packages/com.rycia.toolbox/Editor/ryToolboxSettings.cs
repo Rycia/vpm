@@ -217,6 +217,52 @@ namespace Rycia.Toolbox
                 .Except(Filter.Warnings,CI);
         }
 
+        string categoryEntry="",tagEntry="",focusDefinition="";
+        static void AddDefinitions(ref string saved,ref string entry,bool tags)
+        {
+            saved=string.Join(", ",Definitions(saved+","+entry,tags));
+            entry="";
+        }
+
+        void DefinitionField(string label,ref string saved,ref string entry,bool tags)
+        {
+            string control="Toolbox."+label;
+            var e=Event.current;
+            bool submit=e.type==EventType.KeyDown && GUI.GetNameOfFocusedControl()==control &&
+                string.IsNullOrEmpty(Input.compositionString) && (e.keyCode is KeyCode.Return or KeyCode.KeypadEnter);
+            if (submit) e.Use();
+            GUI.SetNextControlName(control);
+            entry=EditorGUILayout.TextField(Tip(label,tags?"Maned_Wolf's-lady becomes maned wolfs lady. Paste several tags separated by commas.":"Category capitalization is preserved."),entry);
+            if (focusDefinition==control && e.type==EventType.Repaint)
+            {
+                EditorGUI.FocusTextInControl(control);
+                focusDefinition="";
+            }
+            if (submit || entry.IndexOfAny(new[]{',','，','、','\n'})>=0)
+            {
+                GUI.FocusControl(null);
+                AddDefinitions(ref saved,ref entry,tags);
+                focusDefinition=control;
+                SyncDirty(); Repaint(); GUIUtility.ExitGUI();
+            }
+
+            var values=Definitions(saved,tags);
+            if (values.Length==0) return;
+            var chip=new GUIStyle(EditorStyles.miniButton){fixedHeight=21,clipping=TextClipping.Clip};
+            var labels=values.Select(v=>Tip(v+"   ×","Remove "+v+" from settings. Existing products keep their assignments.")).ToArray();
+            var sizes=labels.Select(v=>Mathf.Ceil(chip.CalcSize(v).x)+10).ToArray();
+            var cells=ProductLayout.Tags(sizes,Mathf.Max(80,position.width-40),true,out _,false);
+            float height=(cells.Last().line+1)*25;
+            var area=GUILayoutUtility.GetRect(0,10000,height,height,GUILayout.ExpandWidth(true));
+            for (int i=0;i<cells.Count;i++)
+            {
+                var cell=cells[i];
+                if (!GUI.Button(new Rect(area.x+cell.x,area.y+25*cell.line,cell.width,21),labels[i],chip)) continue;
+                saved=string.Join(", ",values.Where(v=>v!=values[i]));
+                SyncDirty(); GUIUtility.ExitGUI();
+            }
+        }
+
         void Maintenance()
         {
             Heading("Maintenance");
@@ -229,17 +275,29 @@ namespace Rycia.Toolbox
                 ("Clear previews","Remove cached 3D preview data. Keep original models.",()=>Clear("Previews")),
                 ("Clear all caches","Discard generated indexes, manifests, thumbnails and previews. Keep settings and product sidecars.",()=>Clear("Thumbnails","Previews","PackageManifests","LibraryIndex"))
             };
-            int columns=Mathf.Clamp((int)((position.width-32)/160),1,3);
+            ActionGrid(actions,i=>dirty && i<3);
+        }
+
+        void ActionGrid((string label,string tip,Action run)[] actions,Func<int,bool> disabled)
+        {
+            const int gap=4;
+            var style=new GUIStyle(GUI.skin.button){wordWrap=true,fixedHeight=0};
+            int columns=position.width>=520?3:actions.Length%2==0?2:1;
+            float available=(position.width-36+gap)/columns-gap;
+            float height=Mathf.Max(26,actions.Max(a=>style.CalcHeight(new GUIContent(a.label),available))+6);
             for (int row=0;row<actions.Length;row+=columns)
             {
-                using var line=new EditorGUILayout.HorizontalScope();
-                for (int i=row;i<row+columns;i++)
+                var bounds=GUILayoutUtility.GetRect(0,10000,height,height,GUILayout.ExpandWidth(true));
+                float width=(bounds.width+gap)/columns;
+                for (int col=0;col<columns;col++)
                 {
-                    using var disabled=new EditorGUI.DisabledScope(dirty && i<3);
+                    int i=row+col;
+                    using var scope=new EditorGUI.DisabledScope(disabled(i));
                     var a=actions[i];
-                    if (GUILayout.Button(Tip(a.label,a.tip),W(Math.Min(280,(position.width-40)/columns-4)),H(26)))
-                    { a.run(); GUIUtility.ExitGUI(); }
+                    var rect=new Rect(bounds.x+width*col,bounds.y,width-gap,bounds.height);
+                    if (GUI.Button(rect,Tip(a.label,a.tip),style)) { a.run(); GUIUtility.ExitGUI(); }
                 }
+                GUILayout.Space(gap);
             }
         }
     }

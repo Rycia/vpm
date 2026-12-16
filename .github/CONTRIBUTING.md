@@ -16,7 +16,7 @@ Search [existing issues](https://github.com/Rycia/vpm/issues) before opening a n
 
 1. In Toolbox, check **Edit Mode → References → Product**. Each URL must identify the exact product, creator and edition. Multiple storefronts are welcome. A base avatar page cannot identify a separate outfit or face tracking add-on.
 2. Open **Files & Listings → Package Versions & Files**. Expand each file you want to exclude, check **Omit from database export** and save. Exclude private builds, edits, bundled dependencies, personalized copies and uncertain matches. Never submit hashes of illegally obtained or otherwise pirated files.
-3. Choose **Settings → Store Data & Contributions → Export database contributions…**. Check every line of the text file. A public hash can identify a specific download.
+3. Choose **Settings → Database Sync & Contribution → Export Database File for Data Contribution**. Check every line of the text file. A public hash can identify a specific download.
 4. Attach only the reviewed text file to a **Database Update Request**. Explain how you verified each version group. Keep purchase records, source files, account links and credentials private.
 
 For direct database edits, follow the [maintainer guide](https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.toolbox/Documentation~/Toolbox.md#maintaining-the-public-directory). Each file in `database/` represents one SHA-256. Link versions only when they represent the same product. The build generates the search index.

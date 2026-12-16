@@ -1110,6 +1110,19 @@ namespace Rycia.Toolbox
             CheckPlatformTags(dir);
             CheckTagRules(dir);
             CheckStoreLinks(dir);
+            Expect(Words.Definitions("Maned_Wolf's-lady, Dragon, DRAGON, , ---",true)
+                .SequenceEqual(new[]{"dragon","maned wolfs lady"}),"Custom tags sort, lowercase and deduplicate");
+            Expect(Words.CustomTag("L’ŒUVRE__D’ÉTÉ - Niño Straße １２３")=="lœuvre dété niño straße 123",
+                "Custom tags preserve accented letters and normalize digits");
+            Expect(Words.CustomTag("日本語-猫_한국어/中文")=="日本語 猫 한국어 中文" &&
+                Words.Definitions("猫，犬、鳥",true).Length==3,"Custom tags support East Asian text and comma variants");
+            Expect(Words.Definitions("Vehicles, Hair, hair",false).SequenceEqual(new[]{"Hair","Vehicles"}),
+                "Custom categories preserve capitalization");
+            var customMap=new TagMap(TagMap.DefaultRules(),"maned wolfs lady, quest");
+            Expect(customMap.Key("Maned_Wolf's-lady")=="maned wolfs lady" && customMap.Key("Quest")=="Android",
+                "Custom tag matching respects existing aliases and legacy spellings");
+            var chipRows=ProductLayout.Tags(new float[]{145,145,145},150,true,out _,false);
+            Expect(chipRows.Count==3 && chipRows[1].width==145,"Settings chips use every row without reserving a toggle");
             Expect(Filter.TierMatch("attendee","attendee","None",null,true) &&
                 !Filter.TierMatch("attendee","attendee","None",null,false) &&
                 !Filter.TierMatch("none","attendee","Blue",null,true) &&

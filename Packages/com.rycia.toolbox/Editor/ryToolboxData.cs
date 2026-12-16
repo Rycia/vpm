@@ -111,8 +111,14 @@ namespace Rycia.Toolbox
         public readonly List<string> conflicts=new();
         public string error {get;private set;}="";
         static string Clean(string value)=>Words.Label(value).Trim();
-        public TagMap(IEnumerable<AliasRule> rules)
+        readonly Dictionary<string,string> custom=new(Words.CI);
+        public TagMap(IEnumerable<AliasRule> rules,string definitions="")
         {
+            foreach (var tag in Words.Split(definitions))
+            {
+                var normalized=Words.CustomTag(tag);
+                if (normalized.Length>0) custom[normalized]=tag;
+            }
             foreach (var rule in rules)
             {
                 string preferred=Clean(rule.preferred);
@@ -142,7 +148,14 @@ namespace Rycia.Toolbox
         public string Key(string text)
         {
             text=Clean(text);
-            return keys.TryGetValue(text,out var key)?key:text;
+            if (keys.TryGetValue(text,out var key)) return key;
+            // Match older product spellings only for explicitly registered custom tags.
+            if (custom.Count>0 && custom.TryGetValue(Words.CustomTag(text),out var name))
+            {
+                var label=Clean(name);
+                if (!Filter.Warnings.Contains(label,Words.CI) && !keys.ContainsKey(label)) return label;
+            }
+            return text;
         }
         public IEnumerable<string> PreferredKeys=>names.Keys;
         public string Display(string key)=>Words.Caption(names.TryGetValue(key,out var name)?name:key);
@@ -303,6 +316,36 @@ namespace Rycia.Toolbox
     internal static class Words
     {
         public const string Wearables="Clothing & Accessories";
+        public static string CustomTag(string value)
+        {
+            string text=(value??"").Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+            var result=new StringBuilder();
+            bool space=false;
+            for (int i=0;i<text.Length;i++)
+            {
+                int start=i;
+                var kind=System.Globalization.CharUnicodeInfo.GetUnicodeCategory(text,i);
+                bool letter=char.IsLetterOrDigit(text,i);
+                if (char.IsSurrogatePair(text,i)) i++;
+                if (text[start] is '\'' or '’' or '‘' or 'ʼ' or '"' or '“' or '”') continue;
+                if (letter)
+                {
+                    if (space && result.Length>0) result.Append(' ');
+                    result.Append(text,start,i-start+1);
+                    space=false;
+                }
+                else if (kind is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark)
+                {
+                    if (!space && result.Length>0 && text[start]!='\ufe0f') result.Append(text,start,i-start+1);
+                }
+                else space=true;
+            }
+            return result.ToString();
+        }
+        public static string[] Definitions(string text,bool tags)=>Split((text??"").Replace('，',',').Replace('、',','))
+            .Select(v=>tags?CustomTag(v):v).Where(v=>v.Length>0).Distinct(CI)
+            .OrderBy(v=>v,StringComparer.CurrentCultureIgnoreCase).ToArray();
+
         public static string Label(string value)=>System.Text.RegularExpressions.Regex.Replace(value??"", @"\band\b","&",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         public const string Surfaces="Materials & Textures";
         public static string Category(string category)
