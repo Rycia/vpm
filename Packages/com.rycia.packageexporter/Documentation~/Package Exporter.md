@@ -110,7 +110,7 @@ If a prefab uses a shader or a tool from an external package, your customer need
 
 1. Open **Dependency View** and enable **Save dependency guide and ALCOM repository list**. It starts off for each configuration. You can use **Guide preview** and **Copy guide** without enabling file output.
 2. Review **Used packages**. Detected packages start checked and appear as required. Expand a row to verify the author, version and source. Untick a package to omit it from the guide. This does not remove the underlying reference.
-3. Check **Unused packages** for optional recommendations. These start unchecked. Both sections come from packages installed in your project's `Packages` folder with a readable `package.json`. A repository in your package manager alone doesn't create a row.
+3. Check **Unused packages** for optional recommendations. These start unchecked. Both sections come from packages installed in your project's `Packages` folder with a readable `package.json`. VRCFury's generated `com.vrcfury.temp` folder is ignored. VRCFury itself remains available.
 4. Use **+ Add manual dependency** for something the scan cannot see, such as FinalIK or a stub. Enter its name, author, minimum version and source. Choose **Required** or **Optional**. Supply a public HTTPS **VPM listing** for a repository, or choose **Website / store / instructions** for a product page or setup note. Keep private links and credentials out of the guide.
 5. Read the preview. Detected versions come from the exporting project and are presented as minimums. Check compatibility yourself. If the materials rely on Pro features, turn off **Offer Poiyomi Toon as an alternative to Pro**. This affects both the guide and embedded setup.
 
@@ -137,6 +137,8 @@ The guide includes a SHA-256 checksum of the finished .unitypackage, including s
 5. Review the contents in Unity. **Remove setup** removes the importer and its packed copy. **Keep setup** retains the menu entry. Both choices leave installed packages and imported content in place.
 
 ### Versions and optional packages
+
+The importer follows required VPM packages through their own dependencies, even when a parent is already installed. The review grid shows **Required by** for indirect dependencies. Shared packages download once. If a downloaded manifest reveals another requirement, the importer asks for approval before downloading that addition. Unity Package Manager handles normal Unity registry dependencies. An unavailable source can still require manual installation.
 
 Setup requires internet access and a working VRChat SDK project. It keeps installed versions at or above the minimum. Update an older installed version first. For missing packages it prefers the newest stable version that meets the minimum. If the exported version is a beta and no stable version has caught up, it uses the latest eligible beta. For example, an export using `3.11.0-beta.3` will prefer stable `3.11.0` over `3.12.0-beta.1`.
 
@@ -220,7 +222,17 @@ The exporter follows specific state machines and motions referenced inside anoth
 
 ### Size estimates
 
-The package header estimates compressed size from file and metadata sizes using approximate compression ratios by source type. Hover to see the raw size. Expand **Estimated VRAM** for all included material textures and a row per prefab. Selecting a prefab also shows its estimate in the details pane.
+Expand **Estimated VRAM** for a read-only report. Open a category, search by filename or path, and click a column heading to sort within each category. Click an asset to select and highlight its original location in Project. These actions leave the export rules and import settings alone.
+
+| View | What to look for |
+| --- | --- |
+| **VRAM** | Compare PC and Mobile. Shared textures and meshes count once per category. Categories overlap, so adding their totals would double-count resources. Controller and animation rows show referenced textures, including material swaps. |
+| **Package size** | See each file's estimated share of the compressed .unitypackage, including controllers, audio and scripts. Hover for raw size with metadata. The estimate uses typical compression by file type. |
+| **Last build** | Read the latest completed VRChat build report in the current editor log. The compressed figure covers the entire build. Rows show uncompressed sizes and percentages for original asset paths that match this export. The build may be a different avatar or world. Click **Read log** after building again. |
+
+For a quick optimization pass, expand **Textures**, sort by **Mobile**, and hover over large entries to check Android resolution, format and potential savings at a 2K limit. In **Prefabs**, switch on **Active renderers** to see the currently enabled renderers without additional swaps. Turn it off to include inactive objects and possible swaps. Hover over a prefab to compare both estimates and see texture and mesh costs separately.
+
+The report draws on [Thry's Avatar Performance Tools](https://github.com/Thryrallo/VRC-Avatar-Performance-Tools) and [MunifiSense's VRChat Build Size Viewer](https://github.com/MunifiSense/VRChat-Build-Size-Viewer). Neither tool is required.
 
 The PC and mobile estimates use Standalone and Android texture settings, including size limits, formats, mipmaps and cubemap faces. Each texture counts once per estimate. For textures without a suitable importer the estimator uses current runtime memory. Prefabs add shared vertex and index buffers and include inactive renderers and possible material swaps. These figures exclude generated content, shader programs, blend shape buffers and runtime changes.
 

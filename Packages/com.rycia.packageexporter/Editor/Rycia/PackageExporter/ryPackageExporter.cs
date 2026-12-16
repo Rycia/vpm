@@ -141,7 +141,7 @@ namespace Rycia.PackageExporter
                         {
                             display.report = null;
                             display.evaluation = RuleEvaluator.Evaluate(config, resolver); display.error = null;
-                            display.estimates = new PackageEstimates(display.evaluation) { expanded = display.estimates?.expanded ?? false };
+                            display.estimates = new PackageEstimates(display.evaluation, display.estimates);
                             // Rebind callbacks after Undo/Redo, which may replace serialized configuration objects.
                             display.tree = new PackageTree(config, display.evaluation,
                                 (paths, include) => Later(() => TreeRuleEdits.Apply(config, paths, include)), () => Settings.Persist(),
@@ -160,6 +160,14 @@ namespace Rycia.PackageExporter
                 foreach (var config in Settings.packages)
                     if (displays.TryGetValue(config.id, out var display)) display.preview = PackageFilename.Resolve(config, DateTime.Now);
                 Repaint();
+            }
+            // Share one small time budget across all visible, expanded reports.
+            var deadline = EditorApplication.timeSinceStartup + .004;
+            foreach (var config in Settings.packages)
+            {
+                if (EditorApplication.timeSinceStartup >= deadline) break;
+                if (config.expanded && displays.TryGetValue(config.id, out var panel) && panel.evaluation != null &&
+                    panel.estimates.Advance(deadline)) Repaint();
             }
         }
         private void OnGUI()
@@ -268,7 +276,7 @@ namespace Rycia.PackageExporter
                 if (display?.error != null) EditorGUILayout.HelpBox(display.error + " Use Refresh to retry.", MessageType.Error);
                 if (display?.evaluation != null)
                 {
-                    display.estimates.Draw();
+                    display.estimates.Draw(position.height);
                     DrawShaderControls(config, display);
                 }
                 var view = GUILayout.Toolbar(config.view, new[] { "Tree View", "Rule View", "Dependency View" });

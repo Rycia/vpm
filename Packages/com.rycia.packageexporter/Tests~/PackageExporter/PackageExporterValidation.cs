@@ -10,6 +10,48 @@ using Object = UnityEngine.Object;
 
 namespace Rycia.PackageExporter
 {
+    internal sealed partial class PackageEstimates
+    {
+        internal void ValidateEstimates(string folder, Action<bool, string> check)
+        {
+            check(!Advance(double.MaxValue) && measured == 0, "Closed estimate panel skips measurement");
+            view.open = true;
+            Advance(0);
+            check(measured == 1, "Measurement yields between assets");
+            Advance(double.MaxValue);
+            Rebuild();
+            var mat = visible.Single(r => r.category == Category.Materials);
+            check(mat.middle == 64 * 64 * 4 && mat.right == 32 * 32 * 4, "Shared textures count once with independent PC and Android limits");
+            check(visible.All(r => r.Group), "Reports start with collapsed categories");
+            var path = folder + "/Test Avatar.prefab";
+            var prefab = files[path];
+            check(prefab.all.meshes == 2 && prefab.active.meshes == 1 && prefab.all.total.pc > prefab.active.total.pc,
+                "Inactive renderer and separate mesh buffers appear only in full prefab estimate");
+            check(files[folder + "/Swaps.controller"].all.total.pc == mat.middle, "Controller follows material swaps");
+            view.filter = "Test Avatar";
+            view.activeOnly = true;
+            Rebuild();
+            check(visible.Count == 2 && visible[1].middle == prefab.active.total.pc, "Search opens matching groups and respects active renderers");
+            view.filter = "";
+            view.mode = Mode.Package;
+            view.groups.Add(Category.Materials);
+            Rebuild();
+            check(Math.Abs(visible.Where(r => r.Group).Sum(r => r.middle) - 100) < .001, "Package percentages add up without shared-file duplication");
+            Highlight(path);
+            check(AssetDatabase.GetAssetPath(Selection.activeObject) == path, "Highlight selects original asset");
+            var log = "avtr_test.prefab.unity3d\nCompressed Size: 3.2 MB\nUsed Assets and files from the Resources folder, sorted by uncompressed size:\n";
+            view.build = PackageBuildReport.Parse(new StringReader(log + "  8 KB  1.0% Assets/Old.prefab\n-------\n" +
+                log + "  1.5 mb   25.0% " + path + "\n 512 KB  5% Assets/Elsewhere.png\n-------\n" +
+                log + "  10 B  0.1% Assets/Partial.png\n"));
+            view.mode = Mode.Build;
+            view.groups.Add(Category.Prefabs);
+            Rebuild();
+            check(visible.Count == 2 && visible[1].file == prefab && visible[1].right == 1572864 && visible[1].middle == 25,
+                "Last complete build keeps paths with spaces and ignores unrelated assets and a partial report");
+            check(PackageBuildReport.Parse(new StringReader("no build")).error != null, "Absent report has a useful fallback");
+        }
+    }
+
     [InitializeOnLoad]
     public static class PackageExporterValidation
     {
@@ -53,6 +95,71 @@ namespace Rycia.PackageExporter
         }
         public static void Run() { RunChecked(RunTests, "results.json"); }
         public static void RunRepack() { RunChecked(CheckRepack, "repack-results.json"); }
+        public static void RunEstimates() { RunChecked(CheckEstimates, "estimates-results.json"); }
+        private static void CheckEstimates()
+        {
+            Write("Packages/com.vrcfury.temp/package.json", "{\"name\":\"com.vrcfury.temp\",\"displayName\":\"VRCFury Temp Files\",\"version\":\"0.0.0\"}");
+            Check(!PackageSources.Installed().ContainsKey("com.vrcfury.temp") &&
+                !PackageSources.IsTemporary(new PackageDetails { id = "com.vrcfury.vrcfury", name = "VRCFury" }),
+                "Generated VRCFury files are excluded without hiding VRCFury");
+            var folder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets", "Estimates" + Guid.NewGuid().ToString("N")));
+            var path = folder + "/Shared Texture.png";
+            var pixels = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+            File.WriteAllBytes(path, pixels.EncodeToPNG());
+            Object.DestroyImmediate(pixels);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.mipmapEnabled = false;
+            foreach (var platform in new[] { "Standalone", "Android" })
+            {
+                var settings = importer.GetPlatformTextureSettings(platform);
+                settings.overridden = true;
+                settings.format = TextureImporterFormat.RGBA32;
+                settings.maxTextureSize = platform == "Android" ? 32 : 64;
+                importer.SetPlatformTextureSettings(settings);
+            }
+            importer.SaveAndReimport();
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            var root = new GameObject("Test Avatar");
+            var clip = new AnimationClip();
+            for (int i = 0; i < 2; i++)
+            {
+                var part = new GameObject("Part " + i);
+                part.transform.SetParent(root.transform);
+                var mat = new Material(Shader.Find("Unlit/Texture")) { mainTexture = texture };
+                AssetDatabase.CreateAsset(mat, folder + "/Material" + i + ".mat");
+                var mesh = new Mesh { vertices = new[] { Vector3.zero, Vector3.right, Vector3.up }, triangles = new[] { 0, 1, 2 } };
+                AssetDatabase.CreateAsset(mesh, folder + "/Mesh" + i + ".asset");
+                part.AddComponent<MeshFilter>().sharedMesh = mesh;
+                part.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                part.SetActive(i == 0);
+                if (i == 1) AnimationUtility.SetObjectReferenceCurve(clip,
+                    EditorCurveBinding.PPtrCurve("Part 0", typeof(MeshRenderer), "m_Materials.Array.data[0]"),
+                    new[] { new ObjectReferenceKeyframe { time = 0, value = mat } });
+            }
+            AssetDatabase.CreateAsset(clip, folder + "/Swap.anim");
+            var controller = AnimatorController.CreateAnimatorControllerAtPath(folder + "/Swaps.controller");
+            controller.AddMotion(clip);
+            PrefabUtility.SaveAsPrefabAsset(root, folder + "/Test Avatar.prefab");
+            Object.DestroyImmediate(root);
+            AssetDatabase.SaveAssets();
+            resolver.Invalidate();
+            var config = new PackageConfiguration();
+            config.rules.Add(Explicit(RuleType.IncludeFolders, folder));
+            var evaluation = Eval(config);
+            new PackageEstimates(evaluation).ValidateEstimates(folder, Check);
+            const string parent = "org.example.root", middle = "org.example.middle", leaf = "org.example.leaf";
+            foreach (var id in new[] { parent, middle, leaf })
+            {
+                var next = id == parent ? middle : id == middle ? leaf : parent;
+                evaluation.projectPackages[id] = new PackageDetails { id = id, name = id, listing = "https://example.org/" + id,
+                    version = "1.0.0", manifest = "{\"vpmDependencies\":{\"" + next + "\":\"1.0.0\"}}" };
+            }
+            evaluation.packages.Add(new ExternalPackage { id = parent, name = parent });
+            var recipe = CommissionSetup.Recipe(new DependencyReport(config, evaluation, "Test.unitypackage"));
+            Check(recipe["pins"].Count() == 3 && (string)recipe["pins"][middle]["requires"][leaf] == "1.0.0" &&
+                (string)recipe["pins"][leaf]["url"] == "https://example.org/" + leaf, "Cyclic manifest traversal captures indirect package sources");
+        }
 
         private static void CheckRepack()
         {
@@ -388,8 +495,8 @@ namespace Rycia.PackageExporter
                 "Setup starts off and last export points to the original bulk output");
             var recipe = CommissionSetup.Recipe(new DependencyReport(documented, guideEvaluation, "Commission.unitypackage"));
             Check(recipe["roots"].Count() == 1 && (string)recipe["roots"][0] == "com.rycia.exporter-test" &&
-                recipe["pins"]["com.rycia.exporter-transitive"] != null && recipe["manual"].Count() == 1,
-                "Only required items become setup roots, with transitive pins and separate manual requirements");
+                recipe["pins"]["com.rycia.exporter-transitive"] == null && recipe["optional"].Any(p => (string)p == "com.rycia.exporter-transitive") &&
+                recipe["manual"].Count() == 1, "Explicitly optional packages stay out of automatic dependency installation");
             var textName = Path.Combine(original, guide.GuideName);
             var repoName = Path.Combine(original, guide.RepositoriesName);
             var content = File.ReadAllText(textName);

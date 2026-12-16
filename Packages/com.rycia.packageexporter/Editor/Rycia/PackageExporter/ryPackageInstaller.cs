@@ -73,6 +73,8 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             if (!ChooseShader(roots)) return;
             using (var plan = new Plan(finalIK))
             {
+                foreach (var id in Recipe["manual"].Select(m => (string)m["id"]).Where(id => !string.IsNullOrEmpty(id) && Installed.ContainsKey(id)))
+                    await plan.Require(id, null, null);
                 foreach (var id in roots) await plan.Require(id, null, null);
                 EditorUtility.ClearProgressBar();
                 if (!Review(plan, false)) return;
@@ -308,6 +310,8 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         private readonly Dictionary<string, (JToken entry, string listing)> planned =
             new Dictionary<string, (JToken, string)>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> checkedVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, HashSet<string>> parents = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        private readonly JObject locked;
         private readonly bool finalIK;
         private readonly HashSet<string> optional = new HashSet<string>(Recipe["optional"].Values<string>(), StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> skipped = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -321,6 +325,8 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         public Plan(bool finalIK)
         {
             this.finalIK = finalIK;
+            const string file = "Packages/vpm-manifest.json";
+            if (File.Exists(file)) locked = JObject.Parse(File.ReadAllText(file))["locked"] as JObject;
             Directory.CreateDirectory(temp);
             http.DefaultRequestHeaders.UserAgent.ParseAdd("RyciaPackageExporter/1.0");
         }
@@ -360,6 +366,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
 
         public async Task Require(string id, string range, string parent)
         {
+            if (string.Equals(id, "com.vrcfury.temp", StringComparison.OrdinalIgnoreCase)) return;
             if (!ValidId(id)) throw new IOException("Invalid package ID: " + id);
             var pin = Pins[id];
             if (skipped.ContainsKey(id) || (finalIK && Stub(id + " " + pin?["name"]))) return;
@@ -383,6 +390,44 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             }
         }
 
+        // Preserve requirements supplied by either source. Use a creator/lock snapshot
+        // only for the exact version it describes. Never copy an entire project lock.
+        private JObject Requirements(string id, JToken manifest, JToken listing = null)
+        {
+            var result = new JObject();
+            void Add(JToken entries)
+            {
+                if (!(entries is JObject map)) return;
+                foreach (var pair in map.Properties())
+                {
+                    if (pair.Name == "com.vrcfury.temp") continue;
+                    if (result[pair.Name] == null || Compare(Minimum((string)pair.Value), Minimum((string)result[pair.Name])) > 0)
+                        result[pair.Name] = pair.Value.DeepClone();
+                }
+            }
+            var version = (string)manifest["version"];
+            if (version == (string)Pins[id]?["version"]) Add(Pins[id]?["requires"]);
+            if (version == (string)locked?[id]?["version"]) Add(locked?[id]?["dependencies"]);
+            Add(listing?["vpmDependencies"]);
+            Add(manifest["vpmDependencies"]);
+            if (manifest["dependencies"] is JObject unity)
+                foreach (var pair in unity.Properties())
+                    if (!pair.Name.StartsWith("com.unity.", StringComparison.Ordinal) && pair.Name != "com.vrcfury.temp" &&
+                        result[pair.Name] == null && (Pins[pair.Name]?["url"] != null || Installed.ContainsKey(pair.Name)))
+                        result[pair.Name] = pair.Value.DeepClone();
+            return result;
+        }
+
+        private async Task Follow(string id, JObject requirements, string listing)
+        {
+            foreach (var dep in requirements.Properties())
+            {
+                if (!parents.TryGetValue(dep.Name, out var names)) parents[dep.Name] = names = new HashSet<string>();
+                names.Add(id);
+                await Require(dep.Name, (string)dep.Value, listing);
+            }
+        }
+
         private async Task ResolveOne(string id, string range, string url)
         {
             var floor = Minimum((string)Pins[id]?["version"]);
@@ -398,7 +443,10 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
                 chosen = (string)existing["version"];
                 if (Compare(chosen, floor) < 0)
                     throw new IOException("Update " + id + " first. Installed: " + chosen + ". Minimum: " + floor);
+                var children = Requirements(id, existing);
+                // Mark visited before descending, including when the package was already installed.
                 checkedVersions.Add(id, chosen);
+                await Follow(id, children, url);
                 return;
             }
             if (Directory.Exists("Packages/" + id)) throw new IOException("Unity has not registered Packages/" + id + ". Check it before retrying.");
@@ -421,10 +469,10 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
                 warnings.Add(id + " " + chosen + " targets Unity " + unity + ", newer than this editor. It may not work.");
             if (string.IsNullOrWhiteSpace((string)entry["zipSHA256"]))
                 warnings.Add(id + " - the publisher provides no ZIP checksum.");
+            var requirements = Requirements(id, entry);
             checkedVersions.Add(id, chosen);
             planned.Add(id, (entry, url));
-            if (entry["vpmDependencies"] is JObject dependencies)
-                foreach (var dep in dependencies.Properties()) await Require(dep.Name, (string)dep.Value, url);
+            await Follow(id, requirements, url);
         }
 
         public string[][] Rows()
@@ -434,7 +482,8 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
                 var id = pair.Key;
                 var name = (string)pair.Value.entry["displayName"] ?? (string)Pins[id]?["name"] ?? id;
                 var version = checkedVersions[id];
-                return new[] { Regex.Replace(name, @"\s+", " ").Trim() + (name == id ? "" : "\n" + id),
+                var via = parents.TryGetValue(id, out var requiredBy) ? "\nRequired by " + string.Join(", ", requiredBy.OrderBy(n => n)) : "";
+                return new[] { Regex.Replace(name, @"\s+", " ").Trim() + (name == id ? "" : "\n" + id) + via,
                     version + (Parts(version).Length == 2 ? "\nPrerelease" : ""), pair.Value.listing };
             }).OrderBy(r => r[0], StringComparer.OrdinalIgnoreCase).ToArray();
         }
@@ -471,9 +520,9 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             if ((string)manifest["name"] != id || (string)manifest["version"] != chosen)
                 throw new IOException("Downloaded package identity mismatch: " + id);
             if (finalIK && Stub(id + " " + manifest["displayName"])) throw new IOException("FinalIK is already installed. Skipped " + id);
-            var dependencies = manifest["vpmDependencies"] as JObject ?? entry["vpmDependencies"] as JObject ?? new JObject();
+            var dependencies = Requirements(id, manifest, entry);
             additions.Add(id, new JObject { ["version"] = chosen, ["dependencies"] = dependencies });
-            foreach (var dep in dependencies.Properties()) await Require(dep.Name, (string)dep.Value, url);
+            await Follow(id, dependencies, url);
         }
 
         private static void Unpack(byte[] data, string folder)

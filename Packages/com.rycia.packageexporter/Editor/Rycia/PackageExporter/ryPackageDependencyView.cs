@@ -30,7 +30,7 @@ namespace Rycia.PackageExporter
             var report = display.report;
             if (embed)
             {
-                EditorGUILayout.HelpBox("Send just the .unitypackage. The recipient approves setup in Unity. The content imports after setup. Paid packages may require sign-in.", MessageType.Info);
+                EditorGUILayout.HelpBox("The importer checks required packages and their dependencies, including those already installed. The recipient reviews missing packages before download. Paid packages may require sign-in.", MessageType.Info);
                 foreach (var issue in CommissionSetup.Problems(report)) EditorGUILayout.HelpBox(issue, MessageType.Warning);
             }
             if (save && filename != null)

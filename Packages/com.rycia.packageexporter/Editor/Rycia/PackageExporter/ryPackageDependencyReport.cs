@@ -102,7 +102,7 @@ namespace Rycia.PackageExporter
                 .Select(p => new DependencyRow(p, used.Contains(p.id),
                 config.dependencyOverrides.FirstOrDefault(o => o.id == p.id))).ToList();
             guideRows = rows.Concat(config.manualDependencies.Select(item => new DependencyRow(item)))
-                .Where(r => r.selected).ToArray();
+                .Where(r => r.selected && !PackageSources.IsTemporary(r.package)).ToArray();
             // An alternative in the instructions only. Never infer an installed Toon package or version.
             hasPoiyomiPro = guideRows.Any(r => r.IsPoiyomiPro);
             offerToon = hasPoiyomiPro && !config.poiyomiProOnly;

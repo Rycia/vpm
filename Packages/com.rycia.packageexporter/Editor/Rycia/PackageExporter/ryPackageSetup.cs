@@ -74,6 +74,7 @@ namespace Rycia.PackageExporter
             {
                 var id = Id(row);
                 if (id != null && optional.Contains(id)) continue;
+                if (id != null) pending.Enqueue(row);
                 if (id == null || Source(row) == null)
                 {
                     manual.Add(new JObject { ["name"] = row.package.name, ["version"] = row.package.version,
@@ -81,7 +82,6 @@ namespace Rycia.PackageExporter
                     continue;
                 }
                 roots.Add(id);
-                pending.Enqueue(row);
             }
             while (pending.Count > 0)
             {
@@ -90,11 +90,26 @@ namespace Rycia.PackageExporter
                 if (pins[id] != null) continue;
                 pins[id] = new JObject { ["version"] = row.package.version, ["url"] = Source(row),
                     ["name"] = row.package.name };
-                if (string.IsNullOrEmpty(row.package.manifest)) continue;
-                var dependencies = JObject.Parse(row.package.manifest)["vpmDependencies"] as JObject;
-                if (dependencies == null) continue;
+                var raw = row.package.manifest;
+                if (string.IsNullOrEmpty(raw) && inventory.TryGetValue(id, out var project)) raw = project.package.manifest;
+                if (string.IsNullOrEmpty(raw)) continue;
+                var manifest = JObject.Parse(raw);
+                var dependencies = manifest["vpmDependencies"] as JObject ?? new JObject();
+                // Some packages list VPM neighbours in Unity's dependencies section.
+                // Native registry dependencies remain Unity Package Manager's job.
+                if (manifest["dependencies"] is JObject unity)
+                    foreach (var dep in unity.Properties())
+                        if (!dep.Name.StartsWith("com.unity.", StringComparison.Ordinal) && dependencies[dep.Name] == null &&
+                            inventory.TryGetValue(dep.Name, out var local) && Source(local) != null)
+                            dependencies[dep.Name] = dep.Value;
+                pins[id]["requires"] = dependencies;
                 foreach (var child in dependencies.Properties())
+                {
+                    if (optional.Contains(child.Name) || child.Name == "com.vrcfury.temp") continue;
                     if (inventory.TryGetValue(child.Name, out var next)) pending.Enqueue(next);
+                    else if (pins[child.Name] == null && PackageSources.ListingFallback(child.Name) is string listing)
+                        pins[child.Name] = new JObject { ["url"] = listing };
+                }
             }
             return new JObject { ["file"] = report.title + ".unitypackage", ["roots"] = roots, ["pins"] = pins,
                 ["manual"] = manual, ["optional"] = new JArray(optional), ["proOnly"] = report.hasPoiyomiPro && !report.offerToon,

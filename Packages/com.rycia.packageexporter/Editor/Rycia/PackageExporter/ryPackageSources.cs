@@ -118,6 +118,11 @@ namespace Rycia.PackageExporter
             return string.IsNullOrWhiteSpace(text) ? fallback : text.Replace('\r', ' ').Replace('\n', ' ').Trim();
         }
 
+        // VRCFury writes its generated assets into a package-shaped scratch directory.
+        internal static bool IsTemporary(PackageDetails package) =>
+            string.Equals(package.id, "com.vrcfury.temp", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(package.name, "VRCFury Temp Files", StringComparison.OrdinalIgnoreCase);
+
         public static Dictionary<string, PackageDetails> Installed()
         {
             var packages = new Dictionary<string, PackageDetails>(StringComparer.Ordinal);
@@ -130,6 +135,7 @@ namespace Rycia.PackageExporter
                 try
                 {
                     var package = Read(path);
+                    if (IsTemporary(package)) continue;
                     if (packages.ContainsKey(package.id))
                         Debug.LogWarning(PackageExport.Prefix + "Skipping duplicate package ID " + package.id + " in " + path);
                     else packages.Add(package.id, package);
