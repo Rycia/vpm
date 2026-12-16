@@ -128,19 +128,32 @@ The guide includes a SHA-256 checksum of the finished .unitypackage, including s
 
 ## Send one file with Rycia's Package Importer
 
-**Dependency View > Embed Automatic Dependency Installation** starts off for each configuration. You can turn it on without saving a separate guide.
+**Installation > Embed Automatic Dependency Installation** starts off for each configuration. You can turn it on without saving a separate guide. Select required packages under **Dependency View**.
 
 1. Check the required packages and their public HTTPS VPM listings. Optional entries stay out. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
 2. Export and test in a clean VRChat SDK project using the recipient's Unity version. Send the single .unitypackage. It contains the generated editor script and a verified copy of the content. It does not bundle third-party packages.
-3. Tell the recipient to **import both files** and choose a Poiyomi edition if prompted. Review the names, versions and sources in the scrollable grid. The importer checks public listings first. Package downloads wait for **Yes, install these dependencies**. For manual installation, choose **Copy package list and sources**, then **No, I'll install them myself**.
-4. If a request fails, use **Retry** for that package or **Proceed anyways** to skip it. Missing dependencies can break the imported content. To try again, go to the top bar under **Rycia > Package Importer > Run (package name)**.
+3. Tell the recipient to **import both files** and choose a Poiyomi edition if prompted. Review the signing notice, names, versions and sources in the scrollable grid. Package downloads wait for **Yes, install these dependencies**. For manual installation, choose **Copy package list and sources**, then **No, I'll install them myself**.
+4. If a request fails, use **Retry** for that package. Unsigned setups can also **Proceed anyways** to skip it. Missing dependencies can break the imported content. To try again, go to the top bar under **Rycia > Package Importer > Run (package name)**.
 5. Review the contents in Unity. **Remove setup** removes the importer and its packed copy. **Keep setup** retains the menu entry. Both choices leave installed packages and imported content in place.
+
+### Sign an embedded installation
+
+Signing is recommended for shared packages. It is optional and off by default. Recipients need no keys, extra software or accounts for verification. Unsigned installers display a caution in the setup window.
+
+1. In **Installation**, turn on embedding. On Windows x64, choose **Install Sigstore Cosign with Unity Package Manager** and confirm **Install**. The exporter checks the official Cosign 3.1.6 download against a pinned SHA-256 and registers a local tools package under RyciaTools~. The integration is provided by Rycia. Cosign is a separate [Sigstore release](https://github.com/sigstore/cosign/releases/tag/v3.1.6). Keep its binary out of version control.
+2. Enable **Sign content and install plan**. On first signed export, the exporter creates a local RSA key. It stores the encrypted key outside the project under the Windows user's local application data in Rycia/PackageExporter/Keys. Windows protects the passphrase for that profile. Keep these files private. A different machine or Windows profile uses a different key.
+3. Optionally sign into the VRChat SDK, including through Easy Login. Choose **Verify and use** next to the active display name. The exporter records the selected account ID in this project's settings and checks the active SDK session again at export. If you switch accounts, reselect the desired account or use device-only signing. Recipients see the display name. VRChat does not certify the key or the creator's identity. No login credentials are exported.
+4. Export while connected. Review your chosen listings first. The exporter records exact download URLs, versions and SHA-256 hashes for required direct and indirect downloads. When a publisher omits a hash, the exporter downloads the ZIP to calculate it. Cosign signs the plan and the packed content hash locally without posting them to a public transparency log.
+
+Signed setups keep compatible installed versions. New downloads must match the signed plan. An unexpected additional download, failed signature or mismatched hash blocks installation. Ask the creator for an updated export if a pinned version is unavailable. Existing project packages and later updates through other tools are outside this check.
+
+**Always get the original .unitypackage from the creator.** The embedded checks start after Unity loads the importer. Someone replacing the entire package could replace the importer and key too. The displayed fingerprint identifies the included key. It cannot independently authenticate the creator or guarantee safe code.
 
 ### Versions and optional packages
 
 The importer follows required VPM packages through their own dependencies, even when a parent is already installed. The review grid shows **Required by** for indirect dependencies. Shared packages download once. If a downloaded manifest reveals another requirement, the importer asks for approval before downloading that addition. Unity Package Manager handles normal Unity registry dependencies. An unavailable source can still require manual installation.
 
-Setup requires internet access and a working VRChat SDK project. It keeps installed versions at or above the minimum. Update an older installed version first. For missing packages it prefers the newest stable version that meets the minimum. If the exported version is a beta and no stable version has caught up, it uses the latest eligible beta. For example, an export using `3.11.0-beta.3` will prefer stable `3.11.0` over `3.12.0-beta.1`.
+Setup requires internet access and a working VRChat SDK project. It keeps installed versions at or above the minimum. Update an older installed version first. For missing packages, unsigned setup prefers the newest stable version that meets the minimum. If the exported version is a beta and no stable version has caught up, it uses the latest eligible beta.
 
 The importer deliberately treats declared ranges as minimums. It can select AudioLink 3.1.2 for a `2.x.x` declaration. This may exceed the publisher's supported range. Check newer major versions and Unity compatibility warnings before distributing. To skip a package even when another listing requests it, expand its row in Dependency View and mark it **Optional**. Checked unused packages are already optional. Package managers may request skipped dependencies again during a later update.
 

@@ -116,7 +116,8 @@ namespace Rycia.PackageExporter
 
         // Keep content opaque until missing packages have compiled. A .cs file inside the
         // content could otherwise break compilation of the very script that installs them.
-        public static string Wrap(string content, string target, DependencyReport report, Evaluation evaluation)
+        public static string Wrap(string content, string target, DependencyReport report, Evaluation evaluation,
+            PackageConfiguration config, SigningAccount account)
         {
             var recipe = Recipe(report);
             var script = Guid.NewGuid().ToString("N");
@@ -129,6 +130,17 @@ namespace Rycia.PackageExporter
             foreach (var path in evaluation.ExportPaths.Concat(evaluation.layout.empty))
                 assets[AssetDatabase.AssetPathToGUID(path)] = evaluation.layout.Output(path);
             recipe["assets"] = assets;
+            if (config.signInstaller)
+            {
+                SignedDownloads.Pin(recipe);
+                if (!string.IsNullOrEmpty(config.signingAccount))
+                {
+                    if (account == null) throw new IOException("Verify the active VRChat account in Installation.");
+                    account.Check(config.signingAccount);
+                    recipe["creator"] = account.Name;
+                }
+                recipe = PackageSigning.Sign(recipe, config.signingAccount);
+            }
             var template = DependencyResolver.PhysicalPath(Template);
             if (!File.Exists(template))
                 template = AssetDatabase.FindAssets("ryPackageInstaller t:MonoScript").Select(AssetDatabase.GUIDToAssetPath)
@@ -137,6 +149,7 @@ namespace Rycia.PackageExporter
             var label = report.title.Replace("&", "&&").Replace("/", "／").Replace("\\", "＼");
             var literal = Newtonsoft.Json.JsonConvert.ToString(label);
             var source = "#define RYCIA_GENERATED_SETUP\n" + File.ReadAllText(template)
+                .Replace("/*SIGNED*/false", config.signInstaller ? "true" : "false")
                 .Replace("__TOKEN__", script)
                 .Replace("__SHORT__", shortId)
                 .Replace("\"__LABEL__\"", literal);

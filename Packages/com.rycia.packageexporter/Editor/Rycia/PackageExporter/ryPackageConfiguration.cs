@@ -28,6 +28,8 @@ namespace Rycia.PackageExporter
         public List<AssetReference> repackTargets = new List<AssetReference>();
         public bool showRepack, forceRepack;
         public bool embedInstaller;
+        public bool signInstaller;
+        public string signingAccount = "";
         public bool exportDependencies;
         public bool poiyomiProOnly;
         public List<DependencyOverride> dependencyOverrides = new List<DependencyOverride>();

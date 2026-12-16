@@ -197,7 +197,7 @@ namespace Rycia.PackageExporter
         }
         private void QueueExport(PackageConfiguration[] configs, string destination)
         {
-            EditorApplication.delayCall += () => { PackageExport.Run(configs, resolver, destination); if (this != null) Dirty(); };
+            EditorApplication.delayCall += async () => { await PackageExport.Run(configs, resolver, destination); if (this != null) Dirty(); };
         }
         private void DrawHeaderLabels(Rect row, string filename, Display display)
         {
@@ -279,11 +279,12 @@ namespace Rycia.PackageExporter
                     display.estimates.Draw(position.height);
                     DrawShaderControls(config, display);
                 }
-                var view = GUILayout.Toolbar(config.view, new[] { "Tree View", "Rule View", "Dependency View" });
+                var view = GUILayout.Toolbar(config.view, new[] { "Tree View", "Rule View", "Dependency View", "Installation" });
                 if (view != config.view) Change(() => config.view = view, false);
                 if (config.view == 0) DrawTree(config, display);
                 else if (config.view == 1) DrawRules(config, display);
-                else DrawDependencyView(config, display);
+                else if (config.view == 2) DrawDependencyView(config, display);
+                else DrawInstallation(config, display);
                 if (display?.evaluation != null)
                 {
                     var evaluation = display.evaluation;
@@ -386,9 +387,9 @@ namespace Rycia.PackageExporter
                     "\n\nThe filename and version will stay the same. Other copies will stay unchanged.";
                 if (config.exportDependencies) message += "\nThe matching dependency guide and repository list will also be replaced.";
                 if (!EditorUtility.DisplayDialog("Re-export build", message, "Replace build", "Cancel")) return;
-                EditorApplication.delayCall += () =>
+                EditorApplication.delayCall += async () =>
                 {
-                    PackageExport.Run(new[] { config }, resolver, replacePath: target.FullPath);
+                    await PackageExport.Run(new[] { config }, resolver, replacePath: target.FullPath);
                     if (this != null) Dirty();
                 };
             }

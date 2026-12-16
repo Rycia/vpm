@@ -26,7 +26,7 @@ namespace Rycia.PackageExporter
             return new FilenamePreview { directory = directory, filename = name };
         }
         public static string Export(PackageConfiguration config, Evaluation evaluation, string bulkDirectory = null, bool allowWarnings = false,
-            Action<string, float> progress = null, string replacePath = null, ExportReviewSession review = null)
+            Action<string, float> progress = null, string replacePath = null, ExportReviewSession review = null, SigningAccount account = null)
         {
             if (replacePath != null && bulkDirectory != null) throw new ArgumentException("Re-export only supports one destination.");
             if (evaluation.layout.repacked.Values.Any(yaml => yaml == null))
@@ -102,7 +102,7 @@ namespace Rycia.PackageExporter
                 var verified = PackageArchive.Prepare(temporary, paths, out var removed, evaluation.layout);
                 if (removed > 0) Debug.LogWarning(Prefix + "Removed " + removed + " unexpected Unity archive entries; only the resolved asset set will be published.");
                 progress?.Invoke("Saving " + preview.filename, .8f);
-                if (setup != null) verified = CommissionSetup.Wrap(verified, temporary + ".setup", setup, evaluation);
+                if (setup != null) verified = CommissionSetup.Wrap(verified, temporary + ".setup", setup, evaluation, config, account);
                 report?.Write(staging, verified);
                 if (replacePath == null) PublishSet(verified, staging, preview.FullPath, report);
                 else ReplaceSet(verified, staging, preview.FullPath, report);
@@ -229,12 +229,15 @@ namespace Rycia.PackageExporter
             return string.Equals(Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar),
                 Application.platform == RuntimePlatform.WindowsEditor ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
         }
-        public static void Run(IEnumerable<PackageConfiguration> configurations, DependencyResolver resolver, string bulkDirectory = null, string replacePath = null)
+        private static bool running;
+        public static async System.Threading.Tasks.Task Run(IEnumerable<PackageConfiguration> configurations, DependencyResolver resolver, string bulkDirectory = null, string replacePath = null)
         {
+            if (running) { Debug.LogWarning(Prefix + "An export is already in progress."); return; }
             int succeeded = 0, failed = 0;
             var list = configurations.ToArray();
             var review = new ExportReviewSession(list.Length);
             if (replacePath != null && list.Length != 1) throw new ArgumentException("Choose one package to re-export.");
+            running = true;
             try
             {
                 // Rebuild immediately before export, rather than trusting an older tree preview.
@@ -245,10 +248,19 @@ namespace Rycia.PackageExporter
                     try
                     {
                         name = Path.GetFileName(replacePath) ?? PackageFilename.Resolve(config, DateTime.Now).filename ?? name;
+                        SigningAccount account = null;
+                        if (config.embedInstaller && config.signInstaller && !string.IsNullOrEmpty(config.signingAccount))
+                        {
+                            if (!Application.isBatchMode) EditorUtility.DisplayProgressBar("Rycia's Package Exporter", "Verifying the active VRChat SDK session…", 0);
+                            account = await SigningAccount.Verify(config.signingAccount);
+                            if (!config.embedInstaller || !config.signInstaller || config.signingAccount != account.Id)
+                                throw new IOException("Signing settings changed during account verification. Export again.");
+                            resolver.Invalidate();
+                        }
                         var evaluation = RuleEvaluator.Evaluate(config, resolver, stageRepack: true);
                         EditorUtility.ClearProgressBar();
                         var index = succeeded + failed;
-                        Export(config, evaluation, bulkDirectory, replacePath: replacePath, review: review, progress: (message, fraction) =>
+                        Export(config, evaluation, bulkDirectory, replacePath: replacePath, review: review, account: account, progress: (message, fraction) =>
                         {
                             if (!Application.isBatchMode)
                                 EditorUtility.DisplayProgressBar("Rycia's Package Exporter • " + (index + 1) + " of " + list.Length,
@@ -268,7 +280,7 @@ namespace Rycia.PackageExporter
                     }
                 }
             }
-            finally { EditorUtility.ClearProgressBar(); AssetDatabase.Refresh(); }
+            finally { running = false; EditorUtility.ClearProgressBar(); AssetDatabase.Refresh(); }
             Debug.Log(Prefix + "Export summary: " + succeeded + " succeeded, " + failed + " failed or cancelled, " + (list.Length - succeeded - failed) + " skipped.");
         }
     }

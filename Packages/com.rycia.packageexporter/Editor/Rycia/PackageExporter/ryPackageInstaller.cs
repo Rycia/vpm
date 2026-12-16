@@ -24,8 +24,33 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         Path.GetFileNameWithoutExtension(Title) + " to run this wizard again.";
     // The .packed file is a standard Unity package. This manifest records the
     // intended package sources, minimum versions, content checksum and file list.
-    private static readonly JObject Recipe = JObject.Parse(@"__RECIPE__");
-    private static readonly JObject Pins = (JObject)Recipe["pins"];
+    private static readonly bool Signed = /*SIGNED*/false;
+    private static JObject Recipe;
+    private static JObject Pins => (JObject)Recipe["pins"];
+    private static string SignatureStatus;
+
+    private static bool ReadRecipe()
+    {
+        if (Recipe != null) return true;
+        try
+        {
+            var data = JObject.Parse(@"__RECIPE__");
+            if (Signed) Recipe = VerifyEnvelope(data, out SignatureStatus);
+            else
+            {
+                if (data["roots"] == null || data["signature"] != null) throw new InvalidDataException();
+                Recipe = data;
+                SignatureStatus = "Unsigned package. The creator’s identity and install plan are unverified. Continue only if you trust the original source.";
+            }
+            return true;
+        }
+        catch
+        {
+            Stage = "paused";
+            EditorUtility.DisplayDialog("Rycia's Package Importer", "Installation stopped. The signed instructions are missing or invalid. Download a fresh copy directly from the creator.", "Close");
+            return false;
+        }
+    }
     private static string Key => "Rycia.Setup." + Application.dataPath + Token;
     private static string Stage { get => EditorPrefs.GetString(Key, "new"); set => EditorPrefs.SetString(Key, value); }
     private static string Title => (string)Recipe["file"];
@@ -41,6 +66,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     {
         if (busy || EditorApplication.isPlayingOrWillChangePlaymode) return;
         if (EditorApplication.isCompiling || EditorApplication.isUpdating) { EditorApplication.delayCall += Resume; return; }
+        if (Stage == "paused" || !ReadRecipe()) return;
         if (Stage == "new") Run();
         else if (Stage == "resolve") Resolve();
         else if (Stage == "import") Finish();
@@ -49,13 +75,18 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     [MenuItem(Menu)]
     private static async void Run()
     {
-        if (busy || EditorApplication.isPlayingOrWillChangePlaymode) return;
+        if (busy || EditorApplication.isPlayingOrWillChangePlaymode || !ReadRecipe()) return;
         busy = true;
         Stage = "paused";
         try
         {
             if (AssetDatabase.GUIDToAssetPath((string)Recipe["content"]) != PackedFile || !File.Exists(PackedFile))
                 throw new IOException("Import both setup files together, then retry.");
+            EditorUtility.DisplayProgressBar(Title, "Checking content", 0.05f);
+            using (var input = File.OpenRead(PackedFile))
+            using (var sha = SHA256.Create())
+                if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content checksum failed. Import a fresh copy.");
+            EditorUtility.ClearProgressBar();
             Installed.Clear();
             foreach (var package in UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages())
             {
@@ -78,10 +109,6 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
                 foreach (var id in roots) await plan.Require(id, null, null);
                 EditorUtility.ClearProgressBar();
                 if (!Review(plan, false)) return;
-                EditorUtility.DisplayProgressBar(Title, "Checking content", 0.05f);
-                using (var input = File.OpenRead(PackedFile))
-                using (var sha = SHA256.Create())
-                    if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content checksum failed. Import a fresh copy.");
                 while (await plan.FetchApproved())
                 {
                     // A downloaded manifest can declare dependencies missing from its listing.
@@ -156,6 +183,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         var textWidth = width - 52f;
         var height = 88f + heading.CalcHeight(new GUIContent(Title), textWidth)
             + paragraph.CalcHeight(new GUIContent(question.message), textWidth);
+        if (question.rows != null || Stage == "paused") height += 68f;
         if (rows != null)
         {
             height += 158f;
@@ -175,6 +203,8 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             GUILayout.Space(8);
             scroll = EditorGUILayout.BeginScrollView(scroll, false, false);
             GUILayout.Label(Title, heading);
+            if (question.rows != null || Stage == "paused")
+                EditorGUILayout.HelpBox(SignatureStatus, Signed ? MessageType.Info : MessageType.Warning);
             GUILayout.Space(5);
             GUILayout.Label(question.message, paragraph);
             GUILayout.Space(8);
@@ -274,11 +304,47 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         !part.Any(char.IsControl) && part.IndexOfAny("<>:\"|?*\\/\0".ToCharArray()) < 0 &&
         !Regex.IsMatch(part, @"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)", RegexOptions.IgnoreCase);
 
+#else
+// Compile the same verification and version policy into the exporter and generated importer.
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
+internal static class RyciaPackageSigningPolicy
+{
+#endif
+    internal static JObject VerifyEnvelope(JObject envelope, out string status)
+    {
+        var bytes = Convert.FromBase64String((string)envelope["manifest"]);
+        var signature = Convert.FromBase64String((string)envelope["signature"]);
+        var modulus = Convert.FromBase64String((string)envelope["modulus"]);
+        using (var rsa = RSA.Create())
+        {
+            if (modulus.Length != 384 || signature.Length != 384) throw new CryptographicException();
+            rsa.ImportParameters(new RSAParameters { Modulus = modulus, Exponent = new byte[] { 1, 0, 1 } });
+            if (!rsa.VerifyData(bytes, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
+                throw new CryptographicException("Invalid install plan signature.");
+        }
+        JObject recipe;
+        using (var text = new StringReader(Encoding.UTF8.GetString(bytes)))
+        using (var reader = new Newtonsoft.Json.JsonTextReader(text) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None })
+            recipe = JObject.Load(reader);
+        using (var sha = SHA256.Create())
+            status = "Signed plan matches the included key " + BitConverter.ToString(sha.ComputeHash(modulus), 0, 8) + "." +
+                (recipe["creator"] == null ? "" : "\nCreator display name: " + (string)recipe["creator"] + " (self-reported, not certified by VRChat).") +
+                "\nOnly install files you received from a trusted source.";
+        return recipe;
+    }
+
     // Compare prerelease identifiers numerically where appropriate (beta.10 > beta.2).
     private static string[] Parts(string version) => version.TrimStart('v').Split('+')[0].Split(new[] { '-' }, 2);
     private static int[] Core(string version) => Parts(version)[0].Split('.').Concat(new[] { "0", "0" })
         .Take(3).Select(s => s == "*" || s.ToLowerInvariant() == "x" ? 0 : int.Parse(s)).ToArray();
-    private static int Compare(string a, string b)
+    internal static int Compare(string a, string b)
     {
         var left = Core(a); var right = Core(b);
         for (int i = 0; i < 3; i++) if (left[i] != right[i]) return left[i].CompareTo(right[i]);
@@ -297,7 +363,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
 
     // The export and declared lower bounds are minimums. A publisher's upper
     // bound (including the one implied by 2.x.x) does not force a downgrade.
-    private static string Minimum(string constraint)
+    internal static string Minimum(string constraint)
     {
         if (string.IsNullOrWhiteSpace(constraint)) return "0.0.0";
         var alternatives = new List<string>();
@@ -322,7 +388,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         return alternatives.OrderBy(v => v, Comparer<string>.Create(Compare)).First();
     }
 
-    private static string SelectVersion(IEnumerable<string> versions, string minimum)
+    internal static string SelectVersion(IEnumerable<string> versions, string minimum)
     {
         var possible = versions.Where(v => Regex.IsMatch(v, @"^\d+\.\d+\.\d+([-+][0-9a-zA-Z.+-]+)?$") && Compare(v, minimum) >= 0)
             .OrderByDescending(v => v, Comparer<string>.Create(Compare)).ToArray();
@@ -330,6 +396,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             (Parts(minimum).Length == 2 ? possible.FirstOrDefault() : null);
     }
 
+#if RYCIA_GENERATED_SETUP
     private sealed class Plan : IDisposable
     {
         private readonly string temp = Path.GetFullPath("Temp/Rycia_" + Guid.NewGuid().ToString("N"));
@@ -380,6 +447,12 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
 
         private bool Retry(string id, Exception error)
         {
+            if (Signed)
+            {
+                if (Ask("Installation stopped for " + id + ".\n\n" + error.Message +
+                    "\n\nA signed install cannot skip a failed check.", "Retry", "Cancel") == 0) return true;
+                throw new OperationCanceledException();
+            }
             var choice = Ask("Could not prepare " + id + ".\n\n" + error.Message +
                 "\n\nRetry this package, or proceed without it. Missing dependencies can break the imported content.\n\n" +
                 Restart, "Retry", "Proceed anyways", "Cancel");
@@ -480,6 +553,21 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             if (Directory.Exists("Packages/" + id)) throw new IOException("Unity has not registered Packages/" + id + ". Check it before retrying.");
             if (checkedVersions.Count >= 128) throw new IOException("Too many packages in the dependency graph.");
             if (url == null) throw new IOException("Missing VPM listing for " + id);
+            if (Signed)
+            {
+                var approved = Pins[id]?["download"];
+                var exact = (string)approved?["version"];
+                if (approved == null || (string)approved["name"] != id || string.IsNullOrEmpty(exact) ||
+                    Compare(exact, floor) < 0 || !Regex.IsMatch((string)approved["zipSHA256"] ?? "", "^[a-fA-F0-9]{64}$"))
+                    throw new IOException("No approved download for " + id + ". Ask the creator for an updated package.");
+                checkedVersions.Add(id, exact);
+                var targetUnity = (string)approved["unity"];
+                if (!string.IsNullOrEmpty(targetUnity) && Compare(Regex.Match(Application.unityVersion, @"^[0-9.]+").Value, targetUnity) < 0)
+                    warnings.Add(id + " " + exact + " targets Unity " + targetUnity + ", newer than this editor.");
+                planned.Add(id, (approved, url));
+                await Follow(id, Requirements(id, approved), url);
+                return;
+            }
             EditorUtility.DisplayProgressBar(Title, "Finding " + id, .2f);
             if (!catalogs.TryGetValue(url, out var listing))
             {
@@ -629,8 +717,9 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
                 throw;
             }
             finally { EditorApplication.UnlockReloadAssemblies(); }
-            if (catalogs.Count > 0 && !File.Exists(list))
-                File.WriteAllLines(list, catalogs.Keys.OrderBy(s => s), new UTF8Encoding(false));
+            var sources = catalogs.Keys.Concat(planned.Values.Select(v => v.listing)).Distinct().OrderBy(s => s).ToArray();
+            if (sources.Length > 0 && !File.Exists(list))
+                File.WriteAllLines(list, sources, new UTF8Encoding(false));
         }
     }
 
@@ -741,5 +830,5 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         for (var dir = Folder.TrimEnd('/'); dir != "Assets"; dir = dir.Substring(0, dir.LastIndexOf('/')))
             if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) AssetDatabase.DeleteAsset(dir);
     }
-}
 #endif
+}

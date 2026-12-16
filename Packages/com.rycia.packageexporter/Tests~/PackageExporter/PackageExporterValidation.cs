@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEditor.IMGUI.Controls;
@@ -95,6 +96,47 @@ namespace Rycia.PackageExporter
         }
         public static void Run() { RunChecked(RunTests, "results.json"); }
         public static void RunRepack() { RunChecked(CheckRepack, "repack-results.json"); }
+        public static void RunSigning() { RunChecked(CheckSigning, "signing-results.json"); }
+        public static async void RunLocalTool()
+        {
+            if (!Application.dataPath.Contains("PackageExporterValidation")) throw new Exception("Disposable fixture only.");
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(CosignTool.Exe));
+                if (!File.Exists(CosignTool.Exe)) File.Copy("cosign.exe", CosignTool.Exe);
+                await CosignTool.Register();
+                Check(CosignTool.Available, "Optional Cosign tool registered through Unity Package Manager");
+                EditorApplication.Exit(0);
+            }
+            catch (Exception ex) { Debug.LogException(ex); EditorApplication.Exit(1); }
+        }
+        private static void CheckSigning()
+        {
+            var plan = JObject.Parse(@"{'roots':['org.test.a'],'optional':['org.test.c'],'pins':{'org.test.a':{'url':'https://example.org/list','version':'1.0.0'}}}");
+            var listing = new JObject { ["packages"] = new JObject() };
+            foreach (var id in new[] { "org.test.a", "org.test.b" })
+                listing["packages"][id] = new JObject { ["versions"] = new JObject { ["1.0.0"] = new JObject {
+                    ["name"] = id, ["version"] = "1.0.0", ["url"] = "https://example.org/" + id + ".zip",
+                    ["vpmDependencies"] = JObject.Parse(@"{'org.test.a':'1.x.x','org.test.b':'1.0.0','org.test.c':'*'}") } } };
+            SignedDownloads.Pin(plan, _ => listing, _ => new string('a', 64));
+            Check(plan["pins"].Count() == 2 && (string)plan["pins"]["org.test.b"]["download"]["zipSHA256"] == new string('a', 64),
+                "Signed snapshot follows indirect requirements, handles cycles, skips optional packages and hashes missing checksums");
+            var dir = Path.Combine(Output, Guid.NewGuid().ToString("N"));
+            var tool = Path.GetFullPath("cosign.exe");
+            var envelope = PackageSigning.SignLocal(plan, dir, tool);
+            var verified = RyciaPackageSigningPolicy.VerifyEnvelope(envelope, out var status);
+            Check(status.Contains("included key"), "Real Cosign signature verified in Unity");
+            Check(plan.ToString() == verified.ToString(), "Verified plan preserves the signed JSON including timestamp");
+            var second = PackageSigning.SignLocal(plan, dir, tool);
+            Check((string)second["modulus"] == (string)envelope["modulus"], "Device key reused");
+            var other = Convert.FromBase64String((string)envelope["manifest"]);
+            other[0] ^= 1;
+            envelope["manifest"] = Convert.ToBase64String(other);
+            bool blocked = false;
+            try { RyciaPackageSigningPolicy.VerifyEnvelope(envelope, out _); }
+            catch (System.Security.Cryptography.CryptographicException) { blocked = true; }
+            Check(blocked, "Modified signed manifest blocked");
+        }
         public static void RunEstimates() { RunChecked(CheckEstimates, "estimates-results.json"); }
         private static void CheckEstimates()
         {
@@ -614,7 +656,7 @@ namespace Rycia.PackageExporter
             Check(reviewRequired, "Unattended export cannot bypass dependency review");
             var simpleA = new PackageConfiguration { filename = "All A <version>", directory = original, rules = new List<ExportRule> { Explicit(RuleType.IncludeFiles, Root + "/Avatar/Readme.txt") } };
             var simpleB = simpleA.Duplicate(); simpleB.filename = "All B <version>"; simpleB.directory = other.directory;
-            PackageExport.Run(new[] { simpleA, simpleB }, resolver);
+            PackageExport.Run(new[] { simpleA, simpleB }, resolver).GetAwaiter().GetResult();
             Check(File.Exists(Path.Combine(original, "All A v1.unitypackage")) && File.Exists(Path.Combine(other.directory, "All B v1.unitypackage")), "Export All respects each configuration's original directory");
             var tree = new PackageTree(config, Eval(config), (paths, include) => TreeRuleEdits.Apply(config, paths, include), () => { });
             Check(tree != null, "Native TreeView constructs from the evaluated shared configuration");

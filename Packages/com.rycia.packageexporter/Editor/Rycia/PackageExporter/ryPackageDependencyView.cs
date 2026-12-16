@@ -16,10 +16,9 @@ namespace Rycia.PackageExporter
             bool save = EditorGUILayout.ToggleLeft(new GUIContent("Save dependency guide and ALCOM repository list",
                 "Write both files beside every export of this configuration, including bulk copies. This does not change the assets in the package."), config.exportDependencies, EditorStyles.boldLabel);
             if (save != config.exportDependencies) Change(() => config.exportDependencies = save, false);
-            var embed = EditorGUILayout.ToggleLeft(new GUIContent("Embed Automatic Dependency Installation",
-                "On import, Unity offers to install this package's required VPM dependencies directly from their public listings, bypassing VCC and ALCOM. Requires a VRChat SDK project and internet access. Optional packages stay optional."),
-                config.embedInstaller, EditorStyles.boldLabel);
-            if (embed != config.embedInstaller) Change(() => { config.embedInstaller = embed; if (display != null) display.report = null; }, false);
+            var embed = config.embedInstaller;
+            if (GUILayout.Button("Installation settings   •   " + (!embed ? "Off" : config.signInstaller ? "Signing enabled" : "Unsigned")))
+                Change(() => config.view = 3, false);
             if (display?.evaluation == null) return;
             var filename = display.preview?.error == null ? display.preview?.filename : null;
             if (display.report == null || display.reportName != filename)
