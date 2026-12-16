@@ -26,9 +26,11 @@ namespace Rycia.PackageExporter
             return new FilenamePreview { directory = directory, filename = name };
         }
         public static string Export(PackageConfiguration config, Evaluation evaluation, string bulkDirectory = null, bool allowWarnings = false,
-            Action<string, float> progress = null, string replacePath = null)
+            Action<string, float> progress = null, string replacePath = null, ExportReviewSession review = null)
         {
             if (replacePath != null && bulkDirectory != null) throw new ArgumentException("Re-export only supports one destination.");
+            if (evaluation.layout.repacked.Values.Any(yaml => yaml == null))
+                evaluation = RuleEvaluator.Evaluate(config, new DependencyResolver(), stageRepack: true);
             if (evaluation.layout.errors.Count > 0) throw new InvalidOperationException(evaluation.layout.errors[0]);
             if (evaluation.Invalid) throw new InvalidOperationException("Fix invalid rules and missing rule references before exporting.");
             var paths = evaluation.ExportPaths;
@@ -49,16 +51,11 @@ namespace Rycia.PackageExporter
                     "Review materials", "Cancel", "Export anyway") != 2)
                     throw new OperationCanceledException("Export stopped for shader review.");
             }
-            if (evaluation.Conflicts > 0 || evaluation.warnings.Count > 0)
-            {
-                var message = evaluation.Conflicts + " excluded dependencies and " + evaluation.warnings.Count + " inspection warnings.\n\n" +
-                    string.Join("\n", evaluation.assets.Values.Where(a => a.Conflict).Take(8).Select(a => a.Explanation)) + "\n" +
-                    string.Join("\n", evaluation.warnings.Take(8)) + "\n\nThe exclusions will stay in effect. Review the Tree View or export anyway.";
-                if (!allowWarnings && (Application.isBatchMode || !EditorUtility.DisplayDialog("Review export dependencies", message, "Export anyway", "Review")))
-                    throw new OperationCanceledException("Export stopped for dependency review.");
-            }
             var preview = replacePath == null ? PackageFilename.Resolve(config, DateTime.Now) : ExistingBuild(config, replacePath);
             if (preview.error != null) throw new InvalidOperationException(preview.error);
+            if (!allowWarnings && (evaluation.Conflicts > 0 || evaluation.warnings.Count > 0) &&
+                (Application.isBatchMode || !(review ?? new ExportReviewSession(1)).Confirm(preview.filename, evaluation)))
+                throw new OperationCanceledException("Export cancelled during dependency review.");
             try { VerifyWritable(preview.directory); }
             catch (Exception e) when (replacePath == null)
             {
@@ -90,9 +87,9 @@ namespace Rycia.PackageExporter
                 if (copyPath != null) report.CheckDestination(Path.GetDirectoryName(copyPath));
             }
             // Finish validation, setup and checksums before publishing or replacing any files.
-            var staging = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp", "RyciaPackageExporter", Guid.NewGuid().ToString("N"));
+            var staging = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp", "ry-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
-            var temporary = Path.Combine(staging, preview.filename);
+            var temporary = Path.Combine(staging, "content.unitypackage");
             try
             {
                 progress?.Invoke("Exporting " + preview.filename, .2f);
@@ -102,11 +99,6 @@ namespace Rycia.PackageExporter
                     if (!File.Exists(temporary) || new FileInfo(temporary).Length == 0) throw new IOException("Unity did not produce a package.");
                 }
                 progress?.Invoke("Checking contents of " + preview.filename, .6f);
-                foreach (var path in evaluation.layout.repacked.Keys.ToArray())
-                {
-                    progress?.Invoke("Repacking " + Path.GetFileName(path), .65f);
-                    evaluation.layout.repacked[path] = PrefabRepack.Build(path, evaluation);
-                }
                 var verified = PackageArchive.Prepare(temporary, paths, out var removed, evaluation.layout);
                 if (removed > 0) Debug.LogWarning(Prefix + "Removed " + removed + " unexpected Unity archive entries; only the resolved asset set will be published.");
                 progress?.Invoke("Saving " + preview.filename, .8f);
@@ -241,6 +233,7 @@ namespace Rycia.PackageExporter
         {
             int succeeded = 0, failed = 0;
             var list = configurations.ToArray();
+            var review = new ExportReviewSession(list.Length);
             if (replacePath != null && list.Length != 1) throw new ArgumentException("Choose one package to re-export.");
             try
             {
@@ -248,12 +241,14 @@ namespace Rycia.PackageExporter
                 resolver.Invalidate();
                 foreach (var config in list)
                 {
+                    var name = config.filename;
                     try
                     {
-                        var evaluation = RuleEvaluator.Evaluate(config, resolver);
+                        name = Path.GetFileName(replacePath) ?? PackageFilename.Resolve(config, DateTime.Now).filename ?? name;
+                        var evaluation = RuleEvaluator.Evaluate(config, resolver, stageRepack: true);
                         EditorUtility.ClearProgressBar();
                         var index = succeeded + failed;
-                        Export(config, evaluation, bulkDirectory, replacePath: replacePath, progress: (message, fraction) =>
+                        Export(config, evaluation, bulkDirectory, replacePath: replacePath, review: review, progress: (message, fraction) =>
                         {
                             if (!Application.isBatchMode)
                                 EditorUtility.DisplayProgressBar("Rycia's Package Exporter • " + (index + 1) + " of " + list.Length,
@@ -262,7 +257,15 @@ namespace Rycia.PackageExporter
                         succeeded++;
                     }
                     catch (OperationCanceledException e) { failed++; Debug.LogWarning(Prefix + config.filename + ": " + e.Message); break; }
-                    catch (Exception e) { failed++; Debug.LogError(Prefix + config.filename + ": " + e.Message); }
+                    catch (Exception e)
+                    {
+                        failed++;
+                        EditorUtility.ClearProgressBar();
+                        Debug.LogError(Prefix + name + ": " + e);
+                        if (!Application.isBatchMode)
+                            EditorUtility.DisplayDialog("Package export failed", "\"" + name +
+                                "\" failed to export.\n\nPlease check the Console for more information.", "OK");
+                    }
                 }
             }
             finally { EditorUtility.ClearProgressBar(); AssetDatabase.Refresh(); }

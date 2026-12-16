@@ -148,6 +148,7 @@ namespace Rycia.PackageExporter
             config.rules.Add(Explicit(RuleType.IncludeFolders, folder));
             var evaluation = Eval(config);
             new PackageEstimates(evaluation).ValidateEstimates(folder, Check);
+            evaluation = new Evaluation { projectPackages = new Dictionary<string, PackageDetails>() };
             const string parent = "org.example.root", middle = "org.example.middle", leaf = "org.example.leaf";
             foreach (var id in new[] { parent, middle, leaf })
             {
@@ -156,9 +157,46 @@ namespace Rycia.PackageExporter
                     version = "1.0.0", manifest = "{\"vpmDependencies\":{\"" + next + "\":\"1.0.0\"}}" };
             }
             evaluation.packages.Add(new ExternalPackage { id = parent, name = parent });
-            var recipe = CommissionSetup.Recipe(new DependencyReport(config, evaluation, "Test.unitypackage"));
-            Check(recipe["pins"].Count() == 3 && (string)recipe["pins"][middle]["requires"][leaf] == "1.0.0" &&
+            DependencyReport Report() => new DependencyReport(config, evaluation, "Test.unitypackage");
+            var report = Report();
+            Check(report.rows.Count(r => r.used && r.selected && r.required) == 3 &&
+                report.rows.Single(r => r.package.id == leaf).requiredBy == "Required by\n• " + middle &&
+                report.rows.Count(r => r.indirect) == 2 && evaluation.packages.Count == 1,
+                "Dependency View follows multiple levels without adding file references to the tree");
+            var recipe = CommissionSetup.Recipe(report);
+            Check(recipe["roots"].Count() == 1 && recipe["pins"].Count() == 3 && (string)recipe["pins"][middle]["requires"][leaf] == "1.0.0" &&
                 (string)recipe["pins"][leaf]["url"] == "https://example.org/" + leaf, "Cyclic manifest traversal captures indirect package sources");
+            evaluation.projectPackages[parent].name = "Example Avatar";
+            evaluation.projectPackages[parent].manifest = "{\"vpmDependencies\":{\"org.example.middle\":\"1\",\"org.example.absent\":\"1\",\"com.vrcfury.temp\":\"1\"}," +
+                "\"dependencies\":{\"org.example.leaf\":\"1\",\"org.example.middle\":\"1\"}}";
+            evaluation.projectPackages["org.example.unused"] = new PackageDetails { id = "org.example.unused", name = "Unused", version = "1.0.0" };
+            report = Report();
+            Check(report.rows.Count == 4 && report.rows.Single(r => !r.used).package.id == "org.example.unused" &&
+                report.rows.Single(r => r.package.id == leaf).requiredBy == "Required by\n• Example Avatar (" + parent + ")\n• " + middle &&
+                report.rows.Single(r => r.package.id == middle).requiredBy == "Required by\n• Example Avatar (" + parent + ")",
+                "Shared dependencies list all distinct parents and ignore absent and generated packages");
+            var selection = new DependencyOverride { id = middle, choice = DependencyChoice.Include };
+            config.dependencyOverrides.Add(selection);
+            report = Report();
+            Check(report.rows.Any(r => r.package.id == middle && r.indirect && r.selected && !r.required) &&
+                report.rows.Single(r => r.package.id == leaf).requiredBy == "Required by\n• Example Avatar (" + parent + ")" &&
+                CommissionSetup.Recipe(report)["pins"][middle] == null, "Previously optional choices remain optional and shared branches stay active");
+            selection.choice = DependencyChoice.Omit;
+            report = Report();
+            Check(report.rows.Any(r => r.package.id == middle && r.used && !r.selected) &&
+                !report.guideRows.Any(r => r.package.id == middle), "Omitted dependencies retain their Used row");
+
+            int prompts = 0;
+            var batch = new ExportReviewSession(4, (name, data, multi) =>
+            {
+                if (!multi) throw new Exception("Missing batch option");
+                return ++prompts == 1 ? ReviewDecision.Export : ReviewDecision.ExportBatch;
+            });
+            Check(batch.Confirm("A", evaluation) && batch.Confirm("B", evaluation) && batch.Confirm("C", evaluation) &&
+                batch.Confirm("D", evaluation) && prompts == 2, "Export anyway prompts again until the user accepts the batch");
+            Check(!new ExportReviewSession(2, (n, e, multi) => multi ? ReviewDecision.Cancel : ReviewDecision.Export).Confirm("E", evaluation) &&
+                !new ExportReviewSession(1, (n, e, multi) => multi ? ReviewDecision.Export : ReviewDecision.Cancel).Confirm("F", evaluation),
+                "Batch approval resets, single exports hide the batch action and cancellation stops export");
         }
 
         private static void CheckRepack()
@@ -204,9 +242,19 @@ namespace Rycia.PackageExporter
             config.repackTargets.Add(AssetReference.FromPath(pcPath));
             config.rewrites.Add(new ExportRewrite { source = AssetReference.FromPath(directory), destination = "Assets" });
             resolver.Invalidate();
-            var eval = Eval(config);
+            var eval = RuleEvaluator.Evaluate(config, resolver, stageRepack: true);
             Check(!eval.Invalid && eval.ExportPaths.Length == 2 && !eval.ExportPaths.Contains(originalPath) &&
                 eval.layout.Output(pcPath) == "Assets/PC.prefab", "Repack excludes base and rewrites to Assets");
+            // Model a reference emitted by Unity only when saving the unpacked copy.
+            var menu = directory + "/Hoodie Menu.asset";
+            AssetDatabase.CreateAsset(new AnimationClip(), menu);
+            var extra = "\n  menu: {fileID: 7400000, guid: " + AssetDatabase.AssetPathToGUID(menu) + ", type: 2}";
+            var saved = eval.layout.repacked[pcPath];
+            var staged = DependencyResolver.RepackedPrefab(pcPath, eval.layout, saved + extra + extra);
+            Check(staged.paths.Count(p => p == menu) == 1 && staged.warnings.Any(w => w.Contains(menu)) &&
+                !staged.paths.Contains(originalPath) && !staged.paths.Contains(directory + "/Private.controller"),
+                "Serialized-only menu is discovered once before export without pulling the base or overridden controller");
+            Check(Eval(config).layout.repacked[pcPath] == null, "Preview does not create an unpacked prefab");
             var output = PackageExport.Export(config, eval, allowWarnings: true);
             Check(before == File.ReadAllText(pcPath), "Repack leaves source variant intact");
             config.repackTargets[0] = AssetReference.FromPath(directory);
@@ -344,7 +392,7 @@ namespace Rycia.PackageExporter
             Check(result.ExportPaths.Contains(Root + "/Shared/GuidOnly.anim"), "Managed reference GUID-only wrapper discovers animation clip");
             Check(!result.ExportPaths.Contains(Root + "/Unrelated.txt") && !result.ExportPaths.Any(p => p.Contains("UnrelatedScript")), "Unrelated assets and scripts are not added");
             Check(result.packages.Any(p => p.id == "com.rycia.exporter-test" && p.version == "1.2.3") && !result.ExportPaths.Any(p => p.StartsWith("Packages/")), "External package metadata is identified without redistribution");
-            Check(!result.packages.Any(p => p.id == "com.rycia.exporter-transitive"), "Manifest-only packages do not become avatar dependencies");
+            Check(!result.packages.Any(p => p.id == "com.rycia.exporter-transitive"), "Manifest-only packages stay out of Tree View");
             Check(result.packages.All(p => result.assets.Values.Any(a => a.external && a.requiredBy.Count > 0 &&
                 a.path.StartsWith("Packages/" + p.id + "/"))), "Every package row has an actual referenced file");
             var generated = Root + "/_LockedShaderCache";
@@ -467,8 +515,9 @@ namespace Rycia.PackageExporter
             Check(guide.rows.Count == 2 && guide.rows.All(r => File.Exists("Packages/" + r.package.id + "/package.json")),
                 "Only the two physical fixture package folders are eligible");
             Check(guide.rows.Any(r => r.package.id == "com.rycia.exporter-test" && r.used && r.selected) &&
-                guide.rows.Any(r => r.package.id == "com.rycia.exporter-transitive" && !r.used && !r.selected),
-                "Guide defaults use the tree's referenced package files");
+                guide.rows.Any(r => r.package.id == "com.rycia.exporter-transitive" && r.indirect && r.used && r.selected &&
+                    r.requiredBy.Contains("Exporter External Fixture (com.rycia.exporter-test)")),
+                "Guide defaults include dependencies of referenced packages");
             var shaderConfig = documented.Duplicate();
             var pro = new ManualDependency { name = "Poiyomi Pro", version = "11.0.59",
                 vpmListing = true, source = "https://poiyomi.github.io/vpm/index.json" };

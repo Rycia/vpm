@@ -108,6 +108,8 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     }
     private Question question;
     private Vector2 scroll;
+    private bool fitted;
+    private GUIStyle heading, paragraph;
 
     private static int Ask(string message, params string[] buttons) =>
         ShowQuestion(new Question { message = message, buttons = buttons });
@@ -118,9 +120,10 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         var window = CreateInstance<RyciaPackageImporter___SHORT__>();
         window.titleContent = new GUIContent("Rycia's Package Importer");
         window.question = prompt;
-        var size = new Vector2(prompt.rows == null ? 600 : 780, prompt.rows == null ? 330 : 530);
+        var grid = prompt.rows?.Length > 0;
+        var size = new Vector2(grid ? 780 : 560, grid ? 530 : 230);
         var main = EditorGUIUtility.GetMainWindowPosition();
-        window.minSize = new Vector2(550, 240);
+        window.minSize = new Vector2(grid ? 530 : 440, 160);
         window.position = new Rect(main.center - size / 2, size);
         window.ShowModal();
         return prompt.answer;
@@ -140,15 +143,40 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         }) == 0;
     }
 
+    // Unity can restore the last grid's window size on the next short question.
+    // Fit once, after the editor skin is available, then respect manual resizing.
+    private void FitQuestion()
+    {
+        fitted = true;
+        heading = new GUIStyle(EditorStyles.boldLabel) { fontSize = 18, wordWrap = true };
+        paragraph = new GUIStyle(EditorStyles.wordWrappedLabel) { fontSize = 17, wordWrap = true };
+        var main = EditorGUIUtility.GetMainWindowPosition();
+        var rows = question.rows;
+        var width = Mathf.Clamp(rows?.Length > 0 ? 780f : 560f, minSize.x, Mathf.Max(minSize.x, main.width - 40));
+        var textWidth = width - 52f;
+        var height = 88f + heading.CalcHeight(new GUIContent(Title), textWidth)
+            + paragraph.CalcHeight(new GUIContent(question.message), textWidth);
+        if (rows != null)
+        {
+            height += 158f;
+            if (rows.Length > 0) height += 50f + rows.Length * 40f;
+        }
+        var limit = Mathf.Max(minSize.y, Mathf.Min(600f, main.height - 90f));
+        var size = new Vector2(width, Mathf.Clamp(Mathf.Ceil(height), minSize.y, limit));
+        position = new Rect(main.center - size / 2, size);
+    }
+
     private void OnGUI()
     {
         if (question == null) { Close(); return; }
+        if (!fitted) FitQuestion();
         using (new EditorGUILayout.VerticalScope(EditorStyles.inspectorDefaultMargins))
         {
             GUILayout.Space(8);
             scroll = EditorGUILayout.BeginScrollView(scroll, false, false);
-            GUILayout.Label(Title, new GUIStyle(EditorStyles.boldLabel) { wordWrap = true });
-            GUILayout.Label(question.message, EditorStyles.wordWrappedLabel);
+            GUILayout.Label(Title, heading);
+            GUILayout.Space(5);
+            GUILayout.Label(question.message, paragraph);
             GUILayout.Space(8);
             if (question.rows?.Length > 0)
             {

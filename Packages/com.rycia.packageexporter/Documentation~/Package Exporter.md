@@ -109,7 +109,7 @@ Recognized folders include `_OptimizedShaders` and `_LockedShaderCache`. Only a 
 If a prefab uses a shader or a tool from an external package, your customer needs to know where to get it. You can generate that list with each release.
 
 1. Open **Dependency View** and enable **Save dependency guide and ALCOM repository list**. It starts off for each configuration. You can use **Guide preview** and **Copy guide** without enabling file output.
-2. Review **Used packages**. Detected packages start checked and appear as required. Expand a row to verify the author, version and source. Untick a package to omit it from the guide. This does not remove the underlying reference.
+2. Review **Used packages**. This includes packages referenced by exported files and the installed dependencies of those packages, through every required level. **Indirect** means the package was found through another package's manifest. Hover over a name or expand its row to see **Required by**, which lists each immediate parent. Search for a parent to find its dependencies. Detected packages start checked and required. Untick one to omit it from the guide, or expand it to mark it **Optional**. The exporter stops following that branch unless another required package uses it. Your assets stay unchanged.
 3. Check **Unused packages** for optional recommendations. These start unchecked. Both sections come from packages installed in your project's `Packages` folder with a readable `package.json`. VRCFury's generated `com.vrcfury.temp` folder is ignored. VRCFury itself remains available.
 4. Use **+ Add manual dependency** for something the scan cannot see, such as FinalIK or a stub. Enter its name, author, minimum version and source. Choose **Required** or **Optional**. Supply a public HTTPS **VPM listing** for a repository, or choose **Website / store / instructions** for a product page or setup note. Keep private links and credentials out of the guide.
 5. Read the preview. Detected versions come from the exporting project and are presented as minimums. Check compatibility yourself. If the materials rely on Pro features, turn off **Offer Poiyomi Toon as an alternative to Pro**. This affects both the guide and embedded setup.
@@ -171,6 +171,14 @@ Keep previous releases in that folder. Moving or deleting the highest one can ca
 Other date formats include `<mm/dd/yyyy>`, `<dd/mm/yyyy>`, `<yy/mm/dd>` and `<yyyy>`. Month and day use two digits. Slashes, backslashes and colons in a date become hyphens.
 
 **For your next update**, open the saved configuration, save your Unity changes and click **Refresh**. Check newly included files, dependency conflicts and shader warnings. Verify the proposed filename in the header and click **Export**. The exporter evaluates the rules again before writing and refuses to overwrite an existing release.
+
+If **Review export dependencies** opens, check **Excluded dependencies** for missing files and the assets that need them. **Inspection warnings** lists references the exporter could not verify. Use **Copy full report** to keep all details, including the originating assets.
+
+- **Export anyway** keeps the exclusions for this package. The next package with warnings will prompt you again.
+- **Export and skip batch warnings** appears only when exporting multiple packages. It skips further dependency prompts for the current batch. Locked shaders still trigger their own review.
+- **Cancel** stops the current export and any remaining packages. Earlier exports stay on disk.
+
+Force Repack checks the saved, unpacked copy before finalizing the export. A reference found only in that copy appears in the inspection warnings. It follows the same dependency rules and shader checks as other references. If a package fails to export, the exporter names it in a dialog and records the full error in the Unity Console.
 
 ### Subreleases and rebuilding a previous version
 

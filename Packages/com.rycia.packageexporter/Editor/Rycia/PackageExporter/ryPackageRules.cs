@@ -176,7 +176,7 @@ namespace Rycia.PackageExporter
 
     internal static class RuleEvaluator
     {
-        public static Evaluation Evaluate(PackageConfiguration config, DependencyResolver resolver)
+        public static Evaluation Evaluate(PackageConfiguration config, DependencyResolver resolver, bool stageRepack = false)
         {
             var result = new Evaluation { projectPackages = resolver.ProjectPackages };
             result.rules.AddRange(config.rules.Select((r, i) => new CompiledRule(r, i)));
@@ -220,10 +220,12 @@ namespace Rycia.PackageExporter
                     if (PrefabRepack.IsPrefab(path) && repack.Any(p => AssetPaths.Under(path, p)) &&
                         !PrefabRepack.KeepVariant(path, selectedForRepack, result.assets[path]))
                     {
-                        result.layout.repacked.Add(path, null);
+                        // Preview is read-only. During export the exact copy we inspect goes into the archive.
+                        var yaml = stageRepack ? PrefabRepack.Build(path) : null;
+                        result.layout.repacked.Add(path, yaml);
                         result.assets[path].repacked = true;
                         result.assets[path].notes.Add(PrefabRepack.Hint);
-                        dependencies = DependencyResolver.RepackedPrefab(path, result.layout);
+                        dependencies = DependencyResolver.RepackedPrefab(path, result.layout, yaml);
                     }
                     else dependencies = resolver.Direct(path);
                 }

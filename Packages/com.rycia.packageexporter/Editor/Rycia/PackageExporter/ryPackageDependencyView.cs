@@ -44,7 +44,7 @@ namespace Rycia.PackageExporter
                     Change(() => { config.poiyomiProOnly = !offer; display.report = null; }, false);
             }
             var omitted = report.rows.Count(r => r.used && !r.selected);
-            if (omitted > 0) EditorGUILayout.HelpBox(omitted + " detected package(s) omitted from the guide. The exported assets still reference them.", MessageType.Warning);
+            if (omitted > 0) EditorGUILayout.HelpBox(omitted + " detected package(s) omitted from the guide. Assets or other packages may still require them.", MessageType.Warning);
             if (report.Invalid) EditorGUILayout.HelpBox("Check the highlighted dependencies. Each enabled manual entry needs a name, and VPM listings need a public HTTPS URL.", MessageType.Error);
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
@@ -141,16 +141,18 @@ namespace Rycia.PackageExporter
                 "   (" + rows.Count(r => r.selected) + " of " + rows.Count + ")";
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                var open = EditorGUILayout.Foldout(expanded || filter.Length > 0, label, true, EditorStyles.foldoutHeader);
+                var header = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight, GUILayout.ExpandWidth(true));
+                var open = EditorGUI.BeginFoldoutHeaderGroup(header, expanded || filter.Length > 0, label);
+                EditorGUI.EndFoldoutHeaderGroup();
                 if (filter.Length == 0 && open != expanded)
                     Change(() => { if (used) config.collapseUsed = !open; else config.expandUnused = open; }, false);
                 if (!open) return;
-                if (!used) EditorGUILayout.LabelField("These packages have a package.json in the project's Packages folder and no detected file references. Tick one to list it as optional.", EditorStyles.wordWrappedMiniLabel);
+                if (!used) EditorGUILayout.LabelField("No exported assets or required packages reference these installed packages. Tick one to list it as optional.", EditorStyles.wordWrappedMiniLabel);
                 int shown = 0;
                 foreach (var row in rows)
                 {
                     var p = row.package;
-                    if (filter.Length > 0 && (p.name + " " + p.id + " " + p.author).IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (filter.Length > 0 && (p.name + " " + p.id + " " + p.author + " " + row.requiredBy).IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
                     shown++;
                     DrawDependencyRow(config, display, row);
                 }
@@ -166,9 +168,11 @@ namespace Rycia.PackageExporter
             {
                 var value = GUILayout.Toggle(row.selected, new GUIContent("", "Include this package in the dependency guide. Asset selection stays unchanged."), GUILayout.Width(18));
                 if (value != row.selected)
-                    EditDependency(config, display, row, o => o.choice = value ? DependencyChoice.Include : DependencyChoice.Omit);
-                var label = new GUIContent(p.name + "   " + p.version + (row.prerelease ? "   •   prerelease" : "") + (row.used && !row.required ? "   •   optional" : ""),
-                    p.id + "\n" + p.author + "\n" + (row.url ?? row.method));
+                    EditDependency(config, display, row, o => o.choice = !value ? DependencyChoice.Omit :
+                        row.used ? DependencyChoice.Auto : DependencyChoice.Include);
+                var label = new GUIContent(p.name + "   " + p.version + (row.indirect ? "   •   indirect" : "") +
+                    (row.prerelease ? "   •   prerelease" : "") + (row.used && !row.required ? "   •   optional" : ""),
+                    (row.requiredBy == null ? "" : row.requiredBy + "\n\n") + p.id + "\n" + p.author + "\n" + (row.url ?? row.method));
                 var area = GUILayoutUtility.GetRect(80f, EditorGUIUtility.singleLineHeight, GUILayout.ExpandWidth(true));
                 if (EditorGUI.Foldout(area, open, label, true) != open)
                 {
@@ -185,10 +189,15 @@ namespace Rycia.PackageExporter
                 if (row.used)
                 {
                     var optional = EditorGUILayout.ToggleLeft(new GUIContent("Optional", "List this as optional. The importer will skip it even if another package declares it as a dependency."), !row.required);
-                    if (optional == row.required) EditDependency(config, display, row, o => o.optional = optional);
+                    if (optional == row.required) EditDependency(config, display, row, o =>
+                    {
+                        o.optional = optional;
+                        if (!optional && o.choice == DependencyChoice.Include) o.choice = DependencyChoice.Auto;
+                    });
+                    if (row.requiredBy != null) EditorGUILayout.LabelField(row.requiredBy, EditorStyles.wordWrappedMiniLabel);
                     var sources = display.evaluation.assets.Values.Where(a => a.external && a.path.StartsWith("Packages/" + p.id + "/", StringComparison.Ordinal))
                         .SelectMany(a => a.requiredBy).Distinct().OrderBy(s => s).ToArray();
-                    EditorGUILayout.LabelField("Referenced by " + string.Join(", ", sources.Take(3)) +
+                    if (sources.Length > 0) EditorGUILayout.LabelField("Referenced by " + string.Join(", ", sources.Take(3)) +
                         (sources.Length > 3 ? " and " + (sources.Length - 3) + " more" : ""), EditorStyles.wordWrappedMiniLabel);
                 }
                 var link = row.edit?.link ?? DependencyLink.Auto;

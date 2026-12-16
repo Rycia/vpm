@@ -14,7 +14,7 @@ namespace Rycia.PackageExporter
     {
         // Read the effective hierarchy, including inactive objects. Raw variant YAML and
         // AssetDatabase dependencies also include the base and the data it overrides.
-        internal static DependencyInfo RepackedPrefab(string path, ExportLayout layout)
+        internal static DependencyInfo RepackedPrefab(string path, ExportLayout layout, string stagedYaml)
         {
             var info = new DependencyInfo();
             var paths = new HashSet<string>();
@@ -35,8 +35,29 @@ namespace Rycia.PackageExporter
                     }
                 }
             }
+            // Unity can serialize references (including managed fields and inherited overrides)
+            // that were not exposed by the component iterator. Only scan the unpacked copy.
+            if (stagedYaml != null) InspectRepackedReferences(path, stagedYaml, paths, info);
             info.paths.AddRange(paths.OrderBy(p => p, StringComparer.Ordinal));
             return info;
+        }
+
+        internal static void InspectRepackedReferences(string path, string yaml, HashSet<string> paths, DependencyInfo info)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match match in Regex.Matches(yaml, @"\bguid:\s*([0-9a-fA-F]{32})\b"))
+            {
+                var guid = match.Groups[1].Value;
+                if (!seen.Add(guid)) continue;
+                var count = paths.Count;
+                AddGuid(guid, path, paths, info);
+                if (paths.Count > count)
+                {
+                    var child = AssetDatabase.GUIDToAssetPath(guid);
+                    info.reasons[child] = "Serialized in the unpacked prefab";
+                    info.warnings.Add("Force Repack found an additional reference in " + path + "\n" + child);
+                }
+            }
         }
     }
 
@@ -85,7 +106,7 @@ namespace Rycia.PackageExporter
             return paths.Distinct().ToArray();
         }
 
-        public static string Build(string path, Evaluation evaluation)
+        public static string Build(string path)
         {
             var original = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if (!original) throw new IOException("Force Repack cannot open " + path);
@@ -136,17 +157,7 @@ namespace Rycia.PackageExporter
                     for (int i = 0; i < before.childCount; i++) MatchHierarchy(before.GetChild(i), after.GetChild(i));
                 }
                 MatchHierarchy(original.transform, saved.transform);
-                var remapped = RestoreIds(yaml, ids, oldGuid, newGuid);
-                var known = evaluation.assets[path].dependencies;
-                foreach (Match match in Regex.Matches(remapped, @"\bguid:\s*([0-9a-fA-F]{32})\b"))
-                {
-                    var guid = match.Groups[1].Value;
-                    if (guid == oldGuid || guid.StartsWith("0000000000000000", StringComparison.Ordinal)) continue;
-                    var reference = AssetDatabase.GUIDToAssetPath(guid);
-                    if (reference.StartsWith("Assets/", StringComparison.Ordinal) && !known.Contains(reference))
-                        throw new IOException("Unreviewed reference in repacked prefab: " + reference + ". Check the source and refresh.");
-                }
-                return remapped;
+                return RestoreIds(yaml, ids, oldGuid, newGuid);
             }
             catch (Exception ex) { throw new IOException("Force Repack failed for " + path + ". " + ex.Message, ex); }
             finally

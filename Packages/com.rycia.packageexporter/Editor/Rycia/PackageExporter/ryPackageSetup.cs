@@ -34,7 +34,7 @@ namespace Rycia.PackageExporter
         {
             foreach (var row in report.guideRows.Where(r => r.required))
                 if (row.invalid) yield return "Fix the name or public listing for " + row.package.name + " before exporting.";
-                else if (Id(row) == null || Source(row) == null)
+                else if (!row.indirect && (Id(row) == null || Source(row) == null))
                     yield return row.package.name + " requires manual installation. To automate it, provide a package ID and a public VPM listing.";
         }
 
@@ -70,7 +70,8 @@ namespace Rycia.PackageExporter
                 if (!string.IsNullOrEmpty(id)) optional.Add(id);
             }
             var pending = new Queue<DependencyRow>();
-            foreach (var row in report.guideRows.Where(r => r.required))
+            // Resolve indirect dependencies through their parents, never as independent installs.
+            foreach (var row in report.guideRows.Where(r => r.required && !r.indirect))
             {
                 var id = Id(row);
                 if (id != null && optional.Contains(id)) continue;
@@ -90,18 +91,13 @@ namespace Rycia.PackageExporter
                 if (pins[id] != null) continue;
                 pins[id] = new JObject { ["version"] = row.package.version, ["url"] = Source(row),
                     ["name"] = row.package.name };
-                var raw = row.package.manifest;
-                if (string.IsNullOrEmpty(raw) && inventory.TryGetValue(id, out var project)) raw = project.package.manifest;
-                if (string.IsNullOrEmpty(raw)) continue;
-                var manifest = JObject.Parse(raw);
-                var dependencies = manifest["vpmDependencies"] as JObject ?? new JObject();
+                var package = row.package;
+                if (string.IsNullOrEmpty(package.manifest) && inventory.TryGetValue(id, out var project)) package = project.package;
+                if (string.IsNullOrEmpty(package.manifest)) continue;
                 // Some packages list VPM neighbours in Unity's dependencies section.
                 // Native registry dependencies remain Unity Package Manager's job.
-                if (manifest["dependencies"] is JObject unity)
-                    foreach (var dep in unity.Properties())
-                        if (!dep.Name.StartsWith("com.unity.", StringComparison.Ordinal) && dependencies[dep.Name] == null &&
-                            inventory.TryGetValue(dep.Name, out var local) && Source(local) != null)
-                            dependencies[dep.Name] = dep.Value;
+                var dependencies = package.Requirements(key => !key.StartsWith("com.unity.", StringComparison.Ordinal) &&
+                    inventory.TryGetValue(key, out var local) && Source(local) != null);
                 pins[id]["requires"] = dependencies;
                 foreach (var child in dependencies.Properties())
                 {

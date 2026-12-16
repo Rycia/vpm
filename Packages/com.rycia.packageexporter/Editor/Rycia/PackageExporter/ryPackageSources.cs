@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 namespace Rycia.PackageExporter
@@ -152,5 +153,17 @@ namespace Rycia.PackageExporter
     internal sealed class PackageDetails
     {
         public string id, name, version, author, method, page, listing, description, manifest;
+
+        internal JObject Requirements(Func<string, bool> includeRegistryEntry)
+        {
+            if (string.IsNullOrWhiteSpace(manifest)) return new JObject();
+            var data = JObject.Parse(manifest);
+            var result = data["vpmDependencies"] as JObject ?? new JObject();
+            if (data["dependencies"] is JObject unity)
+                foreach (var dep in unity.Properties())
+                    if (result[dep.Name] == null && includeRegistryEntry(dep.Name))
+                        result[dep.Name] = dep.Value;
+            return result;
+        }
     }
 }

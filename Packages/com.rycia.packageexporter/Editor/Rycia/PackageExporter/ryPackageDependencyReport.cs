@@ -12,7 +12,8 @@ namespace Rycia.PackageExporter
     internal sealed class DependencyRow
     {
         public readonly PackageDetails package;
-        public readonly bool used, selected, prerelease, required;
+        public readonly bool used, selected, prerelease, required, indirect;
+        public readonly string requiredBy;
         public readonly DependencyOverride edit;
         public readonly string method, url;
         public readonly bool listing, invalid;
@@ -26,11 +27,15 @@ namespace Rycia.PackageExporter
                      string.Equals(package.name, "com.poiyomi.pro", StringComparison.OrdinalIgnoreCase)));
             }
         }
-        public DependencyRow(PackageDetails package, bool used, DependencyOverride edit)
+        public DependencyRow(PackageDetails package, bool direct, DependencyOverride edit, List<PackageDetails> parents)
         {
             this.package = package;
-            this.used = used;
-            required = used && edit?.optional != true;
+            if (parents != null)
+                requiredBy = "Required by\n" + string.Join("\n", parents.OrderBy(p => p.name, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(p => p.id, StringComparer.Ordinal).Select(p => "• " + p.name + (p.name == p.id ? "" : " (" + p.id + ")")));
+            indirect = !direct && parents != null;
+            used = direct || indirect;
+            required = used && !Optional(edit, indirect);
             this.edit = edit;
             var choice = edit?.choice ?? DependencyChoice.Auto;
             selected = choice == DependencyChoice.Auto ? used : choice == DependencyChoice.Include;
@@ -54,6 +59,10 @@ namespace Rycia.PackageExporter
                     break;
             }
         }
+        // A checked Unused row was saved as Include and promised as optional in earlier guides.
+        internal static bool Optional(DependencyOverride edit, bool indirect) =>
+            edit?.optional == true || (indirect && edit?.choice == DependencyChoice.Include);
+
         public DependencyRow(ManualDependency item)
         {
             selected = item.enabled;
@@ -96,13 +105,44 @@ namespace Rycia.PackageExporter
         {
             title = Path.GetFileNameWithoutExtension(filename);
             embedded = config.embedInstaller;
-            var used = new HashSet<string>(evaluation.packages.Select(p => p.id));
+            var direct = new HashSet<string>(evaluation.packages.Select(p => p.id));
+            var manual = config.manualDependencies.Where(item => item.enabled).Select(item => new DependencyRow(item))
+                .Where(r => !PackageSources.IsTemporary(r.package)).ToArray();
+            var manualIds = new HashSet<string>(manual.Select(r => r.package.id).Where(id => !string.IsNullOrEmpty(id)));
+            var parents = new Dictionary<string, List<PackageDetails>>();
+            var visited = new HashSet<string>();
+            var pending = new Queue<string>(direct.Concat(manualIds));
+            DependencyOverride Edit(string id) => config.dependencyOverrides.FirstOrDefault(o => o.id == id);
+            while (pending.Count > 0)
+            {
+                var id = pending.Dequeue();
+                if (!visited.Add(id) || !evaluation.projectPackages.TryGetValue(id, out var parent) ||
+                    PackageSources.IsTemporary(parent)) continue;
+                var edit = Edit(id);
+                if (edit?.choice == DependencyChoice.Omit || DependencyRow.Optional(edit, !direct.Contains(id)) ||
+                    manual.Any(r => r.package.id == id && !r.required)) continue;
+                // Record each edge even if we have already visited the child via a different branch.
+                try
+                {
+                    foreach (var dep in parent.Requirements(evaluation.projectPackages.ContainsKey).Properties())
+                    {
+                        if (dep.Name == id || !evaluation.projectPackages.ContainsKey(dep.Name)) continue;
+                        if (!parents.TryGetValue(dep.Name, out var list)) parents[dep.Name] = list = new List<PackageDetails>();
+                        list.Add(parent);
+                        pending.Enqueue(dep.Name);
+                    }
+                }
+                catch (Newtonsoft.Json.JsonException ex)
+                {
+                    Debug.LogWarning(PackageExport.Prefix + "Cannot read dependencies of " + id + ". " + ex.Message);
+                }
+            }
             // Neither stale references nor saved overrides can create new rows.
-            rows = evaluation.projectPackages.Values.OrderBy(p => p.name, StringComparer.OrdinalIgnoreCase)
-                .Select(p => new DependencyRow(p, used.Contains(p.id),
-                config.dependencyOverrides.FirstOrDefault(o => o.id == p.id))).ToList();
-            guideRows = rows.Concat(config.manualDependencies.Select(item => new DependencyRow(item)))
-                .Where(r => r.selected && !PackageSources.IsTemporary(r.package)).ToArray();
+            rows = evaluation.projectPackages.Values.Where(p => !PackageSources.IsTemporary(p))
+                .OrderBy(p => p.name, StringComparer.OrdinalIgnoreCase)
+                .Select(p => new DependencyRow(p, direct.Contains(p.id), Edit(p.id),
+                    parents.TryGetValue(p.id, out var list) ? list : null)).ToList();
+            guideRows = rows.Where(r => r.selected && !(r.indirect && manualIds.Contains(r.package.id))).Concat(manual).ToArray();
             // An alternative in the instructions only. Never infer an installed Toon package or version.
             hasPoiyomiPro = guideRows.Any(r => r.IsPoiyomiPro);
             offerToon = hasPoiyomiPro && !config.poiyomiProOnly;
