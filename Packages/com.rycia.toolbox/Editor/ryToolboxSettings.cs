@@ -284,7 +284,7 @@ namespace Rycia.Toolbox
             var style=new GUIStyle(GUI.skin.button){wordWrap=true,fixedHeight=0};
             int columns=position.width>=520?3:actions.Length%2==0?2:1;
             float available=(position.width-36+gap)/columns-gap;
-            float height=Mathf.Max(26,actions.Max(a=>style.CalcHeight(new GUIContent(a.label),available))+6);
+            float height=Mathf.Max(26,actions.Max(a=>style.CalcHeight(new GUIContent(Tr(a.label)),available))+6);
             for (int row=0;row<actions.Length;row+=columns)
             {
                 var bounds=GUILayoutUtility.GetRect(0,10000,height,height,GUILayout.ExpandWidth(true));

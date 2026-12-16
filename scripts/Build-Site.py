@@ -14,6 +14,7 @@ PRODUCT = re.compile(
     r"https://(?:www\.vrcarena\.com/assets/[\w.-]+|(?:github|jinxxy)\.com/[\w.-]+/[\w.-]+"
     r"|rycia-soulblight\.net/shop/[\w-]+|www\.artbyneffertity\.com/store/(?:vr/)?[\w.-]+"
     r"|booth\.pm/items/[0-9]{1,18}|(?:[\w-]+\.)?gumroad\.com/l/[\w.-]+"
+    r"|allvrc\.com/products/[\w.-]+|nexyy\.com/[\w.-]+/[\w.-]+"
     r"|gum\.co/[\w.-]+|[\w-]+\.itch\.io/[\w.-]+)", re.ASCII
 )
 
@@ -31,32 +32,53 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
 
 
-def read_records():
+def read_records(sync=False):
     records = {}
     for path in sorted(DATABASE.iterdir()):
         key = path.stem
         if path.suffix != ".json" or not HASH.fullmatch(key) or path.stat().st_size > 32768:
             raise ValueError(f"Invalid database file {path.name}")
         row = load(path)
-        if not isinstance(row, dict) or set(row) != {"links", "linkedHashes"}:
+        if not isinstance(row, dict) or set(row) != {"links"}:
             raise ValueError(f"Unexpected fields in {key}")
-        urls, peers = row["links"], row["linkedHashes"]
+        urls = row["links"]
         if (not isinstance(urls, list) or not 1 <= len(urls) <= 12
                 or any(not isinstance(u, str) or len(u) > 1024 or not PRODUCT.fullmatch(u)
                        or set(u.split("/")) & {".", ".."} for u in urls)
                 or len(set(map(str.lower, urls))) != len(urls)):
             raise ValueError(f"Invalid or duplicate public link in {key}")
-        if (not isinstance(peers, list) or len(peers) > 128 or key in peers
-                or any(not isinstance(h, str) or not HASH.fullmatch(h) for h in peers)
-                or len(set(peers)) != len(peers)):
-            raise ValueError(f"Invalid version list in {key}")
         records[key] = row
+    # Union overlapping page sets transitively, preserving case-sensitive product paths.
+    by_url = {}
     for key, row in records.items():
-        group = {key, *row["linkedHashes"]}
-        for peer in row["linkedHashes"]:
-            if (peer not in records or records[peer]["links"] != row["links"]
-                    or set(records[peer]["linkedHashes"]) != group - {peer}):
-                raise ValueError(f"Conflicting or missing version for {key}")
+        for url in row["links"]:
+            by_url.setdefault(url, []).append(key)
+    visited = set()
+    changes = {}
+    for start in records:
+        if start in visited:
+            continue
+        pending, members, pages = [start], set(), set()
+        while pending:
+            key = pending.pop()
+            if key in members:
+                continue
+            members.add(key)
+            for url in records[key]["links"]:
+                if url not in pages:
+                    pages.add(url)
+                    pending.extend(by_url[url])
+        visited.update(members)
+        if len(pages) > 12 or len(set(map(str.lower, pages))) != len(pages):
+            raise ValueError(f"Review conflicting product links for {start}")
+        for key in members:
+            if set(records[key]["links"]) != pages:
+                changes[key] = {"links": sorted(pages)}
+    if changes and not sync:
+        raise ValueError("Run python scripts/Build-Site.py --sync-links and review the changes")
+    for key, row in changes.items():
+        (DATABASE / (key + ".json")).write_bytes((json.dumps(row, separators=(",", ":")) + "\n").encode())
+        records[key] = row
     if not records:
         raise ValueError("Empty database")
     return records
@@ -70,12 +92,14 @@ def write_directory(destination):
     target = destination / "package-links"
     target.mkdir()
     for key in records:
-        shutil.copyfile(DATABASE / (key + ".json"), target / (key + ".json"))
+        # Older Toolbox versions require this empty compatibility field.
+        payload = dict(records[key], linkedHashes=[])
+        (target / (key + ".json")).write_text(json.dumps(payload, separators=(",", ":")), encoding="ascii")
     (target / "prefixes.txt").write_bytes(prefixes.encode("ascii"))
     # The 1.5 reader rejects an entire response if a single provider is unknown.
     legacy = {}
     for key, row in records.items():
-        urls = [u for u in row["links"] if not u.startswith(("https://www.vrcarena.com/", "https://github.com/"))]
+        urls = [u for u in row["links"] if not u.startswith(("https://www.vrcarena.com/", "https://github.com/", "https://allvrc.com/", "https://nexyy.com/"))]
         if urls:
             legacy[key] = urls
     payload = json.dumps(legacy, separators=(",", ":")).encode("ascii")
@@ -121,6 +145,9 @@ def write_listing(destination):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--sync-links"]:
+        read_records(sync=True)
+        sys.exit(0)
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "dist" / "pages"
     out.mkdir(parents=True, exist_ok=False)
     write_listing(out)

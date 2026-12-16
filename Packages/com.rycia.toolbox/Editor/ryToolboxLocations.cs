@@ -141,18 +141,19 @@ namespace Rycia.Toolbox
             if (paths.Count>0)
             {
                 using var zoomRow=new EditorGUILayout.HorizontalScope();
-                GUILayout.Label("Preview size",W(90));
+                GUILayout.Label(Tr("Preview size"),W(90));
                 mediaSize=GUILayout.HorizontalSlider(mediaSize,52,192,GUILayout.MaxWidth(210));
             }
-            string primary=gallery.Primary(editingPart,d);
-            if (primary!=null)
+            var primary=d.Covers().Select(editingPart.Rel).Where(p=>gallery.shown.Contains(p,CI)).Distinct(CI).ToList();
+            if (primary.Count==0 && gallery.Primary(editingPart,d) is string fallback) primary.Add(fallback);
+            if (primary.Count>0)
             {
-                Heading("Primary image");
-                MediaImage(primary,false,null,paths);
+                Heading(primary.Count==1?"Primary image":"Primary images");
+                foreach (var path in primary) MediaImage(path,false,null,paths);
             }
             foreach (bool hidden in new[]{false,true})
             {
-                var group=(hidden?gallery.hidden:gallery.shown).Where(p=>!CI.Equals(p,primary)).ToList();
+                var group=(hidden?gallery.hidden:gallery.shown).Where(p=>!primary.Contains(p,CI)).ToList();
                 SectionDivider();
                 bool expanded;
                 using (new EditorGUILayout.HorizontalScope())
@@ -218,12 +219,58 @@ namespace Rycia.Toolbox
             if (choice==2) SessionState.SetString(RemoveUntil,DateTime.UtcNow.AddMinutes(10).Ticks.ToString());
             return choice==0 || choice==2;
         }
+        ImageCrop cropDraft;
+        void CropPanel(string path,Texture2D pending)
+        {
+            var c=cropDraft;
+            using var box=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+            var rect=GUILayoutUtility.GetRect(100,10000,220,220,GUILayout.ExpandWidth(true));
+            rect.x+=Mathf.Max(0,(rect.width-330)/2);
+            rect.width=Mathf.Min(330,rect.width);
+            var e=Event.current;
+            int id=GUIUtility.GetControlID(FocusType.Passive);
+            EditorGUIUtility.AddCursorRect(rect,MouseCursor.Pan);
+            if (e.type==EventType.MouseDown && e.button==0 && rect.Contains(e.mousePosition))
+            { GUIUtility.hotControl=id; e.Use(); }
+            if (GUIUtility.hotControl==id)
+            {
+                if (e.type==EventType.MouseDrag)
+                {
+                    c.x=Mathf.Clamp(c.x-2*e.delta.x/rect.width,-1,1);
+                    c.y=Mathf.Clamp(c.y-2*e.delta.y/rect.height,-1,1);
+                    Repaint(); e.Use();
+                }
+                if (e.rawType==EventType.MouseUp) { GUIUtility.hotControl=0; e.Use(); }
+            }
+            Picture(page,rect,editingPart.Resolve(path),768,previewCrop:c,pending:pending);
+            c.zoom=EditorGUILayout.Slider(Tr("Zoom"),c.zoom,1,10);
+            c.x=EditorGUILayout.Slider(Tr("Horizontal"),c.x,-1,1);
+            c.y=EditorGUILayout.Slider(Tr("Vertical"),c.y,-1,1);
+            using var buttons=new EditorGUILayout.HorizontalScope();
+            bool apply=Button("Apply crop","Use this framing after saving the product. The source image stays intact.");
+            bool reset=Button("Reset crop","Remove framing and restore the default preview.");
+            if (Button("Cancel") || apply || reset)
+            {
+                if (apply || reset)
+                {
+                    edit.crops.RemoveAll(v=>CI.Equals(v.path,path));
+                    if (apply) edit.crops.Add(c);
+                    Changed();
+                }
+                cropDraft=null; GUIUtility.ExitGUI();
+            }
+        }
+
         void MediaImage(string path,bool hidden,List<string> group,List<string> paths)
         {
             var d=edit;
+            var crop=d.crops.FirstOrDefault(v=>CI.Equals(v.path,path));
+            pendingPreviews.TryGetValue(path,out var preview);
+            bool editingCrop=CI.Equals(cropDraft?.path,path);
+            if (editingCrop) CropPanel(path,preview);
             using var panel=new EditorGUILayout.HorizontalScope(EditorStyles.helpBox);
             var e=Event.current;
-            float size=Mathf.Clamp(mediaSize,52,Mathf.Max(52,position.width-257));
+            float size=Mathf.Clamp(mediaSize,36,Mathf.Max(36,(position.width-280)/(crop==null?1:2)));
             string key="Rycia.Toolbox.Media."+d.id;
             void Move(string from,string target,bool after)
             {
@@ -254,26 +301,50 @@ namespace Rycia.Toolbox
                     }
                 }
             }
-            var rect=GUILayoutUtility.GetRect(size,size,W(size),H(size));
-            if (pendingPreviews.TryGetValue(path,out var preview))
+            void Sample(bool cropped)
             {
-                ExpandImage(rect,path,pendingImages[path]);
-                GUI.DrawTexture(rect,preview,ScaleMode.ScaleToFit);
+                var rect=GUILayoutUtility.GetRect(size,size,W(size),H(size));
+                if (Event.current.type==EventType.Repaint && cropped==(crop?.enabled??false))
+                {
+                    var blue=new Color(.23f,.61f,1f);
+                    EditorGUI.DrawRect(new Rect(rect.x,rect.y,size,2),blue);
+                    EditorGUI.DrawRect(new Rect(rect.x,rect.yMax-2,size,2),blue);
+                    EditorGUI.DrawRect(new Rect(rect.x,rect.y,2,size),blue);
+                    EditorGUI.DrawRect(new Rect(rect.xMax-2,rect.y,2,size),blue);
+                }
+                var inside=new Rect(rect.x+2,rect.y+2,size-4,size-4);
+                if (preview!=null) ExpandImage(inside,path,pendingImages[path]);
+                Picture(page,inside,editingPart.Resolve(path),Mathf.CeilToInt(size*EditorGUIUtility.pixelsPerPoint*2),
+                    fit:!cropped,previewCrop:cropped?crop:null,original:!cropped,pending:preview);
             }
-            else Picture(page,rect,editingPart.Resolve(path),Mathf.CeilToInt(size*EditorGUIUtility.pixelsPerPoint));
+            Sample(false);
+            if (crop!=null) Sample(true);
             using var controls=new EditorGUILayout.VerticalScope();
             GUILayout.Label(Tip(Path.GetFileName(path),path),EditorStyles.miniLabel,GUILayout.MinWidth(20));
             using (new EditorGUILayout.HorizontalScope())
             {
                 Visibility(d,path,hidden);
+                if (group==null && d.Covers().Count()>1 && Button("Unpin","Keep in gallery but stop rotating this cover.",70))
+                {
+                    d.covers.RemoveAll(v=>CI.Equals(editingPart.Rel(v),path));
+                    if (CI.Equals(editingPart.Rel(d.thumbnail),path)) d.thumbnail=d.covers.FirstOrDefault()??"";
+                    Changed(); GUIUtility.ExitGUI();
+                }
                 if (group!=null && Button("Make Primary","Show this image first and use it for the card and folder icon on Save.",100))
                 {
+                    if (d.thumbnail!="") d.covers.AddIfMissing(d.thumbnail);
+                    d.covers.AddIfMissing(path);
                     d.thumbnail=path; d.hidden.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path)); primarySelected=true;
                     Changed(); GUIUtility.ExitGUI();
                 }
             }
             using (new EditorGUILayout.HorizontalScope())
             {
+                if (Button("Crop","Drag or adjust the preview without changing the file.",66))
+                {
+                    cropDraft=new ImageCrop {path=path,x=crop?.x??0,y=crop?.y??0,zoom=crop?.zoom??1};
+                    GUIUtility.ExitGUI();
+                }
                 GUILayout.FlexibleSpace();
                 if (group!=null)
                 {
@@ -290,10 +361,15 @@ namespace Rycia.Toolbox
                     else d.removedImages.AddIfMissing(path);
                     d.images.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path));
                     d.hidden.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path));
-                    if (CI.Equals(editingPart.Rel(d.thumbnail),path)) d.thumbnail="";
+                    d.crops.RemoveAll(v=>CI.Equals(v.path,path));
+                    d.covers.RemoveAll(v=>CI.Equals(editingPart.Rel(v),path));
+                    if (CI.Equals(cropDraft?.path,path)) cropDraft=null;
+                    if (CI.Equals(editingPart.Rel(d.thumbnail),path)) d.thumbnail=d.covers.FirstOrDefault()??"";
                     Changed(); GUIUtility.ExitGUI();
                 }
             }
+            if (crop!=null && Button(crop.enabled?"Switch to Uncropped":"Switch to Cropped"))
+            { crop.enabled=!crop.enabled; Changed(); GUIUtility.ExitGUI(); }
         }
         void Visibility(Product d,string path,bool hidden)
         {

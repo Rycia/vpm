@@ -42,7 +42,9 @@ namespace Rycia.Toolbox
         bool Editing => edit!=null || preferences!=null;
         static GUILayoutOption W(float n) => GUILayout.Width(n);
         static GUILayoutOption H(float n) => GUILayout.Height(n);
-        static GUIContent Tip(string text,string help) => new(text,help);
+        static int uiLanguage;
+        static string Tr(string label)=>ToolboxLanguage.Translate(label,uiLanguage);
+        static GUIContent Tip(string text,string help) => new(Tr(text),help);
         static bool Button(string label,string tip="",float width=0) => width>0 ?
             GUILayout.Button(Tip(label,tip),W(width)) : GUILayout.Button(Tip(label,tip));
         static GUIStyle SectionTitle=>new GUIStyle(EditorStyles.boldLabel) {
@@ -69,7 +71,7 @@ namespace Rycia.Toolbox
         {
             var names=items.Distinct().ToList();
             if (!names.Contains(value)) names.Add(value);
-            return names[EditorGUILayout.Popup(names.IndexOf(value),names.Select(Caption).ToArray(),options)];
+            return names[EditorGUILayout.Popup(names.IndexOf(value),names.Select(n=>Tr(n)==n?Caption(n):Tr(n)).ToArray(),options)];
         }
         bool Fold(string id,string label,bool open=false,bool section=false)
         {
@@ -215,12 +217,14 @@ namespace Rycia.Toolbox
             if (page!=null && !filter.Allowed(page)) { page=null; selectedId=null; viewer.Dispose(); }
             Results(false);
         }
+        readonly System.Random coverRandom=new();
         void Results(bool reset=true,bool updateSidebar=true)
         {
             if (reset) { gridWheel.Stop(); pendingCard=null; }
             if (catalog.allowAdult!=filter.ShowAdult) { Rebuild(); if (reset) browserScroll=Vector2.zero; return; }
             if (updateSidebar) sidebarGroups=filter.SidebarGroups(catalog,settings);
             visible=filter.Results(catalog,viewed).ToList();
+            if (reset || updateSidebar) foreach (var item in visible) item.RotateCover(coverRandom);
             if (reset) browserScroll=Vector2.zero;
             nextPrefs=EditorApplication.timeSinceStartup+1;
             Repaint();
@@ -312,6 +316,8 @@ namespace Rycia.Toolbox
         void OnGUI()
         {
             if (settings==null) return;
+            uiLanguage=ToolboxLanguage.Resolve((preferences??settings).language,
+                System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
             if (Event.current.rawType is EventType.MouseDown or EventType.ScrollWheel or EventType.KeyDown) pendingCard=null;
             if (Event.current.rawType==EventType.MouseDown)
             {
@@ -326,15 +332,15 @@ namespace Rycia.Toolbox
             {
                 if (Editing)
                 {
-                    GUILayout.Label(edit==null ? "Library Settings" : "Edit Product",EditorStyles.boldLabel);
+                    GUILayout.Label(Tr(edit==null ? "Library Settings" : "Edit Product"),EditorStyles.boldLabel);
                     GUILayout.FlexibleSpace();
-                    if (Button("Cancel","Discard changes",60)) { if (Discard()) { if (Busy) CancelTasks(); GUIUtility.ExitGUI(); } }
+                    if (Button("Cancel","Discard changes",82)) { if (Discard()) { if (Busy) CancelTasks(); GUIUtility.ExitGUI(); } }
                     using (new EditorGUI.DisabledScope(Busy))
-                        if (Button("Save","Save to disk",60)) { Commit(); GUIUtility.ExitGUI(); }
+                        if (Button("Save","Save to disk",82)) { Commit(); GUIUtility.ExitGUI(); }
                 }
                 else
                 {
-                    if (page!=null && GUILayout.Button("‹  Library",EditorStyles.toolbarButton,W(75))) { Navigate(null); GUIUtility.ExitGUI(); }
+                    if (page!=null && GUILayout.Button("‹  "+Tr("Library"),EditorStyles.toolbarButton)) { Navigate(null); GUIUtility.ExitGUI(); }
                     GUILayout.Label(page==null ? Title : page.main.Category,EditorStyles.boldLabel);
                     GUILayout.FlexibleSpace();
                     if (page==null && !blocked && settings.roots.Count>0)
@@ -346,7 +352,7 @@ namespace Rycia.Toolbox
                             void Option(string label,IEnumerable<Listing> listings)
                             {
                                 var packages=listings.SelectMany(i=>i.packages).Where(p=>filter.ShowAdult || !p.info.nsfw).Distinct().ToArray();
-                                var entry=new GUIContent(label+" ("+packages.Length+" packages)");
+                                var entry=new GUIContent(Tr(label)+" ("+packages.Length+" packages)");
                                 if (packages.Length==0) menu.AddDisabledItem(entry);
                                 else menu.AddItem(entry,false,()=>{ if (!Busy) Queue(packages,true); });
                             }
@@ -355,7 +361,7 @@ namespace Rycia.Toolbox
                             menu.ShowAsContext();
                         }
                     }
-                    if (page!=null && !page.main.unavailable && GUILayout.Button("Edit Mode",EditorStyles.toolbarButton))
+                    if (page!=null && !page.main.unavailable && GUILayout.Button(Tr("Edit Mode"),EditorStyles.toolbarButton))
                     {
                         var selected=page.main;
                         NavigateWhenReady(()=>Edit(selected));
@@ -442,6 +448,8 @@ namespace Rycia.Toolbox
             reading.Clear(); selectedId=destination?.Data.id; page=destination;
             if (page!=null)
             {
+                photo=Math.Max(0,page.gallery.IndexOf(page.PreferredImage));
+                mediaStart=photo;
                 viewed[selectedId]=DateTime.UtcNow.Ticks;
                 nextPrefs=EditorApplication.timeSinceStartup+1;
             }

@@ -66,6 +66,8 @@ namespace Rycia.Toolbox
         {
             bool Trusted(string host)=>platform switch {
                 RyciaShop.Platform=>host==RyciaShop.Host,
+                "AllVRC"=>host=="allvrc.com" || host.EndsWith(".allvrc.com"),
+                "Nexyy"=>host=="nexyy.com" || host.EndsWith(".nexyy.com"),
                 "Neffertity"=>NefferHost(host),
                 "itch.io"=>host=="img.itch.zone" || host=="img.itch.io",
                 "Gumroad"=>host=="gumroad.com" || host.EndsWith(".gumroad.com") || host.EndsWith(".gumroadcdn.com") || host.EndsWith(".gumlet.io"),
@@ -104,7 +106,7 @@ namespace Rycia.Toolbox
         public static GalleryDownload Fetch(string address,Limits limits,CancellationToken token,HttpMessageHandler transport=null)
         {
             var url=new Uri(StoreLink.Web(address),UriKind.Absolute);
-            if (url.IsLoopback || url.Host.EndsWith(".local",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+            if (Images.Icon(url.AbsoluteUri) || url.IsLoopback || url.Host.EndsWith(".local",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
             using var http=new HttpClient(transport??new StoreHttps(16<<20)){Timeout=TimeSpan.FromSeconds(30)};
             http.DefaultRequestHeaders.Accept.ParseAdd("image/*");
             using var response=http.GetAsync(url,token).GetAwaiter().GetResult();

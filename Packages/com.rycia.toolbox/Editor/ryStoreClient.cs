@@ -16,6 +16,8 @@ namespace Rycia.Toolbox
     internal sealed class StoreLink
     {
         public string platform,url,slug,shop,id;
+        public bool ReferenceOnly=>platform is "Discord" or "VRCArena" or "GitHub";
+        public bool Directory=>platform is "Nexyy" or "AllVRC";
         public string[] titles=Array.Empty<string>();
         static bool Segment(string s)=>Regex.IsMatch(s,@"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,159}$");
         public static string Web(string input)
@@ -92,7 +94,12 @@ namespace Rycia.Toolbox
             if (!parts.All(Segment)) return null;
             string slug=parts.Last();
             var source=new StoreLink { slug=slug,url="https://"+host+"/"+string.Join("/",parts),shop="",id="" };
-            if ((host=="booth.pm" || host.EndsWith(".booth.pm",StringComparison.Ordinal)) &&
+            if (host=="discord.com" && Regex.IsMatch(uri.AbsolutePath.TrimEnd('/'),@"^/channels/\d{15,22}/\d{15,22}(/\d{15,22})?$"))
+            { source.platform="Discord"; source.url="https://discord.com/"+string.Join("/",parts); }
+            else if (host=="allvrc.com" && parts.Length==2 && parts[0]=="products") source.platform="AllVRC";
+            else if (host=="nexyy.com" && parts.Length==2 && !Regex.IsMatch(parts[0],@"(?i)^(api|auth|cdn-cgi|image-proxy|browse|login|sitemaps)$"))
+            { source.platform="Nexyy"; source.shop=parts[0]; }
+            else if ((host=="booth.pm" || host.EndsWith(".booth.pm",StringComparison.Ordinal)) &&
                 (parts.Length==2 || (parts.Length==3 && Regex.IsMatch(parts[0],@"^[a-z]{2}(-[a-z]{2})?$",RegexOptions.IgnoreCase))) &&
                 parts[parts.Length-2]=="items" && Regex.IsMatch(slug,@"^[0-9]{1,18}$"))
             {
@@ -151,7 +158,7 @@ namespace Rycia.Toolbox
             string value=Str(token);
             return value.Length>=10 && DateTime.TryParseExact(value.Substring(0,10),"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _) ? value.Substring(0,10):"";
         }
-        static string Image(JToken token)=>Uri.TryCreate(Str(token),UriKind.Absolute,out var u) && u.Scheme=="https" && u.UserInfo=="" && u.Query=="" ? u.AbsoluteUri:"";
+        static string Image(JToken token)=>Uri.TryCreate(Str(token),UriKind.Absolute,out var u) && u.Scheme=="https" && u.UserInfo=="" && u.Query=="" && !Images.Icon(u.AbsoluteUri) ? u.AbsoluteUri:"";
         static string Variant(JToken v,string price,string unit)
         {
             string amount=Str(v[price]);
@@ -249,6 +256,29 @@ namespace Rycia.Toolbox
             r.Add("Platforms",string.Join(", ",new[]{"windows","osx","linux","android"}.Where(p=>Str(game["p_"+p])=="True")));
             return r;
         }
+        public static StoreResult DirectoryPage(StoreLink link,string html)
+        {
+            var fields=new Dictionary<string,string>(Words.CI);
+            foreach (Match tag in Regex.Matches(html,@"<meta\b[^>]*>",RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(500)))
+            {
+                var key=Words.First(RyciaShop.Attribute(tag.Value,"property"),RyciaShop.Attribute(tag.Value,"name"));
+                fields[key]=RyciaShop.Attribute(tag.Value,"content");
+            }
+            string Get(string name)=>fields.TryGetValue(name,out var value)?value.Trim():"";
+            if (Get("og:title")=="" || (Get("og:url")!="" && Get("og:url").TrimEnd('/')!=link.url))
+                throw new InvalidDataException();
+            var result=new StoreResult();
+            result.Add("Name",Regex.Replace(Get("og:title"),@"\s*(\| AllVRC|- Nexyy)$",""));
+            result.Add("Creator",Get("author"));
+            result.Add(Metadata.Description,Words.First(Get("og:description"),Get("description")));
+            result.Add("Price",(Get("product:price:amount")+" "+Get("product:price:currency")).Trim());
+            string image=Get("og:image");
+            if (Uri.TryCreate(image,UriKind.Absolute,out var u) && u.Scheme=="https" && u.UserInfo=="" &&
+                u.Query=="" && u.Fragment=="" && u.IsDefaultPort && !Images.Icon(image) &&
+                !u.AbsolutePath.StartsWith("/image-proxy/") && !u.AbsolutePath.StartsWith("/api/")) result.Add("Thumbnail",image);
+            return result;
+        }
+
         public static StoreResult Neffertity(StoreLink link,string html)
         {
             var tags=new Dictionary<string,string>(Words.CI);
@@ -342,7 +372,7 @@ namespace Rycia.Toolbox
             string host=request.RequestUri.Host;
             if (throttle) await Pace(host,cancel).ConfigureAwait(false);
             request.Headers.UserAgent.ParseAdd("RyciaToolbox/1.0");
-            request.Headers.Accept.ParseAdd((host==RyciaShop.Host || host=="www.artbyneffertity.com")?"text/html":"application/json");
+            request.Headers.Accept.ParseAdd((host==RyciaShop.Host || host=="www.artbyneffertity.com" || host=="allvrc.com" || host=="nexyy.com")?"text/html":"application/json");
             string key="";
             if (host=="api.creators.jinxxy.com" || host=="api.gumroad.com" || host=="api.itch.io")
             {
@@ -353,7 +383,7 @@ namespace Rycia.Toolbox
                 if (j) request.Headers.Add("x-api-key",key);
                 else request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",key);
             }
-            else if (host!="booth.pm" && host!=RyciaShop.Host && host!="www.artbyneffertity.com") throw new InvalidDataException();
+            else if (host!="booth.pm" && host!=RyciaShop.Host && host!="www.artbyneffertity.com" && host!="allvrc.com" && host!="nexyy.com") throw new InvalidDataException();
 
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(TimeSpan.FromSeconds(18));
@@ -393,6 +423,8 @@ namespace Rycia.Toolbox
         {
             try
             {
+                if (link.Directory && StoreLink.Read(new Link {url=link.url})?.platform==link.platform)
+                    return StoreFields.DirectoryPage(link,await ReadText(link.url,cancel).ConfigureAwait(false));
                 if (link.platform=="itch.io")
                     return await ItchAccount(link,cancel).ConfigureAwait(false);
                 if (link.platform=="Neffertity" && Regex.IsMatch(link.url,@"^https://www\.artbyneffertity\.com/store/(?:vr/)?[\w.-]+$"))

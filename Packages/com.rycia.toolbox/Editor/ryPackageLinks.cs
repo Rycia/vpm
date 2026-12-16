@@ -21,8 +21,7 @@ namespace Rycia.Toolbox
         internal sealed class Entry
         {
             public string[] links,linkedHashes;
-            public string VersionKey(string hash)=>linkedHashes.Length==0?null:
-                string.Join(",",linkedHashes.Append(hash).OrderBy(v=>v,StringComparer.Ordinal));
+            public string VersionKey(string hash)=>string.Join(",",links.OrderBy(v=>v,StringComparer.Ordinal));
         }
         readonly HashSet<string> prefixes=new(StringComparer.Ordinal);
         readonly ConcurrentDictionary<string,Entry> rows=new(StringComparer.Ordinal);
@@ -43,12 +42,12 @@ namespace Rycia.Toolbox
                 if (values.Distinct(Words.CI).Count()!=values.Length) throw new InvalidDataException();
                 return values;
             }
-            var row=new Entry {links=Values("links",12),linkedHashes=Values("linkedHashes",128)};
-            if (doc.Count!=2 || row.links.Length==0 || row.linkedHashes.Any(h=>h==hash || !Key.IsMatch(h)))
+            var row=new Entry {links=Values("links",12),linkedHashes=doc["linkedHashes"]==null?Array.Empty<string>():Values("linkedHashes",128)};
+            if (doc.Count!=(doc["linkedHashes"]==null?1:2) || row.links.Length==0 || row.linkedHashes.Any(h=>h==hash || !Key.IsMatch(h)))
                 throw new InvalidDataException();
             foreach (string url in row.links)
                 if (url.Length>1024 || !url.StartsWith("https://",StringComparison.Ordinal) ||
-                    StoreLink.Read(new Link{url=url})?.url!=url) throw new InvalidDataException();
+                    url.StartsWith("https://discord.com/") || StoreLink.Read(new Link{url=url})?.url!=url) throw new InvalidDataException();
             return row;
         }
         static string Read(string file,int limit,CancellationToken token,HttpMessageHandler transport)

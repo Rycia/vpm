@@ -140,7 +140,18 @@ The cards below these tabs group related products by what they do. For example, 
 
 **Edit Mode** has five tabs. **Basic Information** holds names, descriptions, tags and dates. **Media** controls previews. **Purchases & Licensing** keeps receipts, gifts, permissions and keys together. **References** holds public pages and store comparisons. **Files & Listings** groups package settings, splits, merges, relationships and dependencies.
 
+## Language and titles
+
+**Settings → Language** follows the system UI language by default. Select English, German, Spanish, French, Portuguese, Japanese, Korean or Simplified Chinese to override it. Main navigation, common filters, editing tabs and gallery controls have translations. Other labels, instructions and diagnostics fall back to English. Product data stays in its original language.
+
+New configurations capitalize title words and display “and” as “&”. Existing saved choices stay in effect. Change either option under **Browsing & Scanning**. To rescan a single product folder, save pending changes and use **Edit Mode → Files & Listings → Rescan this product**.
+
 ## Store connections
+
+In **Edit Mode → References → Product**, paste a direct AllVRC product page or a Nexyy creator/product URL. **Refresh store info** requests public page metadata for that product, including available title, author, summary, price and preview URL. Only eligible image hosts can supply a gallery file. These directories are skipped during background and bulk requests. [Nexyy requires users to be 18 or older](https://nexyy.com/-/tos). The reader does not use private endpoints, image proxies or logins.
+
+Discord server channels, threads and message links also belong under **Product**. Copy the link from Discord. Toolbox stores the URL in the local product record, excludes it from public contributions and opens it only on request. Anyone with access to your sidecar can read that URL. Discord controls access to the conversation.
+
 
 **If you bought an asset, start here.** You can save the public product link, enter details and [attach a receipt](#purchase-attachments) without setting up a developer account. A product license key belongs under **Edit Mode > Purchases & Licensing**. It cannot connect a store.
 
@@ -185,7 +196,7 @@ This is a **once-per-hour** action across Unity projects in the same Windows pro
 
 ### Contribute hash-based metadata
 
-A SHA-256 identifies the exact archive bytes. A filename alone cannot identify a release. Repackaging changes the fingerprint. Different versions can share a listing when a maintainer verifies their relationship. A hash alone cannot prove a purchase or license.
+A SHA-256 identifies the exact archive bytes. A filename alone cannot identify a release. Repackaging changes the fingerprint. Matching public product URLs group versions automatically. A hash alone cannot prove a purchase or license.
 
 1. Check **References > Product** for each product. Add only direct public pages for the exact item. Each package in that location inherits those URLs for the export. Separate unrelated products first.
 2. Expand each package under **Files & Listings > Package Versions & Files**. Check **Omit from database export** for private builds, edits, personalized files, bundled dependencies and any uncertain matches. Save. This exclusion affects contribution files only.
@@ -199,11 +210,11 @@ In a checkout of [Rycia/vpm](https://github.com/Rycia/vpm), use PowerShell 7 to 
 
 ```powershell
 ./scripts/Add-PackageLinks.ps1 -Package 'D:\Downloads\Item-v1.unitypackage' -Url 'https://jinxxy.com/Shop/Item'
-$previous = (Get-FileHash -LiteralPath 'D:\Downloads\Item-v1.unitypackage').Hash.ToLowerInvariant()
-./scripts/Add-PackageLinks.ps1 -Package 'D:\Downloads\Item-v2.unitypackage' -LinkVersions -LinkedHash $previous
+./scripts/Add-PackageLinks.ps1 -Package 'D:\Downloads\Item-v2.unitypackage' -Url 'https://jinxxy.com/Shop/Item'
+
 ```
 
-**LinkVersions** is explicit. It synchronizes verified purchase links and reciprocal version references across that group. Leave it off for independent packages. Review the changed JSON records before publishing. The Pages workflow checks the records and generates the prefix index. The VPM package needs no rebuild for directory-only edits. The build also generates `package-links.json` for legacy readers. If the directory is unavailable on version 1.9.0 or earlier, upgrade to 1.9.1 or later to connect directly to the new domain.
+Each file contains only a list of verified product links. One shared exact URL joins the records. If A shares a page with B and B shares another page with C, all three receive the same complete set. Avoid linking a base page to an add-on. For manual additions run **python scripts/Build-Site.py --sync-links** and review the database diff. To remove a mistaken page, remove it from every affected record before syncing. Builds reject inconsistent groups. The Pages workflow checks the records and generates the prefix index. The VPM package needs no rebuild for directory-only edits. The build also generates `package-links.json` for legacy readers. If the directory is unavailable on version 1.9.0 or earlier, upgrade to 1.9.1 or later to connect directly to the new domain.
 
 ### Descriptions and Markdown
 
@@ -381,13 +392,18 @@ Hidden products also stay out of related cards and product pickers. Warnings rel
 
 ## Grouping and paths
 
-Locations with identical complete sets of package SHA-256 hashes can share one card even if their filenames and creators differ. Explicitly linked releases of the same package also group together once matched. The package row shows the number of known versions. Only your local files can be imported. A shared purchase page or bonus archive alone does not establish that two releases belong together. Files remain in place. Explicit splits and **Keep this product separate** take precedence.
+Locations with identical complete sets of package SHA-256 hashes can share one card even if their filenames and creators differ. Packages with synchronized directory links share a group. The package row shows the number of matched product links. Only your local files can be imported. A shared bonus archive alone does not merge otherwise different package sets. Files remain in place. Explicit splits and **Keep this product separate** take precedence.
 
 Identical nonempty product titles and main creators form one listing across folders, ignoring capitalization and surrounding spaces. Each original record retains its own ID, package files, metadata and avatar associations. Use **Edit Mode > Files & Listings > Merge Listings & Automatic Grouping > Matching title** to give differently named variants a shared title for matching. Original names remain intact. For example, a product titled “Cape for Base A” can use “Cape” as its matching title. A blank matching title uses the displayed product name. Use **Keep this product separate** on a location to opt out. **Information** lets you edit individual grouped locations. Manually split package records remain separate.
 
 In Settings, expand **Library Paths** and click a path to edit it. Use the arrows to reorder it. Reordering affects the list, while the most specific enabled directory still governs discovery. The maintenance grid includes refresh, index rebuild, package checking and cache controls.
 
 ## Organize gallery images
+
+Use **Make Primary** on several images to rotate visible covers on search, filtering and refresh. **Unpin** returns an image to the gallery. The last explicitly chosen cover supplies the Windows folder icon.
+
+Choose **Crop** beside an image. Drag the preview or adjust the zoom, horizontal and vertical sliders. **Apply crop** stages the framing and **Save** stores it in the product sidecar. A blue border marks the active preview. **Switch to Uncropped** keeps the saved framing for later. **Reset crop** removes it. The original file and expanded image remain intact.
+
 
 In **Edit Mode > Media**, the cover stays above the collapsible **Shown** and **Hidden** sections. Use **Preview size** to resize the previews. Drag the handle within a section or use the arrows. **Make Primary** reveals the image and pins it as the cover. Hiding a cover shows the next visible image.
 

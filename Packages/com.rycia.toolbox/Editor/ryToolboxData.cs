@@ -16,10 +16,144 @@ namespace Rycia.Toolbox
         [JsonIgnore] public string file, revision;
     }
 
+    internal static class ToolboxLanguage
+    {
+        public static readonly string[] Codes={"Auto","en","de","es","fr","pt","ja","ko","zh"};
+        public static readonly string[] Names={"Auto","English","Deutsch","Español","Français","Português","日本語","한국어","中文"};
+        static readonly Dictionary<string,string[]> phrases=@"Gallery|Galerie|Galería|Galerie|Galeria|ギャラリー|갤러리|图库
+Add Image from Files...|Bild aus Datei hinzufügen...|Añadir imagen de archivo...|Ajouter une image locale...|Adicionar imagem de arquivo...|ファイルから画像を追加...|파일에서 이미지 추가...|从文件添加图片...
+Fetch missing media from metadata...|Fehlende Medien aus Metadaten laden...|Obtener medios faltantes de los metadatos...|Récupérer les médias manquants via les métadonnées...|Buscar mídias ausentes pelos metadados...|メタデータから不足しているメディアを取得...|메타데이터에서 누락된 미디어 가져오기...|从元数据获取缺失的媒体...
+Choose model file...|Modell wählen...|Elegir modelo...|Choisir un modèle...|Escolher modelo...|モデルを選択...|모델 선택...|选择模型...
+3D Model Preview|3D-Vorschau|Vista previa 3D|Aperçu 3D|Prévia 3D|3Dプレビュー|3D 미리보기|3D 预览
+Zoom|Zoom|Zoom|Zoom|Zoom|ズーム|확대|缩放
+Horizontal|Horizontal|Horizontal|Horizontal|Horizontal|水平|가로|水平
+Vertical|Vertikal|Vertical|Vertical|Vertical|垂直|세로|垂直
+Image URL|Bild-URL|URL de imagen|URL de l’image|URL da imagem|画像URL|이미지 URL|图片网址
+Add from URL|URL laden|Añadir URL|Ajouter URL|Adicionar URL|URLから追加|URL로 추가|从网址添加
+Preview size|Vorschau|Tamaño|Taille|Tamanho|表示サイズ|미리보기 크기|预览大小
+Open|Öffnen|Abrir|Ouvrir|Abrir|開く|열기|打开
+Copy|Kopieren|Copiar|Copier|Copiar|コピー|복사|复制
+Rebuild index|Index neu erstellen|Reconstruir índice|Reconstruire l’index|Reconstruir índice|インデックスを再構築|색인 다시 만들기|重建索引
+Check all packages|Alle Pakete prüfen|Comprobar paquetes|Vérifier les paquets|Verificar pacotes|全パッケージを確認|모든 패키지 확인|检查所有包
+Clear thumbnails|Vorschaubilder löschen|Borrar miniaturas|Effacer les vignettes|Limpar miniaturas|サムネイルを消去|썸네일 지우기|清除缩略图
+Clear previews|Vorschauen löschen|Borrar vistas previas|Effacer les aperçus|Limpar prévias|プレビューを消去|미리보기 지우기|清除预览
+Clear all caches|Alle Caches leeren|Borrar cachés|Vider les caches|Limpar caches|キャッシュをすべて消去|모든 캐시 지우기|清除全部缓存
+Sync Package Info with GitHub|Paketinfos mit GitHub abgleichen|Sincronizar paquetes con GitHub|Synchroniser les paquets avec GitHub|Sincronizar pacotes com GitHub|GitHub とパッケージ情報を同期|GitHub와 패키지 정보 동기화|与 GitHub 同步包信息
+Sync & Download Data from Store Info|Shopdaten abgleichen und laden|Sincronizar y descargar datos de tiendas|Synchroniser et télécharger les données des boutiques|Sincronizar e baixar dados das lojas|ストア情報を同期・ダウンロード|스토어 정보 동기화 및 다운로드|同步并下载商店数据
+Export Database File for Data Contribution|Beitragsdatei exportieren|Exportar archivo de contribución|Exporter un fichier de contribution|Exportar arquivo de contribuição|投稿用データをエクスポート|기여용 데이터 파일 내보내기|导出贡献数据文件
+Auto-Capitalize Titles|Titel automatisch großschreiben|Mayúsculas automáticas en títulos|Majuscules automatiques des titres|Maiúsculas automáticas nos títulos|タイトルを自動で大文字化|제목 자동 대문자화|标题首字母自动大写
+Current results|Aktuelle Ergebnisse|Resultados actuales|Résultats actuels|Resultados atuais|現在の結果|현재 결과|当前结果
+Entire library|Gesamte Bibliothek|Toda la biblioteca|Toute la bibliothèque|Toda a biblioteca|ライブラリ全体|전체 라이브러리|整个资源库
+View product|Produkt anzeigen|Ver producto|Voir le produit|Ver produto|商品を見る|제품 보기|查看商品
+Open in Explorer|Im Explorer öffnen|Abrir en Explorador|Ouvrir dans l’Explorateur|Abrir no Explorer|エクスプローラーで開く|탐색기에서 열기|在资源管理器中打开
+Edit metadata|Metadaten bearbeiten|Editar metadatos|Modifier les métadonnées|Editar metadados|メタデータを編集|메타데이터 편집|编辑元数据
+Product Type|Produkttyp|Tipo de producto|Type de produit|Tipo de produto|商品タイプ|제품 유형|商品类型
+Licensing|Lizenzen|Licencias|Licences|Licenças|ライセンス|라이선스|许可
+Performance|Leistung|Rendimiento|Performances|Desempenho|パフォーマンス|성능|性能
+Custom|Eigene Tags|Personalizado|Personnalisé|Personalizado|カスタム|사용자 지정|自定义
+Fetch store links|Shoplinks suchen|Buscar tiendas|Chercher les liens|Buscar lojas|販売リンクを取得|상점 링크 찾기|获取商店链接
+Paste links|Links einfügen|Pegar enlaces|Coller les liens|Colar links|リンクを貼り付け|링크 붙여넣기|粘贴链接
+Refresh store info|Shopdaten aktualisieren|Actualizar tienda|Actualiser la boutique|Atualizar loja|ストア情報を更新|스토어 정보 갱신|刷新商店信息
+Language|Sprache|Idioma|Langue|Idioma|言語|언어|语言
+Library Settings|Bibliothekseinstellungen|Ajustes de biblioteca|Réglages de bibliothèque|Configurações da biblioteca|ライブラリ設定|라이브러리 설정|资源库设置
+Edit Product|Produkt bearbeiten|Editar producto|Modifier le produit|Editar produto|商品を編集|제품 편집|编辑商品
+Edit Mode|Bearbeiten|Editar|Modifier|Editar|編集|편집|编辑
+Save|Speichern|Guardar|Enregistrer|Salvar|保存|저장|保存
+Cancel|Abbrechen|Cancelar|Annuler|Cancelar|キャンセル|취소|取消
+Library|Bibliothek|Biblioteca|Bibliothèque|Biblioteca|ライブラリ|라이브러리|资源库
+Shared Library|Gemeinsame Bibliothek|Biblioteca compartida|Bibliothèque partagée|Biblioteca compartilhada|共有ライブラリ|공유 라이브러리|共享资源库
+Browse|Durchsuchen|Explorar|Parcourir|Explorar|閲覧|둘러보기|浏览
+Grid|Raster|Cuadrícula|Grille|Grade|グリッド|격자|网格
+List|Liste|Lista|Liste|Lista|リスト|목록|列表
+All Assets|Alle Assets|Todos los recursos|Toutes les ressources|Todos os recursos|すべてのアセット|모든 에셋|全部资源
+Favorites|Favoriten|Favoritos|Favoris|Favoritos|お気に入り|즐겨찾기|收藏
+Avatars|Avatare|Avatares|Avatars|Avatares|アバター|아바타|虚拟形象
+Worlds|Welten|Mundos|Mondes|Mundos|ワールド|월드|世界
+Prefabs|Prefabs|Prefabs|Préfabriqués|Prefabs|プレハブ|프리팹|预制体
+Clothing & Accessories|Kleidung & Zubehör|Ropa y accesorios|Vêtements et accessoires|Roupas e acessórios|衣装・アクセサリー|의상 및 액세서리|服装与配饰
+Materials & Textures|Materialien & Texturen|Materiales y texturas|Matériaux et textures|Materiais e texturas|マテリアル・テクスチャ|머티리얼 및 텍스처|材质与纹理
+Animations|Animationen|Animaciones|Animations|Animações|アニメーション|애니메이션|动画
+Tools|Werkzeuge|Herramientas|Outils|Ferramentas|ツール|도구|工具
+Miscellaneous|Sonstiges|Otros|Divers|Outros|その他|기타|其他
+Compatibility|Kompatibilität|Compatibilidad|Compatibilité|Compatibilidade|互換性|호환성|兼容性
+Available From|Erhältlich bei|Disponible en|Disponible sur|Disponível em|販売元|판매처|可购平台
+Acquired From|Erworben bei|Adquirido en|Acquis sur|Adquirido em|購入元|구매처|购买平台
+Events|Veranstaltungen|Eventos|Événements|Eventos|イベント|이벤트|活动
+Content Warnings|Inhaltswarnungen|Avisos de contenido|Avertissements|Avisos de conteúdo|コンテンツ警告|콘텐츠 경고|内容警告
+Features|Funktionen|Funciones|Fonctions|Recursos|機能|기능|功能
+Platforms|Plattformen|Plataformas|Plateformes|Plataformas|プラットフォーム|플랫폼|平台
+Installation|Installation|Instalación|Installation|Instalação|インストール|설치|安装
+Versions|Versionen|Versiones|Versions|Versões|バージョン|버전|版本
+Attributes|Eigenschaften|Atributos|Attributs|Atributos|属性|속성|属性
+Store Links|Shoplinks|Enlaces de tiendas|Liens marchands|Links de lojas|販売リンク|상점 링크|商店链接
+Clear filters|Zurücksetzen|Restablecer|Réinitialiser|Limpar filtros|絞り込み解除|필터 초기화|清除筛选
+Newest first|Neueste zuerst|Más recientes|Plus récents|Mais recentes|新しい順|최신순|最新优先
+Oldest first|Älteste zuerst|Más antiguos|Plus anciens|Mais antigos|古い順|오래된순|最早优先
+Check installations ▾|Installationen prüfen ▾|Ver instalaciones ▾|Vérifier les installations ▾|Ver instalações ▾|インストール状況 ▾|설치 확인 ▾|检查安装 ▾
+Check installation status|Installation prüfen|Comprobar instalación|Vérifier l’installation|Verificar instalação|インストール状況を確認|설치 상태 확인|检查安装状态
+Open folder|Ordner öffnen|Abrir carpeta|Ouvrir le dossier|Abrir pasta|フォルダーを開く|폴더 열기|打开文件夹
+Check installation|Installation prüfen|Verificar instalación|Vérifier l’installation|Verificar instalação|インストールを確認|설치 확인|检查安装
+Installed|Installiert|Instalado|Installé|Instalado|インストール済み|설치됨|已安装
+Not installed|Nicht installiert|Sin instalar|Non installé|Não instalado|未インストール|설치 안 됨|未安装
+Packages|Pakete|Paquetes|Paquets|Pacotes|パッケージ|패키지|包
+Dependencies|Abhängigkeiten|Dependencias|Dépendances|Dependências|依存関係|종속성|依赖项
+Information|Informationen|Información|Informations|Informações|情報|정보|信息
+Basic Information|Grunddaten|Datos básicos|Général|Dados básicos|基本情報|기본 정보|基本信息
+Media|Medien|Multimedia|Médias|Mídia|メディア|미디어|媒体
+Purchases & Licensing|Käufe & Lizenzen|Compras y licencias|Achats et licences|Compras e licenças|購入・ライセンス|구매 및 라이선스|购买与许可
+References|Verweise|Referencias|Références|Referências|参照|참조|引用
+Files & Listings|Dateien & Einträge|Archivos y fichas|Fichiers et fiches|Arquivos e itens|ファイル・商品|파일 및 목록|文件与条目
+Product|Produkt|Producto|Produit|Produto|商品名|제품|商品
+Main creator|Hauptautor|Creador principal|Créateur principal|Criador principal|主な作者|주 제작자|主创作者
+Sort title|Sortiertitel|Título de orden|Titre de tri|Título de ordenação|並べ替え名|정렬 제목|排序标题
+Tags|Tags|Etiquetas|Étiquettes|Tags|タグ|태그|标签
+Categories & Tags|Kategorien & Tags|Categorías y etiquetas|Catégories et étiquettes|Categorias e tags|カテゴリ・タグ|카테고리 및 태그|分类与标签
+Custom tags|Eigene Tags|Etiquetas propias|Étiquettes perso.|Tags próprias|カスタムタグ|사용자 태그|自定义标签
+Custom categories|Eigene Kategorien|Categorías propias|Catégories perso.|Categorias próprias|カスタムカテゴリ|사용자 카테고리|自定义分类
+Maintenance|Wartung|Mantenimiento|Maintenance|Manutenção|メンテナンス|유지 관리|维护
+Library Paths|Bibliothekspfade|Rutas de biblioteca|Dossiers de bibliothèque|Pastas da biblioteca|ライブラリパス|라이브러리 경로|资源库路径
+Database Sync & Contribution|Datenbankabgleich & Beiträge|Sincronización y aportes|Synchronisation et contributions|Sincronização e contribuições|データベースの同期・投稿|데이터베이스 동기화 및 기여|数据库同步与贡献
+Browsing & Scanning|Ansicht & Suche|Exploración y análisis|Navigation et analyse|Navegação e análise|表示・スキャン|탐색 및 스캔|浏览与扫描
+Refresh library|Bibliothek aktualisieren|Actualizar biblioteca|Actualiser la bibliothèque|Atualizar biblioteca|ライブラリを更新|라이브러리 새로 고침|刷新资源库
+Rescan this product|Produkt neu prüfen|Volver a analizar|Réanalyser le produit|Reexaminar produto|商品を再スキャン|제품 다시 스캔|重新扫描商品
+Primary images|Titelbilder|Imágenes principales|Images principales|Imagens principais|メイン画像|대표 이미지|主图
+Primary image|Titelbild|Imagen principal|Image principale|Imagem principal|メイン画像|대표 이미지|主图
+Shown|Sichtbar|Visibles|Visibles|Visíveis|表示中|표시됨|已显示
+Hidden|Versteckt|Ocultas|Masquées|Ocultas|非表示|숨김|隐藏
+Hide|Verbergen|Ocultar|Masquer|Ocultar|非表示|숨기기|隐藏
+Show|Zeigen|Mostrar|Afficher|Mostrar|表示|표시|显示
+Hide all|Alle verbergen|Ocultar todo|Tout masquer|Ocultar tudo|すべて非表示|모두 숨기기|全部隐藏
+Show all|Alle zeigen|Mostrar todo|Tout afficher|Mostrar tudo|すべて表示|모두 표시|全部显示
+Make Primary|Als Titelbild|Fijar portada|En couverture|Definir capa|メインに設定|대표로 설정|设为主图
+Unpin|Lösen|Desfijar|Détacher|Desafixar|固定解除|고정 해제|取消固定
+Remove|Entfernen|Quitar|Retirer|Remover|削除|제거|移除
+Crop|Zuschnitt|Recortar|Rogner|Cortar|切り抜き|자르기|裁剪
+Apply crop|Übernehmen|Aplicar recorte|Appliquer|Aplicar corte|適用|적용|应用裁剪
+Reset crop|Zurücksetzen|Restablecer|Réinitialiser|Redefinir|リセット|초기화|重置裁剪
+Switch to Cropped|Zuschnitt anzeigen|Ver recorte|Voir le recadrage|Mostrar corte|切り抜きに切替|자른 이미지 보기|显示裁剪图
+Switch to Uncropped|Original anzeigen|Ver original|Voir l’original|Mostrar original|元の画像に切替|원본 보기|显示原图
+More from this creator|Mehr vom selben Autor|Más de este creador|Du même créateur|Mais deste criador|同じ作者の商品|이 제작자의 다른 제품|该作者的更多作品
+More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mêmes créateurs|Mais destes criadores|同じ作者たちの商品|이 제작자들의 다른 제품|这些作者的更多作品".Split('\n')
+            .Select(row=>row.TrimEnd('\r').Split('|')).ToDictionary(row=>row[0]);
+        public static int Resolve(string choice,string system)
+        {
+            var code=choice=="Auto"?system:choice;
+            return Math.Max(0,Array.IndexOf(Codes,code)-1);
+        }
+        public static string Translate(string label,int language)
+        {
+            if (language<=0 || string.IsNullOrEmpty(label)) return label;
+            int suffix=label.IndexOf("   ·   ",StringComparison.Ordinal);
+            string key=suffix<0?label:label.Substring(0,suffix);
+            return phrases.TryGetValue(key,out var row) && language<row.Length?row[language]+label.Substring(key.Length):label;
+        }
+    }
+
     internal sealed class Settings : Record
     {
         public string jinxxyProtected = "", gumroadProtected = "", itchProtected = "";
-        public bool capitalizeTitles, ampersandTitles;
+        public bool capitalizeTitles=true, ampersandTitles=true;
+        public string language="Auto";
         public bool lookupPackageLinks=true, fillAfterImport=true;
         public List<Root> roots = new();
         public string categories = "", tags = "";
@@ -169,6 +303,20 @@ namespace Rycia.Toolbox
         public bool enabled = true, recursive = true, inherit = true, tildeProducts;
     }
 
+    internal sealed class ImageCrop
+    {
+        public string path="";
+        public float zoom=1,x,y;
+        public bool enabled=true;
+        public (float x,float y,float w,float h) Region(float aspect,float hover=1)
+        {
+            float z=Math.Clamp(zoom,1,10);
+            float w=Math.Min(1,aspect)/z,h=Math.Min(1,1/aspect)/z;
+            return ((1-w)*(.5f+.5f*Math.Clamp(x,-1,1))+w*(1-1/hover)*.5f,
+                    (1-h)*(.5f-.5f*Math.Clamp(y,-1,1))+h*(1-1/hover)*.5f,w/hover,h/hover);
+        }
+    }
+
     internal sealed class Product : Record
     {
         public string id = Guid.NewGuid().ToString("N"), added = DateTime.UtcNow.ToString("yyyy-MM-dd");
@@ -180,6 +328,9 @@ namespace Rycia.Toolbox
             metrics = "", thumbnail = "", model = "", preferred = "", famId = "";
         public bool favorite, ignoreParent, requirementsReviewed, keepSeparate;
         public bool skipAutoLinks;
+        public List<string> covers=new();
+        public List<ImageCrop> crops=new();
+        public IEnumerable<string> Covers()=>covers.Prepend(thumbnail).Where(p=>!string.IsNullOrWhiteSpace(p) && !Images.Icon(p)).Distinct(Words.CI);
         public string sortTitle="", matchName="", licenseLabels="", commercialUse="", publicUploads="";
         public List<Credit> contributors=new();
         [JsonIgnore] public string MainCreator=>SplitCreators().FirstOrDefault()??"";
@@ -201,15 +352,15 @@ namespace Rycia.Toolbox
         public List<FoundPackage> inventory = new();
 
         // A cover can be saved independently of the list of manually associated images.
-        public IEnumerable<string> ImageReferences() => string.IsNullOrWhiteSpace(thumbnail) || Images.Icon(thumbnail)
-            ? images : images.Append(thumbnail);
+        public IEnumerable<string> ImageReferences() => images.Concat(Covers());
 
         public bool RemoveIcons()
         {
             bool changed=Images.Icon(thumbnail);
             if (changed) thumbnail="";
-            foreach (var list in new[]{images,hidden,documents})
+            foreach (var list in new[]{images,hidden,documents,covers,removedImages})
                 changed|=list.RemoveAll(Images.Icon)>0;
+            changed|=crops.RemoveAll(c=>Images.Icon(c.path))>0;
             foreach (var fact in storeFacts.Where(f=>f.field=="Images" || f.field=="Thumbnail").ToArray())
             {
                 var lines=fact.value.Split('\n');
@@ -222,7 +373,7 @@ namespace Rycia.Toolbox
         }
         public void Validate()
         {
-            if (!Guid.TryParse(id, out _) || new System.Collections.IList[] { merged, locations, selection, hidden, images,
+            if (!Guid.TryParse(id, out _) || new System.Collections.IList[] { merged, locations, selection, hidden, images, covers, crops, removedImages,
                 ignoredKeys, documents, contributors, tutorials, links, storeFacts, purchases, keys, relations, dependencies, packages, inventory }
                 .Any(l => l == null || l.Cast<object>().Any(v => v == null)) ||
                 purchases.Any(p=>p.attachments==null || p.attachments.Any(a=>a==null || !a.Valid())) ||

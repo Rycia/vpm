@@ -194,15 +194,16 @@ namespace Rycia.Toolbox
             if (source==null)
             {
                 Field(l.type=="Product"?"Platform":"Label",ref l.platform,"Optional display name for this link.");
-                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad, Rycia, itch.io and Neffertity product pages.");
+                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad, Rycia, itch.io, Neffertity, AllVRC and Nexyy. Paste a Discord channel, thread or message URL here as a private reference.");
                 return;
             }
             fetchReports.TryGetValue(source.url,out var report);
             if (report!=null) Text(report.error==""?"Refreshed in this draft.":report.error);
             if (source.platform=="itch.io" && report?.access.Length>0) ItchDownloads(report);
-            if (source.platform=="VRCArena" || source.platform=="GitHub")
+            if (source.ReferenceOnly)
             {
-                Text("Reference only. Enter your own details below and add direct purchase URLs as separate Product entries.");
+                Text(source.platform=="Discord"?"Private reference. Opens in Discord when you choose. Excluded from store requests and database exports.":
+                    "Reference only. Enter your own details below and add direct purchase URLs as separate Product entries.");
                 if (Button("Open on "+source.platform)) Application.OpenURL(source.url);
             }
             if (source.platform=="Jinxxy")
@@ -384,9 +385,15 @@ namespace Rycia.Toolbox
         {
             if (Busy) return;
             var draft=edit;
-            var sources=RyciaShop.Sources(draft).Where(s=>s.platform!="VRCArena" && s.platform!="GitHub").ToArray();
+            var sources=RyciaShop.Sources(draft).Where(s=>!s.ReferenceOnly).ToArray();
             if (sources.Length==0 || sources.Length>12)
             { Info("Provide 1–12 supported product links for this location."); return; }
+            if (sources.Any(s=>s.platform=="Nexyy") && !EditorUtility.DisplayDialog("Nexyy requires age 18+",
+                "Confirm you are 18 or older to request public listing metadata from Nexyy.","I am 18 or older","Skip Nexyy"))
+            {
+                sources=sources.Where(s=>s.platform!="Nexyy").ToArray();
+                if (sources.Length==0) return;
+            }
             Settings config;
             try { config=Store.Configuration(); }
             catch { Info("Could not read local API settings."); return; }

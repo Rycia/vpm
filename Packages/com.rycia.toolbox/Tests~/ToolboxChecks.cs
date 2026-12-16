@@ -896,8 +896,10 @@ namespace Rycia.Toolbox
                 var prefixes=records.Keys.Select(k=>k.Substring(0,12)).Distinct().OrderBy(k=>k,StringComparer.Ordinal);
                 Expect(records.Count>0 && prefixes.SequenceEqual(File.ReadAllLines(Path.Combine(index,"prefixes.txt"))),
                     "Repository hash index covers every canonical product file");
-                Expect(records.All(pair=>pair.Value.linkedHashes.All(h=>records[h].VersionKey(h)==pair.Value.VersionKey(pair.Key)
-                    && records[h].links.SequenceEqual(pair.Value.links))),"All version links are reciprocal with identical purchase pages");
+                Expect(records.All(pair=>pair.Value.linkedHashes.Length==0) &&
+                    records.SelectMany(pair=>pair.Value.links.Select(url=>(url,group:pair.Value.VersionKey(pair.Key))))
+                    .GroupBy(x=>x.url).All(group=>group.Select(x=>x.group).Distinct().Count()==1),
+                    "Common product pages share a synchronized identity without hash pointers");
             }
             var scan=new Scan();
             Package Make(string title,string body)
@@ -927,8 +929,8 @@ namespace Rycia.Toolbox
             b.owner.packages.Remove(c);
             string url="https://jinxxy.com/Rycia/sombre";
             string[] links={url,"https://rycia-soulblight.net/shop/sombre"};
-            string json=Store.Json(new {links,linkedHashes=new[]{c.sha256}});
-            string second=Store.Json(new {links,linkedHashes=new[]{a.sha256}});
+            string json=Store.Json(new {links});
+            string second=Store.Json(new {links=links.Reverse().ToArray()});
             var calls=new List<string>();
             var stub=new StoreStub { send=req=>{
                 var address=req.RequestUri.AbsoluteUri;
@@ -949,7 +951,7 @@ namespace Rycia.Toolbox
             c.versionGroup=db.Resolve(c.sha256,default,stub).VersionKey(c.sha256);
             cat.Build(scan);
             Expect(cat.items.Count==1 && cat.items[0].parts.Count==3 && calls.Count==3,
-                "Reciprocal version links group different hashes and preserve separate locations");
+                "Common store links group different hashes and preserve separate locations");
             c.owner.data.keepSeparate=true; cat.Build(scan);
             Expect(cat.items.Count==2,"Manual separation wins over linked versions");
             var d=new Product();
@@ -964,8 +966,8 @@ namespace Rycia.Toolbox
             var fallback=PackageLinks.Load(true,default,new StoreStub {send=req=>null});
             Expect(fallback.stale && fallback.Count==0 && fallback.Resolve(a.sha256,default,stub)==null && calls.Count==3,
                 "Offline index prevents per-hash requests");
-            foreach (string bad in new[]{json.Replace(url,"https://example.com/download"),json.Replace(c.sha256,a.sha256),
-                json.Replace(c.sha256,"../secret"),json.Replace(url,"https://jinxxy.com/Rycia/sombre?private=1")})
+            foreach (string bad in new[]{json.Replace(url,"https://example.com/download"),Store.Json(new {links,linkedHashes=new[]{a.sha256}}),
+                Store.Json(new {links,linkedHashes=new[]{"../secret"}}),json.Replace(url,"https://jinxxy.com/Rycia/sombre?private=1")})
             {
                 bool rejected=false;
                 try { PackageLinks.Parse(a.sha256,bad); } catch (InvalidDataException) { rejected=true; }
@@ -1110,6 +1112,48 @@ namespace Rycia.Toolbox
             CheckPlatformTags(dir);
             CheckTagRules(dir);
             CheckStoreLinks(dir);
+            Expect(new Settings().capitalizeTitles && new Settings().ampersandTitles &&
+                !Store.Parse<Settings>("{\"capitalizeTitles\":false}").capitalizeTitles,"New title defaults preserve explicit settings");
+            Expect(ToolboxLanguage.Translate("Save",ToolboxLanguage.Resolve("Auto","ja"))=="保存" &&
+                ToolboxLanguage.Translate("Save",ToolboxLanguage.Resolve("de","ko"))=="Speichern" &&
+                ToolboxLanguage.Resolve("Auto","xx")==0,"Language detection, override and fallback");
+            foreach (var market in new[]{"allvrc.com/products/tee-1234","nexyy.com/fox/tee"})
+            {
+                var listing=StoreLink.Read(new Link {url=market});
+                using var store=new StoreClient(new Settings(),new StoreStub {send=request=>
+                    request.RequestUri.AbsoluteUri=="https://"+market && request.Headers.Authorization==null?
+                    "<meta property='og:title' content='Tee'><meta property='og:description' content='Clothing'>":null});
+                var result=store.Fetch(listing,default).GetAwaiter().GetResult();
+                Expect(listing.Directory && result.error=="" && result.values["Name"]=="Tee" &&
+                    result.values[Metadata.Description]=="Clothing","Public listing metadata "+market);
+            }
+            Expect(StoreLink.Read(new Link {url="nexyy.com/api/secret"})==null &&
+                StoreLink.Read(new Link {url="allvrc.com/creators/test"})==null,"Reject directory non-product routes");
+            var chat=StoreLink.Read(new Link {url="discord.com/channels/123456789012345678/123456789012345679/123456789012345680"});
+            Expect(chat.ReferenceOnly && chat.platform=="Discord" && StoreLink.Read(new Link {url="discord.com/channels/@me/123"})==null,
+                "Discord server message reference only");
+            var placeholder=new Product {thumbnail="https://jinxxy.com/images/hexagon.svg"};
+            placeholder.images.Add(placeholder.thumbnail+"?a");
+            Expect(placeholder.RemoveIcons() && placeholder.thumbnail=="" && placeholder.images.Count==0,"Strip Jinxxy placeholder media");
+            var framing=new ImageCrop {path="a.png",zoom=2,x=1,y=-1};
+            var region=framing.Region(.5f);
+            Expect(region.x==.75f && region.y==.5f && region.w==.25f && region.h==.5f,"Crop clamps and pans inside source image");
+            var productWithCovers=new Product {file=Path.Combine(dir,"covers.assetinfo"),thumbnail="a.png",covers=new List<string>{"b.png"},crops=new List<ImageCrop>{framing}};
+            var photoPart=new Part {data=Store.Copy(productWithCovers)};
+            photoPart.images.AddRange(new[]{photoPart.Resolve("a.png"),photoPart.Resolve("b.png")});
+            var photoItem=new Listing {main=photoPart,parts=new List<Part>{photoPart}};
+            photoItem.Combine();
+            var rng=new Random(42);
+            photoItem.RotateCover(rng);
+            var initialCover=photoItem.PreferredImage;
+            photoItem.RotateCover(rng);
+            Expect(initialCover!=photoItem.PreferredImage && photoItem.Crop(photoPart.images[0]).zoom==2,"Cover rotation and persistent framing");
+            photoPart.data.hidden.Add("b.png");
+            photoPart.data.crops[0].enabled=false;
+            photoItem.Combine();
+            photoItem.RotateCover(rng);
+            Expect(photoItem.PreferredImage==photoPart.images[0] && photoItem.Crop(photoPart.images[0])==null &&
+                photoPart.data.crops[0].zoom==2,"Hidden covers excluded and inactive crops retained");
             Expect(Words.Definitions("Maned_Wolf's-lady, Dragon, DRAGON, , ---",true)
                 .SequenceEqual(new[]{"dragon","maned wolfs lady"}),"Custom tags sort, lowercase and deduplicate");
             Expect(Words.CustomTag("L’ŒUVRE__D’ÉTÉ - Niño Straße １２３")=="lœuvre dété niño straße 123",

@@ -158,7 +158,7 @@ namespace Rycia.Toolbox
             var urls=new HashSet<string>(StringComparer.Ordinal);
             var sources=d.links.Select(StoreLink.Read).Where(s=>s!=null).GroupBy(s=>s.url,Words.CI)
                 .Select(g=>g.First()).OrderBy(s=>new StoreOrigin {platform=s.platform}.Rank);
-            foreach (var source in sources.Where(s=>!job.linksOnly && s.platform!="VRCArena" && s.platform!="GitHub"))
+            foreach (var source in sources.Where(s=>!job.linksOnly && !s.ReferenceOnly && !s.Directory))
             {
                 token.ThrowIfCancellationRequested();
                 if ((source.platform=="Jinxxy" && (string.IsNullOrEmpty(job.config.jinxxyProtected) ||

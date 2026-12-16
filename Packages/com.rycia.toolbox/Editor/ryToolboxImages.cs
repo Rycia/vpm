@@ -9,7 +9,7 @@ namespace Rycia.Toolbox
     internal static partial class Images
     {
         public static bool Icon(string path)=>!string.IsNullOrWhiteSpace(path) &&
-            Regex.IsMatch(path.Trim(),@"(?i)\.ico(?:[?#].*)?$");
+            Regex.IsMatch(path.Trim(),@"(?i)(\.ico|^https?://(?:www\.)?jinxxy\.com/images/hexagon\.svg)(?:[?#].*)?$");
         public static byte[] Gray(byte[] pixels)
         {
             for (int i=8;i<pixels.Length;i+=4)

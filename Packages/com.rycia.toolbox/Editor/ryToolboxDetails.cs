@@ -105,29 +105,11 @@ namespace Rycia.Toolbox
                 if (page.status=="Installed") label.normal.textColor=InstalledGreen;
                 GUILayout.Label(page.main.unavailable ? "Unavailable" : page.status+(page.installed!="" ? "  v"+page.installed : page.Present ? "  ·  Version unknown" : "")+(page.update?"  ·  Update available":""),label);
                 Text(page.dependency+"  ·  "+page.license);
-                void Files()
+                using (new EditorGUILayout.HorizontalScope())
                 {
                     if (Button("Open folder","Show the product in Explorer.")) Explorer(page);
                     using (new EditorGUI.DisabledScope(Busy))
-                        if (Button("Rescan","Rescan this folder and its children.")) Refresh(page.main.Folder);
-                }
-                void Actions()
-                {
-                    using (new EditorGUI.DisabledScope(Busy || page.main.unavailable))
-                        if (Button("Edit references…","Edit links, refresh store details and compare sources."))
-                        { Edit(page.main); editTab=3; GUIUtility.ExitGUI(); }
-                    using (new EditorGUI.DisabledScope(Busy))
                         if (page.packages.Count>0 && Button("Check installation","Find moved files and compare package contents.")) Queue(page.packages,true);
-                }
-                if (position.width>=540)
-                {
-                    using var row=new EditorGUILayout.HorizontalScope();
-                    Files(); Actions();
-                }
-                else
-                {
-                    using (new EditorGUILayout.HorizontalScope()) Files();
-                    using (new EditorGUILayout.HorizontalScope()) Actions();
                 }
                 InstallationControls();
                 FuralityPanel();
@@ -144,7 +126,7 @@ namespace Rycia.Toolbox
                 else DescriptionView(d.description,d.id);
             }
             GUILayout.Space(5);
-            int next=GUILayout.Toolbar(tab,new[]{"Packages","Dependencies","Information","3D"});
+            int next=GUILayout.Toolbar(tab,new[]{"Packages","Dependencies","Information","3D"}.Select(Tr).ToArray());
             if (tab!=next)
             {
                 tab=next; viewer.Dispose(); previewMessage="";
@@ -347,7 +329,7 @@ namespace Rycia.Toolbox
             if (page.creators.Length>0)
             {
                 var more=catalog.MoreFrom(page).Where(i=>filter.Allowed(i) && !seen.Contains(i)).ToList();
-                if (more.Count>0) groups["More from the creator"]=more;
+                if (more.Count>0) groups[page.creators.Length==1?"More from this creator":"More from these creators"]=more;
             }
             foreach (var group in groups)
             {
@@ -408,7 +390,7 @@ namespace Rycia.Toolbox
                 Text((v.nsfw?"NSFW   ·   ":"")+(CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path));
                 if (page.parts.Count>1) Text("Location  ·  "+First(VisibleProduct(p.owner.parent)?.Display,p.owner.data.name));
                 Text(string.Join("  ·  ",new[]{v.version==""?"Version unknown":"v"+v.version,v.variant,v.avatar,catalog.tagMap.Display(catalog.tagMap.Key(v.platform)),v.date,EditorUtility.FormatBytes(p.size),
-                    p.versionGroup==null?"":$"{1+p.versionGroup.Count(ch=>ch==',')} known versions"}.Where(s=>s!="")));
+                    p.versionGroup==null?"":$"{1+p.versionGroup.Count(ch=>ch==',')} matched product links"}.Where(s=>s!="")));
                 var statusStyle=new GUIStyle(EditorStyles.boldLabel);
                 if (p.status=="Installed") statusStyle.normal.textColor=InstalledGreen;
                 GUILayout.Label(p.status+(p.exact?"  ·  Content match":""),statusStyle);

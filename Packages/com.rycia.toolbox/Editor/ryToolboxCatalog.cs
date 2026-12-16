@@ -52,7 +52,21 @@ namespace Rycia.Toolbox
             if (bases.Length!=1 || bases[0]==null || bases[0].warnings.Length!=0 || bases[0].main.Category!="Avatars") return null;
             return bases[0].PreferredImage;
         }
-        public string PreferredImage => gallery.FirstOrDefault();
+        string[] covers=Array.Empty<string>();
+        int coverIndex=-1;
+        public void RotateCover(Random random)
+        {
+            if (covers.Length>1)
+                coverIndex=coverIndex<0?random.Next(covers.Length):(coverIndex+random.Next(1,covers.Length))%covers.Length;
+        }
+        public string PreferredImage => covers.Length>0?covers[Math.Max(0,coverIndex)]:gallery.FirstOrDefault();
+        public ImageCrop Crop(string path)
+        {
+            foreach (var part in parts)
+                foreach (var crop in part.data.crops)
+                    if (CI.Equals(part.Resolve(crop.path),path)) return crop.enabled?crop:null;
+            return null;
+        }
         public IEnumerable<string> Folders => parts.SelectMany(p=>new[]{p.Folder}.Concat(p.data.locations.Select(p.Resolve))).Distinct(CI);
         public IEnumerable<Dependency> Requirements => parts.SelectMany(p=>p.data.dependencies);
 
@@ -84,6 +98,8 @@ namespace Rycia.Toolbox
             var known=parts.SelectMany(p=>p.imageHashes).GroupBy(k=>k.Key,CI).ToDictionary(g=>g.Key,g=>g.First().Value,CI);
             var seenHashes=new HashSet<string>();
             gallery.RemoveAll(path=>known.TryGetValue(path,out var hash) && !seenHashes.Add(hash));
+            covers=Data.Covers().Select(main.Resolve).Where(f=>gallery.Contains(f,CI)).Distinct(CI).ToArray();
+            coverIndex=-1;
             motion=gallery.FirstOrDefault(path=>parts.Any(p=>p.moving.Contains(path)));
             videos.Clear();
             foreach (var part in parts)
@@ -127,7 +143,7 @@ namespace Rycia.Toolbox
         {
             tags.Clear();
             // Product references can also point to shops without a metadata provider.
-            HasStoreLinks=parts.Any(p=>p.data.links.Any(l=>l.type=="Product" && StoreLink.Web(l.url)!=""));
+            HasStoreLinks=parts.Any(p=>p.data.links.Any(l=>l.type=="Product" && StoreLink.Web(l.url)!="" && StoreLink.Read(l)?.platform!="Discord"));
             var map=catalog.tagMap;
 
             tags.Add(main.Category);
@@ -464,7 +480,7 @@ namespace Rycia.Toolbox
         public static readonly string[] Ranks={"Excellent","Good","Medium","Poor","Very Poor","Unknown"};
         public static readonly string[] Compatibility={"Avatars only","Worlds only","Universal","Unknown"};
         public static readonly string[] Licenses={"Licensed","License Missing","License Not Required","License Status Unknown"};
-        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,Furality,Patreon,GitHub,Unity Asset Store,Other";
+        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,AllVRC,Nexyy,Discord,Furality,Patreon,GitHub,Unity Asset Store,Other";
         public static readonly string[] Targets={"PC","Android","iOS"};
         static readonly string[] Thresholds=Ranks.Select((r,i)=>i<4 ? r+" or better" : r).ToArray();
         static readonly Dictionary<string,(string target,string threshold)> Performance=Targets

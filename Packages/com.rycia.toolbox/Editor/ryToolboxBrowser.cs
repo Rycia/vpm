@@ -237,7 +237,7 @@ namespace Rycia.Toolbox
             }
             if (labels.Count==0)
             {
-                GUI.Label(row,"All Assets",EditorStyles.centeredGreyMiniLabel);
+                GUI.Label(row,Tr("All Assets"),EditorStyles.centeredGreyMiniLabel);
                 return;
             }
             void ClearOne(string key)
@@ -305,7 +305,7 @@ namespace Rycia.Toolbox
             {
                 filter.query=EditorGUILayout.TextField(filter.query,EditorStyles.toolbarSearchField,GUILayout.ExpandWidth(true));
                 if (Button("×","Clear search",oneRow?clearSearch:22)) { filter.query=""; GUI.FocusControl(null); GUI.changed=true; }
-                int mode=GUILayout.Toolbar(settings.list ? 1 : 0,new[]{"Grid","List"},W(oneRow?viewMode:83));
+                int mode=GUILayout.Toolbar(settings.list ? 1 : 0,new[]{Tr("Grid"),Tr("List")},W(oneRow?viewMode:83));
                 if ((mode==1)!=settings.list) { settings.list=mode==1; TrySave(settings); }
                 if (oneRow) FilterControls();
             }
@@ -462,7 +462,7 @@ namespace Rycia.Toolbox
                     var category=label=="All Assets" ? "" : label;
                     using var categoryRow=new EditorGUILayout.HorizontalScope(W(width-33));
                     bool type=category!="" && category!="Favorites";
-                    if (GUILayout.Toggle(filter.category==category,label,button,W(width-(type?66:33))) && filter.category!=category)
+                    if (GUILayout.Toggle(filter.category==category,Tr(label),button,W(width-(type?66:33))) && filter.category!=category)
                     {
                         filter.category=category;
                         foreach (var k in filter.states.Keys.Where(s=>s.StartsWith("Product type|")).ToArray()) filter.states.Remove(k);
@@ -483,7 +483,7 @@ namespace Rycia.Toolbox
             foreach (var group in groups)
             {
                 if (group.Value.Length==0 || (group.Key=="Product type" && tagQuery=="")) continue;
-                string TitleFor(string t)=>Filter.Display(map,group.Key,t);
+                string TitleFor(string t)=>Tr(Filter.Display(map,group.Key,t));
                 var matches=group.Value.Where(t=>TitleFor(t).IndexOf(tagQuery,StringComparison.OrdinalIgnoreCase)>=0 ||
                     TitleFor(t).IndexOf(tagSearch,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
                 bool subLicense=group.Key is "License type" or "Usage terms" or "Commercial use" or "Public uploads";
@@ -573,9 +573,9 @@ namespace Rycia.Toolbox
             ToolboxImageViewer.Open(path,settings.limits,draft,gray);
             GUIUtility.ExitGUI();
         }
-        void Picture(Listing item,Rect rect,string path,int size,bool fit=false,string motion=null,bool? cardHover=null)
+        void Picture(Listing item,Rect rect,string path,int size,bool fit=false,string motion=null,bool? cardHover=null,ImageCrop previewCrop=null,bool original=false,Texture2D pending=null)
         {
-            if (!cardHover.HasValue)
+            if (!cardHover.HasValue && pending==null && previewCrop==null)
                 ExpandImage(rect,path??item.Placeholder(catalog),gray:string.IsNullOrEmpty(path));
             if (Event.current.type!=EventType.Repaint) return;
             bool over=cardHover ?? (mouseOverWindow==this && rect.Contains(Event.current.mousePosition));
@@ -583,20 +583,31 @@ namespace Rycia.Toolbox
             bool gray=string.IsNullOrEmpty(path);
             if (gray) path=item.Placeholder(catalog);
             bool blur=item.Obscure(settings);
+            if (pending!=null)
+            {
+                if (blur && !over) { EditorGUI.DrawRect(rect,Color.gray); return; }
+                blur=false;
+            }
             var soft=blur?images.Get(path,96,settings.limits,gray:gray,blur:true):null;
             string key=blur?item.Data.id+"|"+(cardHover.HasValue?"card":size.ToString())+"|"+path:null;
             var sharp=!blur || (soft!=null && (over || images.Revealing(key)))
-                ?images.Get(path,size,settings.limits,gray:gray):null;
+                ?pending??images.Get(path,size,settings.limits,gray:gray):null;
             float reveal=blur?(sharp==null?0:images.Reveal(key,over)):1;
-            if (over && !gray && !item.Flashing && reveal>=1)
-                sharp=images.Hover(motion??path,size,settings.limits)??sharp;
+            var crop=original || fit || gray?null:previewCrop??item.Crop(path);
+            if (over && !gray && !item.Flashing && reveal>=1 && pending==null && previewCrop==null && !original)
+                sharp=images.Hover(crop!=null?path:motion??path,size,settings.limits)??sharp;
 
             void Draw(Texture2D image,float alpha)
             {
                 if (alpha<=0 || image==null) return;
                 Color tint=GUI.color;
                 GUI.color=new Color(tint.r,tint.g,tint.b,tint.a*alpha);
-                if (scale>1f)
+                if (crop!=null)
+                {
+                    var uv=crop.Region(rect.width*image.height/(rect.height*image.width),scale);
+                    GUI.DrawTextureWithTexCoords(rect,image,new Rect(uv.x,uv.y,uv.w,uv.h),true);
+                }
+                else if (scale>1f)
                 {
                     float aspect=rect.width*image.height/(rect.height*image.width);
                     float w=Mathf.Min(1f,aspect)/scale, h=Mathf.Min(1f,1f/aspect)/scale;
@@ -637,13 +648,13 @@ namespace Rycia.Toolbox
             if (rect.Contains(e.mousePosition) && e.type==EventType.ContextClick)
             {
                 var menu=new GenericMenu();
-                menu.AddItem(new GUIContent("View product"),false,()=>Navigate(item));
-                var check=new GUIContent("Check installation status");
+                menu.AddItem(new GUIContent(Tr("View product")),false,()=>Navigate(item));
+                var check=new GUIContent(Tr("Check installation status"));
                 if (!Busy && item.packages.Any(p=>!p.info.nsfw || filter.ShowAdult))
                     menu.AddItem(check,false,()=>{ if (!Busy) Queue(item.packages,true); });
                 else menu.AddDisabledItem(check);
-                menu.AddItem(new GUIContent("Open in Explorer"),false,()=>Explorer(item));
-                if (!item.main.unavailable && !Busy) menu.AddItem(new GUIContent("Edit metadata"),false,()=>Edit(item.main));
+                menu.AddItem(new GUIContent(Tr("Open in Explorer")),false,()=>Explorer(item));
+                if (!item.main.unavailable && !Busy) menu.AddItem(new GUIContent(Tr("Edit metadata")),false,()=>Edit(item.main));
                 menu.ShowAsContext(); e.Use();
             }
             var cover=new Rect(rect.x+2,rect.y+2,compact?56:rect.width-4,compact?56:rect.height-81);
@@ -703,7 +714,7 @@ namespace Rycia.Toolbox
             if (modified || item.main.unavailable) badge.normal.textColor=EditorGUIUtility.isProSkin ? new Color(1,.72f,.34f) : new Color(.65f,.26f,0);
             else if (item.status=="Installed") badge.normal.textColor=InstalledGreen;
             string status=item.main.unavailable?"Unavailable":item.status=="Installation unknown"?"Not installed":item.status;
-            Line(status+(item.update?"  ·  Update":"")+(item.dependency=="Dependencies Missing"?"  ·  Missing dependencies":""),badge);
+            Line(Tr(status)+(item.update?"  ·  Update":"")+(item.dependency=="Dependencies Missing"?"  ·  Missing dependencies":""),badge);
         }
     }
 }

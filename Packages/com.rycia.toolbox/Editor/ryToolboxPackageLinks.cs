@@ -185,7 +185,7 @@ namespace Rycia.Toolbox
                 int added=directory.Append(copy,new[]{hash},false);
                 int before=copy.storeFacts.Count;
                 using var client=new StoreClient(config);
-                foreach (var source in copy.links.Select(StoreLink.Read).Where(s=>s!=null && s.platform!="VRCArena" && s.platform!="GitHub" && urls.Contains(s.url,Words.CI))
+                foreach (var source in copy.links.Select(StoreLink.Read).Where(s=>s!=null && !s.ReferenceOnly && !s.Directory && urls.Contains(s.url,Words.CI))
                     .OrderBy(s=>s.platform=="Jinxxy"?0:s.platform=="Gumroad"?1:s.platform=="BOOTH"?2:3))
                 {
                     token.ThrowIfCancellationRequested();

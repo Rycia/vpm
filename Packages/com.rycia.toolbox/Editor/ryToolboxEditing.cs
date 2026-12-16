@@ -63,6 +63,7 @@ namespace Rycia.Toolbox
             openLinks.Clear(); folds.Remove("previewTextsource"); folds.Remove("previewTextlocal"); markdownCache.Clear();
             manualLink=null; fetchReports.Clear(); reading.Clear();
             openAliases.Clear();
+            cropDraft=null;
             categoryEntry=tagEntry=focusDefinition="";
             preferences=null; edit=null; editingPart=null;
             revealed.Clear(); split.Clear(); scroll=Vector2.zero;
@@ -151,6 +152,8 @@ namespace Rycia.Toolbox
         void SettingsGUI()
         {
             var s=preferences;
+            int language=Math.Max(0,Array.IndexOf(ToolboxLanguage.Codes,s.language));
+            s.language=ToolboxLanguage.Codes[EditorGUILayout.Popup(Tr("Language"),language,ToolboxLanguage.Names)];
             Heading("Shared Library");
             Text(Store.Config);
             BatchSettings();
@@ -171,8 +174,8 @@ namespace Rycia.Toolbox
             s.refreshMinutes=EditorGUILayout.IntField(Tip("Refresh minutes","0 disables automatic refresh"),s.refreshMinutes);
             s.cardSize=EditorGUILayout.IntSlider(Tip("Card width","Preferred width in pixels. The grid adapts to available space."),s.cardSize,160,360);
             s.imageSize=EditorGUILayout.IntSlider(Tip("Thumbnail pixels","Resolution of generated card images. Larger thumbnails use more memory."),s.imageSize,96,512);
-            s.capitalizeTitles=EditorGUILayout.Toggle(Tip("Capitalize titles","Uppercase word initials in displayed product titles. Original spelling stays in the record."),s.capitalizeTitles);
-            s.ampersandTitles=EditorGUILayout.Toggle(Tip("Use & in titles","Display the word and as & without renaming folders or changing store matches."),s.ampersandTitles);
+            s.capitalizeTitles=EditorGUILayout.ToggleLeft(Tip("Auto-Capitalize Titles","Uppercase word initials in displayed product titles. Original spelling stays in the record."),s.capitalizeTitles);
+            s.ampersandTitles=EditorGUILayout.ToggleLeft(Tip("Auto Replace \"And\" with \"&\" In Titles","Display the word and as & without renaming folders or changing store matches."),s.ampersandTitles);
             s.list=EditorGUILayout.Toggle(Tip("List view","Open the browser in compact rows instead of a grid."),s.list);
             s.sidebarRight=EditorGUILayout.Popup(Tip("Sidebar position","Choose which edge holds the collapsible category and filter panel."),s.sidebarRight?1:0,new[]{"Left","Right"})==1;
             if (Fold("limits","Inspection & Preview Limits"))
@@ -258,7 +261,7 @@ namespace Rycia.Toolbox
         void EditTabs()
         {
             string[] sections={"Basic Information","Media","Purchases & Licensing","References","Files & Listings"};
-            int next=GUILayout.SelectionGrid(editTab,sections,position.width>=790?sections.Length:position.width>=485?3:2,EditorStyles.miniButton);
+            int next=GUILayout.SelectionGrid(editTab,sections.Select(Tr).ToArray(),position.width>=890?sections.Length:position.width>=485?3:2,EditorStyles.miniButton);
             if (next!=editTab)
             {
                 editTab=next; scroll=Vector2.zero; revealed.Clear(); GUI.FocusControl(null); GUIUtility.ExitGUI();
@@ -374,6 +377,12 @@ namespace Rycia.Toolbox
                     break;
                 case 3: StorePanel(d); break;
                 case 4:
+                    using (new EditorGUI.DisabledScope(dirty))
+                        if (Button("Rescan this product","Save edits first. Refresh this product folder and its children."))
+                        {
+                            string folder=editingPart.Folder;
+                            EndEdit(); Refresh(folder); GUIUtility.ExitGUI();
+                        }
                     if (Fold("fileListings","Package Versions & Files",true)) EditFiles();
                     if (Fold("groupListings","Merge Listings & Automatic Grouping")) MergeGUI();
                     if (!Fold("connections","Relationships & Dependencies",true)) break;
