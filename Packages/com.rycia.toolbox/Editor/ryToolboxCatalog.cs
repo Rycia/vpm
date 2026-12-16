@@ -20,6 +20,7 @@ namespace Rycia.Toolbox
         public HashSet<string> tags = new(CI);
         public string search, status, dependency, installed, license;
         public bool update;
+        public bool FuralitySource {get;private set;}
         public bool HasStoreLinks {get;private set;}
         public string[] warnings=Array.Empty<string>();
         public bool Sensitive=>Array.IndexOf(warnings,Filter.Adult)>=0;
@@ -76,9 +77,9 @@ namespace Rycia.Toolbox
             foreach (var pkg in packages)
                 pkg.requirements=PackageRequirements.Resolve(pkg.owner,pkg.info,pkg.owner.data,pkg,allowAdult);
             var primary=main.Resolve(Data.thumbnail);
-            var hidden=new HashSet<string>(Data.hidden.Select(main.Resolve),CI);
+            var hidden=new HashSet<string>(Data.hidden.Concat(Data.removedImages).Select(main.Resolve),CI);
             gallery=parts.SelectMany(p=>p.data.ImageReferences().Select(p.Resolve).Where(File.Exists).Concat(p.images)
-                .Where(f=>!p.data.hidden.Contains(p.Rel(f),CI))).Where(f=>f!="" && !Images.Icon(f) && !hidden.Contains(f)).Distinct(CI)
+                .Where(f=>!p.data.hidden.Contains(p.Rel(f),CI) && !p.data.removedImages.Contains(p.Rel(f),CI))).Where(f=>f!="" && !Images.Icon(f) && !hidden.Contains(f)).Distinct(CI)
                 .OrderByDescending(f=>CI.Equals(f,primary)).ToList();
             var known=parts.SelectMany(p=>p.imageHashes).GroupBy(k=>k.Key,CI).ToDictionary(g=>g.Key,g=>g.First().Value,CI);
             var seenHashes=new HashSet<string>();
@@ -135,15 +136,21 @@ namespace Rycia.Toolbox
             if (DateTime.TryParseExact(Data.added,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var added)
                 && added>=DateTime.UtcNow.Date.AddDays(-30)) tags.Add("Recently Added");
             bool source=false;
+            FuralitySource=false;
             foreach (var p in parts)
             {
+                var official=p.data.links.Any(l=>l.type=="Product" && Uri.TryCreate(StoreLink.Web(l.url),UriKind.Absolute,out var u)
+                    && (u.Host=="furality.org" || u.Host=="www.furality.org" || u.Host=="furality.online")) ||
+                    !string.IsNullOrEmpty(p.data.famId) || CI.Equals(p.data.MainCreator,"Furality") || Split(p.data.sources).Contains("Furality",CI);
+                tags.UnionWith(Filter.EventTags(p.data.name,official));
+                if (official) { FuralitySource=true; source=true; }
                 var localTags=Split(p.data.tags).Select(map.Key).ToList();
                 tags.UnionWith(Split(p.defaults).Select(map.Key).Except(Split(p.data.suppressed).Select(map.Key),CI));
                 tags.UnionWith(Split(p.data.licenseLabels).Concat(Split(RyciaShop.LicenseName(p.data))).Select(Label));
                 if (p.data.publicUploads!="") tags.Add(p.data.publicUploads);
                 if (p.data.commercialUse!="") tags.Add(p.data.commercialUse);
                 foreach (var value in Split(p.data.sources).Concat(p.data.links.Select(l=>l.platform)).Where(s=>s!=""))
-                { tags.Add(value); source=true; }
+                { tags.Add(value); if (CI.Equals(value,"Furality")) FuralitySource=true; source=true; }
                 foreach (var purchase in p.data.purchases.Where(x=>x.platform!="")) tags.Add("Acquired · "+purchase.platform);
                 if (p.docs.Count+p.data.documents.Count>0 || p.data.documentation!="") tags.Add("Documentation Included");
                 if (p.files.Any(f=>Regex.IsMatch(f,@"(?i)\.(blend|fbx|spp|psd|obj|kra)$"))) tags.Add("Source Files Included");
@@ -406,6 +413,38 @@ namespace Rycia.Toolbox
 
     internal sealed class Filter
     {
+        static readonly string[] Conventions=Split("2020,2000,Luma,Luma Festival,Legends,Aqua,Sylva,Umbra,Somna,Ultra,Flower Festival").ToArray();
+        static readonly string[] Events=Split("Furality,Stage Flight,VKet,Soaring Fitness,Furry Weekend Atlanta,VRChat New Year,Venues & Events Showcase,Furality Cyber,Furality Pixel,Furality F.Y.N.N.")
+            .Concat(Conventions.Select(c=>"Furality "+c)).ToArray();
+        // Registration history and exceptions are known only to FAM. Never authorize downloads here.
+        internal static bool TierMatch(object required,object current,object supporter,object tier,bool registered)
+        {
+            bool Required(object value)=>value!=null && !CI.Equals(value.ToString(),"none");
+            if (!Required(required) && !Required(supporter)) return false;
+            return (!Required(required) || (registered && required.Equals(current))) &&
+                (!Required(supporter) || supporter.Equals(tier));
+        }
+        internal static IEnumerable<string> EventTags(string title,bool official)
+        {
+            var normalized=Regex.Replace(title??"", @"(?i)(furality)(?=ultra|somna|umbra|sylva|aqua|legends|luma|20)", "$1 ");
+            var words=" "+Regex.Replace(normalized,Wild," ").Trim().ToLowerInvariant()+" ";
+            bool Has(string label)=>words.Contains(" "+label.ToLowerInvariant()+" ");
+            if (official || Has("Furality"))
+            {
+                yield return "Furality";
+                foreach (var name in Conventions)
+                    if (Has(name) && !(name=="Luma" && Has("Luma Festival"))) yield return "Furality "+name;
+                if (Has("Cyber")) yield return "Furality Cyber";
+                if (Has("Pixel")) yield return "Furality Pixel";
+                if (Has("fynn") || Has("f y n n")) yield return "Furality F.Y.N.N.";
+            }
+            if (Has("Stage Flight") || Has("StageFlight")) yield return "Stage Flight";
+            if (Has("Virtual Market") || Regex.IsMatch(words,@" vket\d* ")) yield return "VKet";
+            if (Has("Soaring Fitness") || Has("SoaringFitness")) yield return "Soaring Fitness";
+            foreach (var label in new[]{"Furry Weekend Atlanta","VRChat New Year","Venues & Events Showcase"})
+                if (Has(Regex.Replace(label,Wild," "))) yield return label;
+        }
+        const string Wild=@"[^\p{L}\p{N}]+";
         public const string StoreLinks="Store Links";
         public const string Content="Content Warnings", Adult="NSFW", AdultKey=Content+"|"+Adult, Flashing="Epileptic";
         public static readonly string[] Warnings={Adult,Flashing,"Suggestive","Horror","Violent"};
@@ -425,7 +464,7 @@ namespace Rycia.Toolbox
         public static readonly string[] Ranks={"Excellent","Good","Medium","Poor","Very Poor","Unknown"};
         public static readonly string[] Compatibility={"Avatars only","Worlds only","Universal","Unknown"};
         public static readonly string[] Licenses={"Licensed","License Missing","License Not Required","License Status Unknown"};
-        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,Patreon,GitHub,Unity Asset Store,Other";
+        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,Furality,Patreon,GitHub,Unity Asset Store,Other";
         public static readonly string[] Targets={"PC","Android","iOS"};
         static readonly string[] Thresholds=Ranks.Select((r,i)=>i<4 ? r+" or better" : r).ToArray();
         static readonly Dictionary<string,(string target,string threshold)> Performance=Targets
@@ -438,6 +477,7 @@ namespace Rycia.Toolbox
                 ["Compatibility"]=Compatibility, ["Product type"]=settings.Categories,
                 ["Available from"]=Split(Platforms+",Unknown Source").ToArray(),
                 ["Acquired from"]=Split(Platforms).Select(s=>"Acquired · "+s).ToArray(),
+                ["Events"]=Events,
                 [Content]=Warnings,
                 ["Licensing"]=Licenses, ["License type"]=LicenseTypes, ["Usage terms"]=Rights,
                 ["Commercial use"]=Commercial, ["Public uploads"]=Uploads,
@@ -605,6 +645,7 @@ namespace Rycia.Toolbox
                 if (!warnings.Contains(Adult) && item.HasRestricted) warnings.Add(Adult);
                 if (!Allowed(item)) continue;
                 tags.UnionWith(item.tags);
+                if (item.FuralitySource) tags.Add("Source · Furality");
                 var category=item.main.Category;
                 categories.Add(category);
                 compatibility.Add(item.main.Compatibility);
@@ -630,13 +671,14 @@ namespace Rycia.Toolbox
                 };
                 groups[key]=key=="Performance"
                     ? groups[key].Where(t=>ranks[Performance[t].target].Any(rank=>MatchesRank(rank,Performance[t].threshold))).ToArray()
-                    : groups[key].Where(present.Contains).ToArray();
+                    : groups[key].Where(t=>present.Contains(key=="Available from" && t=="Furality"?"Source · Furality":t)).ToArray();
             }
             return groups;
         }
 
         private bool Has(Listing item,string group,string tag)
         {
+            if (group=="Available from" && tag=="Furality") return item.FuralitySource;
             if (group=="Library" && tag==StoreLinks) return item.HasStoreLinks;
             if (group=="Compatibility") return item.main.Compatibility==tag;
             if (group=="Licensing") return item.license==tag;

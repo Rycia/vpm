@@ -130,7 +130,8 @@ namespace Rycia.Toolbox
             checking=null;
             var ids=projectIds;
             string project=Path.GetDirectoryName(Application.dataPath),folder=Location(p.owner);
-            Begin("Verifying content and metadata  ·  "+(inspectionQueue.Count+1)+" remaining",token=>
+            Begin("Verifying content & metadata  ·  "+(inspectionQueue.Count==0
+                ? Path.GetFileName(p.path) : (inspectionQueue.Count+1)+" remaining"),token=>
             {
                 InstallReport result=null;
                 try

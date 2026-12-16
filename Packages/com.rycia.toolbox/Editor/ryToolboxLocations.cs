@@ -54,6 +54,7 @@ namespace Rycia.Toolbox
             texture.Apply(false,true);
             pendingPreviews.Add(item.name,texture);
             pendingImages.Add(item.name,item);
+            edit.removedImages.RemoveAll(x=>CI.Equals(x,item.name));
             edit.images.AddIfMissing(item.name);
         }
 
@@ -66,7 +67,7 @@ namespace Rycia.Toolbox
             var owner=editingPart;
             var limits=settings.limits;
             var pending=pendingImages.Values.ToArray();
-            var local=draft.ImageReferences().Concat(page.gallery.Select(owner.Rel)).Concat(draft.hidden)
+            var local=draft.ImageReferences().Concat(page.gallery.Select(owner.Rel)).Concat(draft.hidden).Concat(draft.removedImages)
                 .Where(p=>!pendingImages.ContainsKey(p)).Distinct(CI).ToList();
             string summary=store?notice+" ":"";
             Begin("Checking gallery images",token=>{
@@ -102,7 +103,7 @@ namespace Rycia.Toolbox
                     {
                         // Preserve an explicit Primary, hidden images and local files. Prefer the shop's
                         // first visible preview over incidental pictures found elsewhere in the folder.
-                        string first=order.FirstOrDefault(p=>!draft.hidden.Contains(p,CI));
+                        string first=order.FirstOrDefault(p=>!draft.hidden.Contains(p,CI) && !draft.removedImages.Contains(p,CI));
                         if (first!=null && (draft.thumbnail=="" || (!pendingImages.ContainsKey(draft.thumbnail) && !File.Exists(owner.Resolve(draft.thumbnail)))) && draft.images.FirstOrDefault()!=first)
                         { draft.images.RemoveAll(p=>CI.Equals(p,first)); draft.images.Insert(0,first); }
                     }
@@ -137,7 +138,7 @@ namespace Rycia.Toolbox
             if (Button("+  Associate image…"))
             {
                 var file=EditorUtility.OpenFilePanelWithFilters("Image",editingPart.Folder,new[]{"Images","jpg,jpeg,png,webp,gif,bmp,tiff"});
-                if (file!="" && !Images.Icon(file)) { d.images.AddIfMissing(editingPart.Rel(Full(file))); Changed(); }
+                if (file!="" && !Images.Icon(file)) { var added=editingPart.Rel(Full(file)); d.removedImages.RemoveAll(x=>CI.Equals(x,added)); d.images.AddIfMissing(added); Changed(); }
             }
             if (gallery.Count==0)
                 Text(page.Placeholder(catalog)!=null
@@ -152,45 +153,32 @@ namespace Rycia.Toolbox
                     if (Button("Hide all","Hide every preview without deleting files."))
                     { d.hidden=gallery.hidden.Concat(gallery.shown).Distinct(CI).ToList(); Changed(); GUIUtility.ExitGUI(); }
             }
+            if (paths.Count>0)
+            {
+                using var zoomRow=new EditorGUILayout.HorizontalScope();
+                GUILayout.Label("Preview size",W(90));
+                mediaSize=GUILayout.HorizontalSlider(mediaSize,52,192,GUILayout.MaxWidth(210));
+            }
+            string primary=gallery.Primary(editingPart,d);
+            if (primary!=null)
+            {
+                Heading("Primary image");
+                MediaImage(primary,false,null,paths);
+            }
             foreach (bool hidden in new[]{false,true})
             {
-                var group=hidden?gallery.hidden:gallery.shown;
-                if (group.Count==0) continue;
-                Heading((hidden?"Hidden":"Shown")+"   ·   "+group.Count);
+                var group=(hidden?gallery.hidden:gallery.shown).Where(p=>!CI.Equals(p,primary)).ToList();
+                if (!Fold("mediaGroup"+hidden,(hidden?"Hidden":"Shown")+"   ·   "+group.Count,true)) continue;
+                var sortable=group.Where(p=>paths.Contains(p,CI)).ToList();
                 foreach (string path in group)
                 {
-                    int i=paths.FindIndex(p=>CI.Equals(p,path));
-                    using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
-                    if (i<0)
+                    if (sortable.Contains(path,CI)) MediaImage(path,hidden,sortable,paths);
+                    else
                     {
                         using var videoRow=new EditorGUILayout.HorizontalScope();
                         Text("Video   ·   "+path);
                         Visibility(d,path,hidden);
-                        continue;
                     }
-                    Text(path);
-                    using var row=new EditorGUILayout.HorizontalScope();
-                    var rect=GUILayoutUtility.GetRect(50,50,W(50),H(50));
-                    if (pendingPreviews.TryGetValue(path,out var preview))
-                    {
-                        ExpandImage(rect,path,pendingImages[path]);
-                        GUI.DrawTexture(rect,preview,ScaleMode.ScaleToFit);
-                        if (Button("Remove","Discard this pending download",68))
-                        {
-                            DestroyImmediate(preview); pendingPreviews.Remove(path); pendingImages.Remove(path);
-                            d.images.Remove(path); d.hidden.Remove(path);
-                            if (d.thumbnail==path) d.thumbnail="";
-                            Changed(); GUIUtility.ExitGUI();
-                        }
-                    }
-                    else Picture(page,rect,editingPart.Resolve(path),96);
-                    if (Button("↑","Move earlier",24) && i>0)
-                    { paths.RemoveAt(i); paths.Insert(i-1,path); d.images=paths; Changed(); GUIUtility.ExitGUI(); }
-                    if (Button("↓","Move later",24) && i+1<paths.Count)
-                    { paths.RemoveAt(i); paths.Insert(i+1,path); d.images=paths; Changed(); GUIUtility.ExitGUI(); }
-                    if (Button(CI.Equals(editingPart.Rel(d.thumbnail),path) ? "★ Primary":"Primary","Use this image for the card and set a square Windows icon for this folder on Save. Listings in the same folder share one Explorer icon."))
-                    { d.thumbnail=path; d.hidden.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path)); primarySelected=true; Changed(); GUIUtility.ExitGUI(); }
-                    Visibility(d,path,hidden);
                 }
             }
             Rows(d.tutorials,"Manual Videos & YouTube Tutorials",t=>{
@@ -210,9 +198,97 @@ namespace Rycia.Toolbox
             },showCount:false);
             Text("Local videos are also discovered automatically. YouTube loads in a browser only when you choose to play it.");
         }
+        [SerializeField] float mediaSize=82;
+        const string RemoveUntil="Rycia.Toolbox.MediaRemoveUntil";
+        bool ConfirmRemove(string path)
+        {
+            if (long.TryParse(SessionState.GetString(RemoveUntil,""),out var until) && DateTime.UtcNow.Ticks<until) return true;
+            int choice=EditorUtility.DisplayDialogComplex("Remove image?",
+                "Remove "+Path.GetFileName(path)+" from the gallery? Existing files stay on disk. Save to apply.",
+                "Yes","No","Don't ask again for the next 10 minutes");
+            if (choice==2) SessionState.SetString(RemoveUntil,DateTime.UtcNow.AddMinutes(10).Ticks.ToString());
+            return choice==0 || choice==2;
+        }
+        void MediaImage(string path,bool hidden,List<string> group,List<string> paths)
+        {
+            var d=edit;
+            using var panel=new EditorGUILayout.HorizontalScope(EditorStyles.helpBox);
+            var e=Event.current;
+            float size=Mathf.Clamp(mediaSize,52,Mathf.Max(52,position.width-257));
+            string key="Rycia.Toolbox.Media."+d.id;
+            void Move(string from,string target,bool after)
+            {
+                d.images=GalleryDraft.Move(paths,from,target,after);
+                Changed(); GUIUtility.ExitGUI();
+            }
+            if (group!=null)
+            {
+                var grip=GUILayoutUtility.GetRect(21,size,W(21),H(size));
+                GUI.Label(grip,Tip("≡","Drag to reorder within this section"),EditorStyles.centeredGreyMiniLabel);
+                EditorGUIUtility.AddCursorRect(grip,MouseCursor.Pan);
+                if (e.type==EventType.MouseDown && e.button==0 && grip.Contains(e.mousePosition))
+                {
+                    DragAndDrop.PrepareStartDrag();
+                    DragAndDrop.SetGenericData(key,path);
+                    DragAndDrop.StartDrag(Path.GetFileName(path)); e.Use();
+                }
+                if (DragAndDrop.GetGenericData(key) is string from && group.Contains(from) && from!=path && panel.rect.Contains(e.mousePosition))
+                {
+                    bool below=e.mousePosition.y>panel.rect.center.y;
+                    if (e.type==EventType.Repaint)
+                        EditorGUI.DrawRect(new Rect(panel.rect.x,below?panel.rect.yMax-2:panel.rect.y,panel.rect.width,2),new Color(.25f,.65f,1));
+                    if (e.type==EventType.DragUpdated || e.type==EventType.DragPerform)
+                    {
+                        DragAndDrop.visualMode=DragAndDropVisualMode.Move;
+                        if (e.type==EventType.DragPerform) { DragAndDrop.AcceptDrag(); e.Use(); Move(from,path,below); }
+                        else { e.Use(); Repaint(); }
+                    }
+                }
+            }
+            var rect=GUILayoutUtility.GetRect(size,size,W(size),H(size));
+            if (pendingPreviews.TryGetValue(path,out var preview))
+            {
+                ExpandImage(rect,path,pendingImages[path]);
+                GUI.DrawTexture(rect,preview,ScaleMode.ScaleToFit);
+            }
+            else Picture(page,rect,editingPart.Resolve(path),Mathf.CeilToInt(size*EditorGUIUtility.pixelsPerPoint));
+            using var controls=new EditorGUILayout.VerticalScope();
+            GUILayout.Label(Tip(Path.GetFileName(path),path),EditorStyles.miniLabel,GUILayout.MinWidth(20));
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                Visibility(d,path,hidden);
+                if (group!=null && Button("Make Primary","Show this image first and use it for the card and folder icon on Save.",100))
+                {
+                    d.thumbnail=path; d.hidden.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path)); primarySelected=true;
+                    Changed(); GUIUtility.ExitGUI();
+                }
+            }
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.FlexibleSpace();
+                if (group!=null)
+                {
+                    int index=group.IndexOf(path);
+                    using (new EditorGUI.DisabledScope(index==0))
+                        if (Button("↑","Move earlier",25)) Move(path,group[index-1],false);
+                    using (new EditorGUI.DisabledScope(index==group.Count-1))
+                        if (Button("↓","Move later",25)) Move(path,group[index+1],true);
+                }
+                if (Button("Remove","Detach this image without deleting local files.",72) && ConfirmRemove(path))
+                {
+                    if (pendingImages.Remove(path))
+                    { if (preview!=null) DestroyImmediate(preview); pendingPreviews.Remove(path); }
+                    else d.removedImages.AddIfMissing(path);
+                    d.images.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path));
+                    d.hidden.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path));
+                    if (CI.Equals(editingPart.Rel(d.thumbnail),path)) d.thumbnail="";
+                    Changed(); GUIUtility.ExitGUI();
+                }
+            }
+        }
         void Visibility(Product d,string path,bool hidden)
         {
-            if (!Button(hidden?"Show":"Hide","Change visibility without deleting this file.",63)) return;
+            if (!Button(hidden?"Show":"Hide","Change visibility without deleting this file.")) return;
             if (hidden) d.hidden.RemoveAll(x=>CI.Equals(editingPart.Rel(x),path));
             else d.hidden.Add(path);
             Changed(); GUIUtility.ExitGUI();

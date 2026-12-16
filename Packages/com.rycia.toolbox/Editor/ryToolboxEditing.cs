@@ -303,7 +303,7 @@ namespace Rycia.Toolbox
                     if (Fold("tagpicker","Choose manual tags"))
                     {
                         var map=catalog.tagMap;
-                        foreach (var group in Filter.Groups(settings,map).Where(g=>g.Key is "Custom" or "Features" or "Platforms" or "Rendering" or "Library"))
+                        foreach (var group in Filter.Groups(settings,map).Where(g=>g.Key is "Custom" or "Events" or "Features" or "Platforms" or "Rendering" or "Library"))
                             foreach (string tag in group.Value)
                             {
                                 if (group.Key=="Library" && tag==Filter.StoreLinks) continue;

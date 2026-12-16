@@ -130,6 +130,7 @@ namespace Rycia.Toolbox
                     using (new EditorGUILayout.HorizontalScope()) Actions();
                 }
                 InstallationControls();
+                FuralityPanel();
                 if (media && wide) TagChips(position.width-width-64);
             }
             if (wide) EditorGUILayout.EndHorizontal();
@@ -182,6 +183,150 @@ namespace Rycia.Toolbox
             { tagsExpanded=!tagsExpanded; GUIUtility.ExitGUI(); }
         }
 
+        // Only read public SDK members after the user requests a check. FAM owns authentication.
+        const string FamMenu="Furality/Show Furality Asset Manager";
+        static readonly Type FamWindow=AppDomain.CurrentDomain.GetAssemblies()
+            .Select(a=>a.GetType("Furality.SDK.Editor.Pages.MainWindow")).FirstOrDefault(t=>t!=null);
+        static object Member(object obj,string name)=>obj?.GetType().GetProperty(name)?.GetValue(obj)
+            ??obj?.GetType().GetField(name)?.GetValue(obj);
+        static object CallFam(object obj,string method,params object[] args)=>
+            obj?.GetType().GetMethod(method,args.Select(a=>a.GetType()).ToArray())?.Invoke(obj,args);
+        string famListing,famNote,famQuery="";
+        object famSession;
+        bool requestingFam;
+        async void InstallPublicFam(object file,string label)
+        {
+            if (requestingFam || !EditorUtility.DisplayDialog("Install through FAM?",label+
+                "\nFAM may change packages or overwrite existing files in this project. Back up local edits first.","Continue in FAM","Cancel")) return;
+            requestingFam=true;
+            try
+            {
+                var manager=FamWindow.Assembly.GetType("Furality.SDK.Editor.Helpers.DependencyManager");
+                var upgrade=manager?.GetMethods().FirstOrDefault(m=>m.IsStatic && m.Name=="UpgradeOrInstall" &&
+                    m.GetParameters().Length==2 && m.GetParameters()[0].ParameterType.IsInstanceOfType(file) &&
+                    m.GetParameters()[1].ParameterType==typeof(bool) && typeof(System.Threading.Tasks.Task).IsAssignableFrom(m.ReturnType));
+                if (upgrade==null) { Info("Use Open FAM to install with this SDK version."); return; }
+                await (System.Threading.Tasks.Task)upgrade.Invoke(null,new object[]{file,true});
+                if (this) Info("FAM finished the request. Check the version in FAM after Unity finishes importing.");
+            }
+            catch { if (this) Info("Check FAM for the status of this installation."); }
+            finally { requestingFam=false; }
+        }
+
+        object[] famFiles=Array.Empty<object>();
+        void FuralityPanel()
+        {
+            if (!page.FuralitySource && !page.tags.Contains("Furality")) return;
+            if (FamWindow==null)
+            {
+                if (Button("Get Furality Asset Manager…","Download the official installer in your browser. Import it yourself if desired."))
+                    Application.OpenURL("https://media.cdn.furality.online/files/sdk/Furality_Asset_Manager-Bootstrapper.unitypackage");
+                return;
+            }
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (Button("Open FAM","Sign in or download through Furality Asset Manager."))
+                    if (!EditorApplication.ExecuteMenuItem(FamMenu)) Info("Open Furality Asset Manager from Unity’s Furality menu.");
+                if (Button("Check FAM versions","Read the signed-in manager’s current catalog. Match by title or choose an entry."))
+                {
+                    famListing=page.Data.id; famSession=null; famQuery=page.Data.name; famFiles=Array.Empty<object>();
+                    famNote="Open FAM and sign in, then check again after the catalog loads.";
+                    try
+                    {
+                        var api=FamWindow.GetField("Api")?.GetValue(null);
+                        if (Member(api,"IsLoggedIn") is true)
+                        {
+                            famSession=Member(Member(api,"UsersApi"),"CurrentUser");
+                            var files=Member(api,"FilesApi");
+                            if (famSession!=null && CallFam(files,"GetPackages") is System.Collections.IEnumerable list)
+                            {
+                                famFiles=list.Cast<object>().Where(x=>x!=null).ToArray();
+                                var saved=famFiles.FirstOrDefault(x=>!string.IsNullOrEmpty(page.Data.famId) && page.Data.famId==Member(x,"Id") as string);
+                                if (saved!=null) famQuery=Member(saved,"Name") as string??famQuery;
+                                var level=CallFam(famSession,"GetLevel");
+                                var tier=CallFam(Member(famSession,"patreon"),"GetTier");
+                                famNote=famFiles.Length==0?"No assets reported. Check again after FAM loads.":"FAM registration · "+(level??"Unknown")+"   Supporter · "+(tier??"None")+
+                                    "\nCompare the requirements below. FAM confirms access when you download.";
+                            }
+                        }
+                    }
+                    catch { famNote="Unable to read this SDK version. Check the catalog in FAM."; }
+                    GUIUtility.ExitGUI();
+                }
+            }
+            if (famListing!=page.Data.id) return;
+            if (famFiles.Length==0) { Text(famNote); return; }
+            try { DrawFamFiles(); }
+            catch (ExitGUIException) { throw; }
+            catch { famFiles=Array.Empty<object>(); famNote="FAM catalog changed. Open FAM and check again."; }
+        }
+        void DrawFamFiles()
+        {
+            var api=FamWindow.GetField("Api")?.GetValue(null);
+            if (!(Member(api,"IsLoggedIn") is true) || !ReferenceEquals(famSession,Member(Member(api,"UsersApi"),"CurrentUser")))
+            {
+                famFiles=Array.Empty<object>(); famSession=null; famNote="Account changed. Check FAM again."; return;
+            }
+            Text(famNote);
+            famQuery=EditorGUILayout.TextField("Find in FAM",famQuery);
+            var terms=Titles.Tokens(famQuery);
+            string Name(object file)=>Member(file,"Name") as string??"";
+            string EventName(object file)=>Member(file,"ConventionId")?.ToString()??"";
+            var matches=famFiles.Where(f=>terms.All(t=>Titles.Search(Name(f)+" "+EventName(f)).Contains(t)))
+                .OrderByDescending(f=>CI.Equals(Name(f),page.Data.name)).ThenBy(Name).ToList();
+            if (matches.Count==0) Text("No match. Shorten the search or check the asset in FAM.");
+            if (matches.Count>12) Text("Showing 12 of "+matches.Count+". Refine the search to see more.");
+            foreach (var file in matches.Take(12))
+            {
+                string id=Member(file,"Id") as string;
+                if (string.IsNullOrEmpty(id)) continue;
+                var available=Member(file,"Version");
+                var installed=CallFam(Member(api,"FilesApi"),"GetInstalledPackage",id);
+                using var box=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+                Text((id==page.Data.famId?"Linked · ":"")+Name(file)+"  ·  "+EventName(file)+"  ·  "+Member(file,"Category"));
+                string status=installed==null?"No installed version reported":"Installed "+installed;
+                if (Version.TryParse(available?.ToString(),out var next) && Version.TryParse(installed?.ToString(),out var current))
+                    status+=next>current?"  ·  Update available":"  ·  Up to date";
+                Text("FAM "+(available??"unknown")+"  ·  "+status);
+                var required=Member(file,"AttendanceLevel");
+                var supporter=Member(file,"PatreonLevel");
+                bool unrestricted=Member(file,"IsPublic") is true;
+                if (unrestricted) Text("Public");
+                else
+                {
+                    bool tierMatches=Filter.TierMatch(required,CallFam(famSession,"GetLevel"),supporter,
+                        CallFam(Member(famSession,"patreon"),"GetTier"),Member(famSession,"registered") is true);
+                    Text("Registration · "+required+"   Supporter · "+supporter+
+                        (tierMatches?"   ·   Account tier matches":"   ·   Verify access in FAM"));
+                }
+                using var disabled=new EditorGUI.DisabledScope(Busy || requestingFam || page.main.unavailable);
+                if (unrestricted)
+                {
+                    if (Button(installed==null?"Install with FAM…":"Update or reinstall with FAM…"))
+                        InstallPublicFam(file,Name(file)+" · "+EventName(file)+" · "+available);
+                }
+                else if (Button("Check access & download in FAM","FAM checks your registration and supporter benefits."))
+                    EditorApplication.ExecuteMenuItem(FamMenu);
+                if (Button("Use details from this entry…","Review the exact asset, event and tier before adding missing information."))
+                {
+                    if (!EditorUtility.DisplayDialog("Match FAM asset?",Name(file)+" ("+EventName(file)+") → "+page.Display+
+                        "\nAdd source, event tags, missing description and any public Furality preview to an editable draft?","Review draft","Cancel")) continue;
+                    Edit(page.main);
+                    if (edit==null) return;
+                    edit.famId=id;
+                    edit.sources=string.Join(", ",Split(edit.sources).Append("Furality").Distinct(CI));
+                    if (string.IsNullOrWhiteSpace(edit.description)) edit.description=Member(file,"Description") as string??"";
+                    var labels=Filter.EventTags(Name(file)+" "+EventName(file)+" "+Member(file,"PatreonLevel")+" "+Member(file,"AttendanceLevel"),true);
+                    edit.tags=string.Join(", ",Split(edit.tags).Concat(labels).Distinct(CI));
+                    Changed();
+                    if (Uri.TryCreate(Member(file,"ImageUrl") as string,UriKind.Absolute,out var url) &&
+                        url.Scheme=="https" && url.IsDefaultPort && url.UserInfo=="" && url.Query=="" && url.Fragment=="" &&
+                        (url.Host=="furality.org" || url.Host.EndsWith(".furality.org") || url.Host.EndsWith(".furality.online")))
+                        FetchGallery(new[]{url.AbsoluteUri},true);
+                    GUIUtility.ExitGUI();
+                }
+            }
+        }
         void RelatedCards()
         {
             var groups=new Dictionary<string,List<Listing>>();

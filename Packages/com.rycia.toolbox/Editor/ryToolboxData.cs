@@ -164,7 +164,7 @@ namespace Rycia.Toolbox
             tags = "", suppressed = "", release = "", updated = "", version = "", notes = "", sources = "",
             license = "Auto", licenseType = "", terms = "", licenseNotes = "", licenseUrl = "",
             documentation = "", rankPC = "Unknown", rankAndroid = "Unknown", rankIOS = "Unknown",
-            metrics = "", thumbnail = "", model = "", preferred = "";
+            metrics = "", thumbnail = "", model = "", preferred = "", famId = "";
         public bool favorite, ignoreParent, requirementsReviewed, keepSeparate;
         public bool skipAutoLinks;
         public string sortTitle="", matchName="", licenseLabels="", commercialUse="", publicUploads="";
@@ -172,7 +172,7 @@ namespace Rycia.Toolbox
         [JsonIgnore] public string MainCreator=>SplitCreators().FirstOrDefault()??"";
         public IEnumerable<string> SplitCreators()=>Words.Split(creators);
         public IEnumerable<string> Credits()=>SplitCreators().Concat(contributors.Select(c=>c.name)).Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct(Words.CI);
-        public List<string> merged = new(), locations = new(), selection = new(), hidden = new(), images = new(),
+        public List<string> merged = new(), locations = new(), selection = new(), hidden = new(), removedImages = new(), images = new(),
             ignoredKeys = new(), documents = new();
         public List<Tutorial> tutorials = new();
         public List<StoreFact> storeFacts = new();

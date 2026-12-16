@@ -57,6 +57,20 @@ namespace Rycia.Toolbox
     {
         public readonly List<string> images, videos, shown=new(), hidden=new();
         public int Count=>shown.Count+hidden.Count;
+        public string Primary(Part owner,Product draft)
+        {
+            string selected=owner.Rel(draft.thumbnail);
+            return images.FirstOrDefault(p=>Words.CI.Equals(p,selected) && shown.Contains(p,Words.CI))
+                ?? images.FirstOrDefault(p=>shown.Contains(p,Words.CI));
+        }
+        public static List<string> Move(List<string> order,string from,string target,bool after)
+        {
+            var result=new List<string>(order);
+            if (from==target || !result.Contains(from) || !result.Contains(target)) return result;
+            result.Remove(from);
+            result.Insert(result.IndexOf(target)+(after?1:0),from);
+            return result;
+        }
         public string Heading
         {
             get
@@ -99,7 +113,7 @@ namespace Rycia.Toolbox
             }
             string Relative(string path)=>Words.Local(path)?owner.Rel(path):path;
             images=Pictures().Where(p=>!string.IsNullOrWhiteSpace(p) && !Images.Icon(p))
-                .Select(Relative).Distinct(ci).ToList();
+                .Select(Relative).Except(draft.removedImages.Select(Relative),ci).ToList();
             videos=Videos().Where(p=>Media.Video(p) || Media.YouTube(p)!=null).Select(Relative).Distinct(ci).ToList();
             var suppressed=new HashSet<string>(draft.hidden.Select(Relative),ci);
             foreach (string path in images.Concat(videos))

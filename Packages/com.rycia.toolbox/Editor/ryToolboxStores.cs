@@ -114,6 +114,17 @@ namespace Rycia.Toolbox
                 if (Button("Copy","Copy storefront address",52)) EditorGUIUtility.systemCopyBuffer=url;
                 if (Button("Open","Visit this storefront",52)) Application.OpenURL(url);
             }
+            if (kind=="Product" && !string.IsNullOrEmpty(d.famId))
+            {
+                using var famRow=new EditorGUILayout.HorizontalScope();
+                Text("Furality Asset Manager · "+d.famId);
+                if (Button("Unlink","Forget this FAM match and source. Keep imported text, tags and images.",65))
+                {
+                    d.famId="";
+                    d.sources=string.Join(", ",Split(d.sources).Where(x=>!CI.Equals(x,"Furality")));
+                    Changed(); GUIUtility.ExitGUI();
+                }
+            }
             if (kind=="Creator" && folds.Contains("storeNames"))
                 Field("Store names",ref d.sources,"Optional comma-separated platforms for filtering when no URL is available.");
             GUILayout.Space(3);

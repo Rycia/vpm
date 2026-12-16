@@ -320,6 +320,24 @@ namespace Rycia.Toolbox
                     if (page!=null && GUILayout.Button("‹  Library",EditorStyles.toolbarButton,W(75))) { Navigate(null); GUIUtility.ExitGUI(); }
                     GUILayout.Label(page==null ? Title : page.main.Category,EditorStyles.boldLabel);
                     GUILayout.FlexibleSpace();
+                    if (page==null && !blocked && settings.roots.Count>0)
+                    {
+                        using var disabled=new EditorGUI.DisabledScope(Busy);
+                        if (GUILayout.Button(Tip("Check installations ▾","Compare packages with this Unity project."),EditorStyles.toolbarButton))
+                        {
+                            var menu=new GenericMenu();
+                            void Option(string label,IEnumerable<Listing> listings)
+                            {
+                                var packages=listings.SelectMany(i=>i.packages).Where(p=>filter.ShowAdult || !p.info.nsfw).Distinct().ToArray();
+                                var entry=new GUIContent(label+" ("+packages.Length+" packages)");
+                                if (packages.Length==0) menu.AddDisabledItem(entry);
+                                else menu.AddItem(entry,false,()=>{ if (!Busy) Queue(packages,true); });
+                            }
+                            Option("Current results",visible);
+                            Option("Entire library",catalog.items.Where(filter.Allowed));
+                            menu.ShowAsContext();
+                        }
+                    }
                     if (page!=null && !page.main.unavailable && GUILayout.Button("Edit Mode",EditorStyles.toolbarButton))
                     {
                         var selected=page.main;
@@ -401,6 +419,7 @@ namespace Rycia.Toolbox
         void Navigate(Listing destination)
         {
             if (destination!=null && !filter.Allowed(destination)) return;
+            famSession=null; famListing=null; famFiles=Array.Empty<object>();
             pendingCard=null; pageWheel.Stop();
             viewer.Dispose(); previewMessage=""; tree=null; branches=null; revealed.Clear(); documents.Clear(); versionFilter="All versions"; tagsExpanded=false; mediaStart=photo=tab=0; scroll=Vector2.zero;
             reading.Clear(); selectedId=destination?.Data.id; page=destination;

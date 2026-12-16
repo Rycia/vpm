@@ -638,6 +638,10 @@ namespace Rycia.Toolbox
             {
                 var menu=new GenericMenu();
                 menu.AddItem(new GUIContent("View product"),false,()=>Navigate(item));
+                var check=new GUIContent("Check installation status");
+                if (!Busy && item.packages.Any(p=>!p.info.nsfw || filter.ShowAdult))
+                    menu.AddItem(check,false,()=>{ if (!Busy) Queue(item.packages,true); });
+                else menu.AddDisabledItem(check);
                 menu.AddItem(new GUIContent("Open in Explorer"),false,()=>Explorer(item));
                 if (!item.main.unavailable && !Busy) menu.AddItem(new GUIContent("Edit metadata"),false,()=>Edit(item.main));
                 menu.ShowAsContext(); e.Use();

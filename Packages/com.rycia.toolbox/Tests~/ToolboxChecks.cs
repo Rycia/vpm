@@ -1110,6 +1110,30 @@ namespace Rycia.Toolbox
             CheckPlatformTags(dir);
             CheckTagRules(dir);
             CheckStoreLinks(dir);
+            Expect(Filter.TierMatch("attendee","attendee","None",null,true) &&
+                !Filter.TierMatch("attendee","attendee","None",null,false) &&
+                !Filter.TierMatch("none","attendee","Blue",null,true) &&
+                !Filter.TierMatch(null,null,null,null,false),"FAM account hints require explicit matching tiers");
+            Expect(Filter.EventTags("Furality Ultra – F.Y.N.N. Badge",false).SequenceEqual(
+                new[]{"Furality","Furality Ultra","Furality F.Y.N.N."}),"Event tags include convention and tier");
+            Expect(Filter.EventTags("StageFlight + Virtual Market + Soaring Fitness",false).Count()==3 &&
+                !Filter.EventTags("Ultra Pixel Wings",false).Any(),"Event tags avoid generic tier names outside Furality");
+            Expect(Filter.EventTags("FuralitySomna",false).Contains("Furality Somna") &&
+                Filter.EventTags("Umbra & Sylva",true).Count()==3,"Event tags support combined names and official abbreviated titles");
+            var convention=new Product {name="Furality Ultra Wings",creators="Independent",file=Path.Combine(dir,"event.assetinfo")};
+            var conScan=new Scan(); conScan.parts.Add(new Part {data=convention});
+            var conCatalog=new Catalog(); var conSettings=new Settings();
+            conCatalog.Build(conScan,conSettings);
+            var opts=new Filter().SidebarGroups(conCatalog,conSettings);
+            Expect(opts["Events"].Contains("Furality Ultra") && !opts["Available from"].Contains("Furality"),
+                "FAM event does not imply official distribution");
+            convention.famId="abc";
+            conCatalog.Build(conScan,conSettings);
+            Expect(new Filter().SidebarGroups(conCatalog,conSettings)["Available from"].Contains("Furality"),
+                "FAM ID identifies source");
+            var order=new List<string>{"cover","a","b","c"};
+            Expect(GalleryDraft.Move(order,"a","c",true).SequenceEqual(new[]{"cover","b","c","a"}) &&
+                GalleryDraft.Move(order,"c","a",false).SequenceEqual(new[]{"cover","c","a","b"}),"Gallery order inserts before or after without changing the cover");
             CheckGrouping(dir);
             if (args.Length>2) CheckRealVariants(args.Skip(2).ToArray());
             string library=Directory.CreateDirectory(Path.Combine(dir,"Products")).FullName;
@@ -1261,6 +1285,13 @@ namespace Rycia.Toolbox
                 mediaRows.Heading.Contains("1 image") && !mediaRows.Heading.Contains("0"),
                 "Media counts the thumbnail when images and tutorials are empty");
             mediaOwner.images.Add(downloaded);
+            mediaDraft.removedImages.Add(image.name);
+            Expect(new GalleryDraft(mediaOwner,mediaDraft,saved).Count==0,"Removed image stays out of scanned gallery");
+            mediaDraft.removedImages.Clear();
+            mediaDraft.hidden.Add(image.name);
+            mediaDraft.images.Add("next.png");
+            Expect(new GalleryDraft(mediaOwner,mediaDraft,saved).Primary(mediaOwner,mediaDraft)=="next.png","Hidden thumbnail yields to first shown image");
+            mediaDraft.hidden.Clear(); mediaDraft.images.Clear();
             mediaDraft.images.Add(image.name.ToUpperInvariant());
             mediaDraft.images.Add("pending.png");
             mediaDraft.images.Add("old.ico");

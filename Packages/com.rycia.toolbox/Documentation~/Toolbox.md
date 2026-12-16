@@ -381,17 +381,23 @@ Identical nonempty product titles and main creators form one listing across fold
 
 In Settings, expand **Library Paths** and click a path to edit it. Use the arrows to reorder it. Reordering affects the list, while the most specific enabled directory still governs discovery. The maintenance grid includes refresh, index rebuild, package checking and cache controls.
 
+## Organize gallery images
+
+In **Edit Mode > Media**, the cover stays above the collapsible **Shown** and **Hidden** sections. Use **Preview size** to resize the previews. Drag the handle within a section or use the arrows. **Make Primary** reveals the image and pins it as the cover. Hiding a cover shows the next visible image.
+
+**Remove** detaches an existing image from this listing or discards a pending download. Original files remain on disk. Reassociate a local file to restore it. The ten-minute option confirms this removal and skips further image prompts for the session until the timer expires. Save to keep changes or cancel the draft to undo them.
+
 ## Add an image from a URL
 
 **Gallery visibility.** The Gallery total in **Edit Mode > Media** counts shown and hidden images and videos, including the primary thumbnail, automatic discoveries and unsaved previews. A grayscale image borrowed from a base is a placeholder and does not count toward the product’s own media. Use **Shown**, **Hidden**, **Hide all** and **Show all** to control the gallery without deleting files. Choose **Fetch media from stores** for images and preview links without updating other fields. Review and save the draft. An add-on or edit with no media and one visible avatar base uses a grayscale copy of that avatar’s thumbnail. Hiding a gallery intentionally leaves it hidden.
 
-**Windows folder icons.** Choose **Primary** and save to set a centered square crop as the product folder icon. Toolbox writes a hidden `.rycia-toolbox.ico` and updates the icon entries in `desktop.ini`. Windows folders have one icon, so listings sharing a folder share the most recently selected icon. Refresh Explorer if necessary. Scanning removes old ICO media references while leaving the original files alone.
+**Windows folder icons.** Choose **Make Primary** and save to set a centered square crop as the product folder icon. Toolbox writes a hidden `.rycia-toolbox.ico` and updates the icon entries in `desktop.ini`. Windows folders have one icon, so listings sharing a folder share the most recently selected icon. Refresh Explorer if necessary. Scanning removes old ICO media references while leaving the original files alone.
 
-**Store previews.** Choose **References > Refresh store info**, review **Media**, then **Save**. Supported Rycia-hosted gallery images and animations become local gallery files. The first visible shop image supplies the card cover unless you chose a **Primary**. Existing local files are checked by content and a small decoded preview before another copy is added. An animation can coexist with its still image. Removing a staged download or cancelling the edit leaves your originals untouched. The refresh checks up to 24 URLs, 16 MB per image and 64 MB in a draft.
+**Store previews.** Choose **References > Refresh store info**, review **Media**, then **Save**. Supported Rycia-hosted gallery images and animations become local gallery files. The first visible shop image supplies the card cover unless you chose a **Make Primary**. Existing local files are checked by content and a small decoded preview before another copy is added. An animation can coexist with its still image. Removing a staged download or cancelling the edit leaves your originals untouched. The refresh checks up to 24 URLs, 16 MB per image and 64 MB in a draft.
 
 Only approved preview hosts from creator API results are requested for itch.io, Jinxxy and Gumroad. Supported video preview links open in the browser. The gallery fetch skips embedded players and private files. Download an authorized itch.io upload separately from References. Third-party CDN links embedded in a Rycia page are skipped. For a missing preview, use a local file you can keep. Review [Jinxxy’s API requirements](https://jinxxy.com/terms-of-service), [Gumroad’s terms](https://gumroad.com/terms) and [Neffertity’s terms](https://www.artbyneffertity.com/tos) before reusing content.
 
-In **Edit Mode > Media > Gallery**, paste a direct public image link into **Image URL** and click **Add from URL**. This contacts the image host without store credentials. Review the thumbnail, then choose **Primary** for a cover, **Remove** to discard it, or **Save** to keep it in the product folder. The Toolbox keeps the image bytes and a local filename. It does not store the web address or contact the host again when browsing.
+In **Edit Mode > Media > Gallery**, paste a direct public image link into **Image URL** and click **Add from URL**. This contacts the image host without store credentials. Review the thumbnail, then choose **Make Primary** for a cover, **Remove** to discard it, or **Save** to keep it in the product folder. The Toolbox keeps the image bytes and a local filename. It does not store the web address or contact the host again when browsing.
 
 Use an image you have permission to keep. The download limit is 16 MB per image or your configured file limit, whichever is lower. Redirects, sign-in screens and links to web pages are unsupported. Use **Associate image…** for a local file.
 
@@ -437,6 +443,18 @@ Keep the files supplied by the creator together. For example, a product folder m
 5. Use **Edit Mode > Files & Listings > Relationships & Dependencies > Dependencies** for requirements across all releases. Expand **Version-Specific Dependencies** to add, remove or restore requirements for one release. **Reset version to automatic** discards that release’s overrides. Your changes stay in the product metadata and leave the creator’s files untouched. Use **Edit Mode > Files & Listings** to add requirements for just one package variant. In the absence of a guide and current file requirements, earlier file requirements can carry forward for a matching variant.
 
 ## Checking and updating
+
+Right-click a product card and choose **Check installation status**. To check many products, use **Check installations** on the library toolbar. **Current results** includes every matching listing even off screen. **Entire library** ignores the search and category filters. Both respect content warnings. Large comparisons can take time. Checking only reads files.
+
+### Events and Furality Asset Manager
+
+Use **Events** to filter by convention or series. A third-party outfit named Furality Ultra matches both event tags. **Available From > Furality** identifies the source separately. You can also add event tags manually in Basic Information.
+
+1. Open an event product and select **Get Furality Asset Manager** if needed. Import the [official installer](https://furality.org/ultra/assets) yourself and sign in through **Open FAM**. The SDK is optional.
+2. Click **Check FAM versions** to read the signed-in catalog. Shorten the search if the local title differs. Compare the event, registration and supporter tier, and version. FAM reports installed versions it recognizes. An unknown version can also mean the files were installed outside FAM.
+3. **Use details from this entry** stages the association, missing description, tags and eligible public preview. Review the draft and save. **References > Product > Unlink** forgets the match. Toolbox reads the SDK’s public members and keeps account credentials in FAM.
+4. Back up local changes before installing. Public entries can request installation through the SDK. For restricted assets, [FAM](https://help.furality.org/articles/3522621-furality-asset-manager-fam-quick-guide) checks your access and handles the download. Refresh FAM before checking again if the catalog is outdated.
+
 
 To review one product, open its page and click **Check installation**. To review the whole library, use **Library Settings > Maintenance > Check all packages**. This can take time. Cancel stops the current job and the remaining queue. Completed checks and generated files are retained.
 
