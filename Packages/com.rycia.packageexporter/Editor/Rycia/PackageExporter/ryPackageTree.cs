@@ -53,6 +53,7 @@ namespace Rycia.PackageExporter
             {
                 var folder = AssetDatabase.IsValidFolder(asset.path);
                 var output = layout.Output(asset.path);
+                if (folder && output == "Assets" && asset.path != "Assets") continue;
                 if (folder && !layout.folders.Contains(output)) continue;
                 var item = Ensure(output, root, byPath);
                 // Keep the exported row authoritative if an excluded file has the same destination.

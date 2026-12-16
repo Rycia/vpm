@@ -147,7 +147,7 @@ namespace Rycia.PackageExporter
             if (value != self && (value.StartsWith("Assets/") || value.StartsWith("Packages/")) && !AssetDatabase.IsValidFolder(value)) paths.Add(value);
         }
         private static void InspectObject(Object asset, string path, HashSet<string> paths, DependencyInfo info,
-            Action<Object> localReference = null)
+            Action<Object> localReference = null, bool unpacked = false)
         {
             using (var serialized = new SerializedObject(asset))
             {
@@ -161,6 +161,8 @@ namespace Rycia.PackageExporter
                         (iterator.propertyType == SerializedPropertyType.ManagedReference && visited.Add(iterator.managedReferenceId));
                     if (iterator.propertyType == SerializedPropertyType.ObjectReference)
                     {
+                        if (unpacked && (iterator.propertyPath == "m_CorrespondingSourceObject" ||
+                            iterator.propertyPath == "m_PrefabInstance" || iterator.propertyPath == "m_PrefabAsset")) continue;
                         var target = iterator.objectReferenceValue;
                         if (target != null)
                         {

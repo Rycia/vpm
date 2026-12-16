@@ -33,6 +33,7 @@ namespace Rycia.PackageExporter
         private Vector2 scroll;
         private SearchField search;
         private GUIStyle packageNameStyle, packageInfoStyle;
+        private bool headerDark;
         private bool dirty = true, namesDirty = true;
         private bool visible, structureChanged;
         private readonly HashSet<string> changedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -52,6 +53,7 @@ namespace Rycia.PackageExporter
         }
         private void OnEnable()
         {
+            packageNameStyle = packageInfoStyle = null;
             titleContent = new GUIContent("Rycia's Package Exporter"); minSize = new Vector2(440, 320);
             search = new SearchField(); date = DateTime.Today; dirty = namesDirty = true;
             ExporterAssetChanges.Changed += AssetsChanged;
@@ -189,6 +191,41 @@ namespace Rycia.PackageExporter
         {
             EditorApplication.delayCall += () => { PackageExport.Run(configs, resolver, destination); if (this != null) Dirty(); };
         }
+        private void DrawHeaderLabels(Rect row, string filename, Display display)
+        {
+            if (packageNameStyle == null || headerDark != EditorGUIUtility.isProSkin)
+            {
+                headerDark = EditorGUIUtility.isProSkin;
+                packageNameStyle = new GUIStyle(EditorStyles.boldLabel) { clipping = TextClipping.Clip, wordWrap = false };
+                packageInfoStyle = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight };
+                // A copied EditorStyle can retain the text color from a previous skin or GUI state.
+                foreach (var style in new[] { packageNameStyle, packageInfoStyle })
+                {
+                    var shade = headerDark ? (style == packageNameStyle ? .86f : .76f) : (style == packageNameStyle ? .12f : .24f);
+                    style.normal.textColor = style.hover.textColor = style.active.textColor = style.focused.textColor =
+                        new Color(shade, shade, shade);
+                }
+            }
+            var tint = GUI.color;
+            var content = GUI.contentColor;
+            try
+            {
+                GUI.color = GUI.contentColor = Color.white;
+                var name = new GUIContent(filename, filename);
+                var info = display?.evaluation == null ? new GUIContent("…") : display.estimates.Header;
+                float infoWidth = Mathf.Ceil(packageInfoStyle.CalcSize(info).x);
+                float nameWidth = Mathf.Ceil(packageNameStyle.CalcSize(name).x);
+                row.xMin = Mathf.Min(row.xMax, row.xMin + Mathf.Max(16f, EditorStyles.foldoutHeader.padding.left));
+                const float gap = 10f;
+                if (row.width >= nameWidth + gap + infoWidth)
+                {
+                    GUI.Label(new Rect(row.xMax - infoWidth, row.y, infoWidth, row.height), info, packageInfoStyle);
+                    row.width -= infoWidth + gap;
+                }
+                GUI.Label(row, name, packageNameStyle);
+            }
+            finally { GUI.color = tint; GUI.contentColor = content; }
+        }
         private void DrawPackage(PackageConfiguration config)
         {
             displays.TryGetValue(config.id, out var display);
@@ -197,30 +234,13 @@ namespace Rycia.PackageExporter
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     var filename = display?.preview?.filename ?? config.filename;
-                    if (packageNameStyle == null)
-                    {
-                        packageNameStyle = new GUIStyle(EditorStyles.boldLabel) { clipping = TextClipping.Clip, wordWrap = false };
-                        packageInfoStyle = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight };
-                    }
                     // Use the space left by the two buttons, including when a scrollbar is visible.
                     var row = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight, GUILayout.ExpandWidth(true));
                     // Draw the full header before reserving space for either label.
                     // A regular Foldout paints only as far as the inspector label width.
                     var expanded = EditorGUI.BeginFoldoutHeaderGroup(row, config.expanded, GUIContent.none);
                     EditorGUI.EndFoldoutHeaderGroup();
-                    float arrowWidth = Mathf.Max(16f, EditorStyles.foldoutHeader.padding.left);
-                    var name = new GUIContent(filename, filename);
-                    var info = display?.evaluation == null ? new GUIContent("…") : display.estimates.Header;
-                    float infoWidth = Mathf.Ceil(packageInfoStyle.CalcSize(info).x);
-                    float nameWidth = Mathf.Ceil(packageNameStyle.CalcSize(name).x);
-                    const float gap = 10f;
-                    if (row.width >= arrowWidth + nameWidth + gap + infoWidth)
-                    {
-                        GUI.Label(new Rect(row.xMax - infoWidth, row.y, infoWidth, row.height), info, packageInfoStyle);
-                        row.width -= infoWidth + gap;
-                    }
-                    row.xMin = Mathf.Min(row.xMax, row.xMin + arrowWidth);
-                    GUI.Label(row, name, packageNameStyle);
+                    DrawHeaderLabels(row, filename, display);
                     if (expanded != config.expanded) Change(() => config.expanded = expanded, false);
                     if (GUILayout.Button("Export", GUILayout.Width(58))) QueueExport(new[] { config }, null);
                     if (GUILayout.Button("⋮", GUILayout.Width(24))) ConfigMenu(config);
@@ -229,6 +249,10 @@ namespace Rycia.PackageExporter
                 Undo.RecordObject(Settings, "Edit package filename and location");
                 EditorGUI.BeginChangeCheck();
                 config.filename = EditorGUILayout.TextField(new GUIContent("Package filename", "Combine <version> and date placeholders such as <yyyy/mm/dd>. Rename this field to rename the configuration."), config.filename);
+                if (config.filename.Contains("<version>"))
+                    config.subrelease = EditorGUILayout.ToggleLeft(new GUIContent("Subrelease",
+                        "Keep the highest major version and increment the suffix, e.g. v3 → v3.1 → v3.2. Starts at v1.1 in an empty folder. Turn off for v4 after v3.2."),
+                        config.subrelease);
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     config.directory = EditorGUILayout.TextField(new GUIContent("Export location", "Empty or unavailable locations fall back to Assets. Relative paths start at the project root."), config.directory);
@@ -327,6 +351,15 @@ namespace Rycia.PackageExporter
             var show = new GUIContent("Show me the last export");
             if (string.IsNullOrEmpty(last)) menu.AddDisabledItem(show);
             else menu.AddItem(show, false, () => ShowExport(last));
+            var again = new GUIContent("Re-export last build (same version)...");
+            if (!File.Exists(last)) menu.AddDisabledItem(again);
+            else menu.AddItem(again, false, () => ReExport(config, last));
+            menu.AddItem(new GUIContent("Re-export existing build..."), false, () =>
+            {
+                var folder = PackageFilename.EffectiveDirectory(config.directory, out _);
+                var selected = EditorUtility.OpenFilePanel("Choose the build to replace", folder, "unitypackage");
+                if (!string.IsNullOrEmpty(selected)) ReExport(config, selected);
+            });
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("Duplicate"), false, () => Change(() => Settings.packages.Insert(Settings.packages.IndexOf(config) + 1, config.Duplicate())));
             var index = Settings.packages.IndexOf(config);
@@ -335,6 +368,23 @@ namespace Rycia.PackageExporter
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("Delete (Undo available)"), false, () => Change(() => Settings.packages.Remove(config)));
             menu.ShowAsContext();
+        }
+        private void ReExport(PackageConfiguration config, string path)
+        {
+            try
+            {
+                var target = PackageExport.ExistingBuild(config, path);
+                var message = "Rebuild using the current rules and replace this file?\n\n" + target.FullPath +
+                    "\n\nThe filename and version will stay the same. Other copies will stay unchanged.";
+                if (config.exportDependencies) message += "\nThe matching dependency guide and repository list will also be replaced.";
+                if (!EditorUtility.DisplayDialog("Re-export build", message, "Replace build", "Cancel")) return;
+                EditorApplication.delayCall += () =>
+                {
+                    PackageExport.Run(new[] { config }, resolver, replacePath: target.FullPath);
+                    if (this != null) Dirty();
+                };
+            }
+            catch (Exception e) { EditorUtility.DisplayDialog("Cannot re-export", e.Message, "OK"); }
         }
         private void AddMove(GenericMenu menu, string label, bool enabled, Action action)
         {
@@ -432,8 +482,12 @@ namespace Rycia.PackageExporter
                     var type = (RuleType)i;
                     menu.AddItem(new GUIContent(RuleLabels[i]), false, () => Change(() => config.rules.Add(new ExportRule { type = type })));
                 }
+                menu.AddSeparator("");
+                menu.AddItem(new GUIContent("Force Repack", PrefabRepack.Hint), config.showRepack,
+                    () => Change(() => { config.showRepack = config.forceRepack = true; }));
                 menu.ShowAsContext();
             }
+            if (config.showRepack) DrawForceRepack(config);
             DrawRewrites(config);
         }
         private void DrawRule(PackageConfiguration config, ExportRule rule, Display display)

@@ -52,6 +52,87 @@ namespace Rycia.PackageExporter
             Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllText(path, text);
         }
         public static void Run() { RunChecked(RunTests, "results.json"); }
+        public static void RunRepack() { RunChecked(CheckRepack, "repack-results.json"); }
+
+        private static void CheckRepack()
+        {
+            var directory = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets", "Repack" + Guid.NewGuid().ToString("N")));
+            var originalPath = directory + "/Source.prefab";
+            var pcPath = directory + "/PC.prefab";
+            var mobilePath = directory + "/Mobile.prefab";
+            var source = new GameObject("Source");
+            var nested = new GameObject("Child");
+            nested.AddComponent<BoxCollider>().size = Vector3.one;
+            var child = (GameObject)PrefabUtility.InstantiatePrefab(PrefabUtility.SaveAsPrefabAsset(nested, directory + "/Child.prefab"));
+            Object.DestroyImmediate(nested);
+            child.transform.SetParent(source.transform);
+            source.AddComponent<Animator>().runtimeAnimatorController = AnimatorController.CreateAnimatorControllerAtPath(directory + "/Private.controller");
+            var original = PrefabUtility.SaveAsPrefabAsset(source, originalPath);
+            Object.DestroyImmediate(source);
+            GameObject Variant(GameObject parent, string path, int size)
+            {
+                var copy = (GameObject)PrefabUtility.InstantiatePrefab(parent);
+                copy.name = Path.GetFileNameWithoutExtension(path);
+                if (size == 2)
+                {
+                    var animator = copy.GetComponent<Animator>();
+                    animator.runtimeAnimatorController = null;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(animator);
+                }
+                var collider = copy.GetComponentInChildren<BoxCollider>();
+                collider.size = Vector3.one * size;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(collider);
+                var result = PrefabUtility.SaveAsPrefabAsset(copy, path);
+                Object.DestroyImmediate(copy);
+                return result;
+            }
+            var pc = Variant(original, pcPath, 2);
+            Variant(pc, mobilePath, 3);
+            var before = File.ReadAllText(pcPath);
+            var releaseDir = Path.Combine(Output, Path.GetFileName(directory));
+            Directory.CreateDirectory(releaseDir);
+            var config = new PackageConfiguration { filename = "Nié Lao's Moonfang (Stripe) & Friends <version>", directory = releaseDir,
+                showRepack = true, forceRepack = true, exportDependencies = true };
+            config.rules.Add(Explicit(RuleType.IncludeFiles, mobilePath, pcPath));
+            config.repackTargets.Add(AssetReference.FromPath(pcPath));
+            config.rewrites.Add(new ExportRewrite { source = AssetReference.FromPath(directory), destination = "Assets" });
+            resolver.Invalidate();
+            var eval = Eval(config);
+            Check(!eval.Invalid && eval.ExportPaths.Length == 2 && !eval.ExportPaths.Contains(originalPath) &&
+                eval.layout.Output(pcPath) == "Assets/PC.prefab", "Repack excludes base and rewrites to Assets");
+            var output = PackageExport.Export(config, eval, allowWarnings: true);
+            Check(before == File.ReadAllText(pcPath), "Repack leaves source variant intact");
+            config.repackTargets[0] = AssetReference.FromPath(directory);
+            var folderEval = Eval(config);
+            Check(folderEval.layout.repacked.Keys.SequenceEqual(new[] { pcPath }) && folderEval.ExportPaths.Length == 2,
+                "Folder target preserves mobile link and excludes nested source and overridden controller");
+            config.subrelease = true;
+            Check(PackageFilename.Resolve(config, DateTime.Now).filename.EndsWith("v1.1.unitypackage"), "Subrelease starts after v1");
+            var minor = PackageExport.Export(config, Eval(config), allowWarnings: true);
+            var replaced = PackageExport.Export(config, Eval(config), allowWarnings: true, replacePath: minor);
+            Check(minor == replaced && File.Exists(output) && File.ReadAllText(Path.Combine(releaseDir, Path.GetFileNameWithoutExtension(minor) +
+                DependencyReport.TextSuffix)).Contains(DependencyReport.Hash(minor)), "Re-export keeps version and updates checksum");
+            config.subrelease = false;
+            config.embedInstaller = true;
+            var setup = PackageExport.Export(config, Eval(config), allowWarnings: true);
+            Check(setup.EndsWith("v2.unitypackage"), "Next major version after subrelease");
+            var versionDir = Path.Combine(releaseDir, "Versions"); Directory.CreateDirectory(versionDir);
+            foreach (var v in new[] { "2.99", "3", "3.2", "3.10" })
+                File.WriteAllText(Path.Combine(versionDir, "Avatar v" + v + ".unitypackage"), "");
+            Check(PackageFilename.ResolveName("Avatar <version>", versionDir, DateTime.Now, true) == "Avatar v3.11.unitypackage" &&
+                PackageFilename.ResolveName("Avatar <version>", versionDir, DateTime.Now) == "Avatar v4.unitypackage", "Numeric subrelease ordering and major reset");
+            // Only the disposable fixture substitutes the saved bytes into its synthetic PC asset.
+            File.WriteAllText(pcPath, eval.layout.repacked[pcPath]);
+            AssetDatabase.ImportAsset(pcPath, ImportAssetOptions.ForceSynchronousImport);
+            AssetDatabase.ImportAsset(mobilePath, ImportAssetOptions.ForceSynchronousImport);
+            pc = AssetDatabase.LoadAssetAtPath<GameObject>(pcPath);
+            var mobile = AssetDatabase.LoadAssetAtPath<GameObject>(mobilePath);
+            Check(PrefabUtility.GetPrefabAssetType(pc) == PrefabAssetType.Regular &&
+                pc.GetComponentInChildren<BoxCollider>().size == Vector3.one * 2, "PC becomes standalone and retains overrides");
+            Check(PrefabUtility.GetPrefabAssetType(mobile) == PrefabAssetType.Variant &&
+                PrefabUtility.GetCorrespondingObjectFromSource(mobile) == pc &&
+                mobile.GetComponentInChildren<BoxCollider>().size == Vector3.one * 3, "Mobile remains a variant with its own component overrides");
+        }
         private static void CheckControllerReachability(AnimationClip shared)
         {
             const string path = Root + "/Shared/Reachability.controller";

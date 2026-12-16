@@ -21,7 +21,7 @@ function New-ValidationProject([string]$destination) {
     New-Item -ItemType Directory -Force -Path "$destination\Assets\Exporter", "$destination\Packages", "$destination\ProjectSettings" | Out-Null
     Copy-Item -Path "$sourceCode\*.cs", "$sourceCode\*.asmdef", "$sourceCode\*.meta" -Destination "$destination\Assets\Exporter"
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageExporterValidation.cs') -Destination "$destination\Assets\Exporter"
-    Set-Content -LiteralPath "$destination\Packages\manifest.json" -Value '{"dependencies":{"com.unity.nuget.newtonsoft-json":"3.2.1"}}'
+    Set-Content -LiteralPath "$destination\Packages\manifest.json" -Value '{"dependencies":{"com.unity.nuget.newtonsoft-json":"3.2.1","com.unity.modules.physics":"1.0.0","com.unity.modules.animation":"1.0.0","com.unity.modules.imgui":"1.0.0","com.unity.modules.jsonserialize":"1.0.0"}}'
     Set-Content -LiteralPath "$destination\ProjectSettings\ProjectVersion.txt" -Value ("m_EditorVersion: " + $editorVersion)
 }
 function Invoke-Unity([string]$destination, [string]$method, [string]$logName, [bool]$quit = $true) {
@@ -46,6 +46,7 @@ Invoke-Unity $sourceProject 'Run' 'acceptance.log'
 if ($LASTEXITCODE -ne 0) { throw 'Archive validation failed.' }
 Add-Content -LiteralPath "$sourceProject\Assets\Exporter\PackageExporterValidation.cs" -Value '// Force recompilation for persistence verification.'
 Invoke-Unity $sourceProject 'VerifyPersistence' 'persistence.log'
+Invoke-Unity $sourceProject 'RunRepack' 'repack.log'
 
 New-ValidationProject $cleanProject
 Copy-Item -LiteralPath "$sourceProject\Packages\com.rycia.exporter-test", "$sourceProject\Packages\com.rycia.exporter-transitive" -Destination "$cleanProject\Packages" -Recurse

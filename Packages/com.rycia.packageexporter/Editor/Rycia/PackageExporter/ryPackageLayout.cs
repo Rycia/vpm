@@ -22,6 +22,7 @@ namespace Rycia.PackageExporter
         private readonly List<KeyValuePair<string, string>> mappings = new List<KeyValuePair<string, string>>();
         public readonly List<string> errors = new List<string>();
         public readonly List<string> empty = new List<string>();
+        public readonly Dictionary<string, string> repacked = new Dictionary<string, string>();
         public readonly HashSet<string> folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool Rewritten { get { return mappings.Count != 0; } }
 
@@ -44,7 +45,9 @@ namespace Rycia.PackageExporter
 
         internal static bool SafeDestination(string value)
         {
-            if (!value.StartsWith("Assets/", StringComparison.Ordinal) || AssetPaths.Under(value, "Assets/RyciaCommissionSetup")) return false;
+            if (value == "Assets") return true;
+            if (!value.StartsWith("Assets/", StringComparison.Ordinal) || AssetPaths.Under(value, "Assets/RyciaCommissionSetup") ||
+                AssetPaths.Under(value, "Assets/_RyciaPackageImporter")) return false;
             foreach (var segment in value.Split('/').Skip(1))
                 if (segment.Length == 0 || segment != segment.Trim() || segment.EndsWith(".") ||
                     segment.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) || segment.Any(char.IsControl) ||
@@ -87,7 +90,7 @@ namespace Rycia.PackageExporter
             {
                 if (!evaluation.assets.TryGetValue(path, out var asset) || !asset.included || !AssetDatabase.IsValidFolder(path)) continue;
                 var output = Output(path);
-                if (folders.Contains(output)) continue;
+                if (output == "Assets" || folders.Contains(output)) continue;
                 if (empty.Any(p => Output(p).Equals(output, StringComparison.OrdinalIgnoreCase)))
                 { errors.Add("Two empty folders would export to " + output); continue; }
                 empty.Add(path);
@@ -146,7 +149,7 @@ namespace Rycia.PackageExporter
                         const string hint = "Drag an existing folder, e.g. Assets/~ Materials/Rycia. Rules and references always use this original location.";
                         GUILayout.Label(new GUIContent("From (project folder)", hint), EditorStyles.miniLabel);
                         ReferenceField(rewrite.source, true, hint);
-                        var tip = "Enter the full output folder, e.g. Assets/Rycia/Moonfang Dragon/Rycia Skin. It need not exist. Child paths are preserved.";
+                        var tip = "Enter Assets for the project root or a full output folder, e.g. Assets/Rycia/Moonfang Dragon/Rycia Skin. Child paths are preserved.";
                         GUILayout.Label(new GUIContent("To (folder inside the package)", tip), EditorStyles.miniLabel);
                         rewrite.destination = EditorGUILayout.TextField(rewrite.destination);
                         FieldTooltip(tip);

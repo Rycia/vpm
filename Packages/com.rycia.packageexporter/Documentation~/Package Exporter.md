@@ -53,12 +53,22 @@ This example ships an avatar and its finished textures while keeping editable so
 - **Restrict to folder** limits a pattern to one folder and its descendants. Leave it empty to match across Assets. Name matching ignores case by default. Hover over a field for syntax examples.
 - **Include Files** and **Include Folders** follow Unity's asset IDs (GUIDs). Moving or renaming an asset in the Project window preserves its rule. Deleting and recreating it can change its ID, so replace any missing rule reference.
 
+## Turn a prefab variant into a standalone prefab
+
+1. Include your finished prefab using Tree View or an inclusion rule.
+2. Choose **Rule View > + Add Rule > Force Repack**. Drop a prefab or a folder onto the rule. Folders apply recursively to prefabs already selected for export.
+3. Check **Tree View**. Look for **Force Repack** on the parent and verify that its private source and unused assets are absent. An inclusion rule that selects the private files separately will still ship them. Narrow the rule or exclude those files.
+
+For example, if PC is a variant of your private master and Mobile is a variant of PC, include PC and Mobile and target PC. The exported PC becomes standalone, while Mobile remains a variant of PC. Targeting their shared folder also preserves this relationship when both are independently included. A mobile prefab exported on its own can be repacked separately.
+
+The exporter unpacks a temporary instance in a preview scene. It keeps the original GUID and object IDs in the archive. It stops if it cannot preserve the hierarchy, component identifiers or required script data. Use Unity's **Force Text** serialization. Test your output in a clean project, including inactive objects, animation bindings and variant overrides.
+
 ## Change where files import
 
 Use **Rule View > + Rewrite folder** to keep your working layout private and give customers a tidy import folder.
 
 1. Drag an existing source folder such as `Assets/~ Materials/Rycia` into **From**.
-2. Enter `Assets/Rycia/Moonfang Dragon/Rycia Skin` in **To**. The destination can be new.
+2. Enter `Assets/Rycia/Moonfang Dragon/Rycia Skin` in **To**. The destination can be new. Enter just `Assets` to place the folder's contents at the project root, preserving its subfolders.
 3. Open **Tree View**. The new folder and its contents appear in blue. Hover for the original and exported paths. Double-click still finds the original file.
 
 For example, `Rycia Body.mat` will import under `Rycia Skin`. Subfolders follow the same mapping. Rules and dependency checks run against the original files first. Each path is rewritten once, using the most specific matching source. Two files cannot share an output path. The exporter keeps GUIDs and does not move project assets. Check any scripts that load files by literal path, as those strings stay unchanged.
@@ -116,16 +126,29 @@ The repository file only adds sources. It does not install packages. Each additi
 
 The guide includes a SHA-256 checksum of the finished .unitypackage, including setup when enabled. The example uses an illustrative hash. On Windows, run `Get-FileHash '.\ExampleAvatar v1.unitypackage'` in PowerShell and compare the result with the guide from the same release.
 
-## Send a single commission file
+## Send one file with Rycia's Package Importer
 
 **Dependency View > Embed Automatic Dependency Installation** starts off for each configuration. You can turn it on without saving a separate guide.
 
 1. Check the required packages and their public HTTPS VPM listings. Optional entries stay out. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
 2. Export and test in a clean VRChat SDK project using the recipient's Unity version. Send the single .unitypackage. It contains the generated editor script and a verified copy of the content. It does not bundle third-party packages.
-3. Tell your client to **import both files**, choose a Poiyomi edition if asked, then click **Continue**. They should only run setup from a trusted creator. Unity installs missing VPM packages from their listings without opening VCC or ALCOM. Content imports after setup. If existing files or GUIDs overlap, Unity asks them to review the import.
-4. They can choose **Remove setup** to delete the installer and its content copy, or **Keep setup** to retry later from **Rycia > Commission setup**. This leaves installed packages and imported content in place.
+3. Tell the recipient to **import both files** and choose a Poiyomi edition if prompted. Review the names, versions and sources in the scrollable grid. The importer checks public listings first. Package downloads wait for **Yes, install these dependencies**. For manual installation, choose **Copy package list and sources**, then **No, I'll install them myself**.
+4. If a request fails, use **Retry** for that package or **Proceed anyways** to skip it. Missing dependencies can break the imported content. To try again, go to the top bar under **Rycia > Package Importer > Run (package name)**.
+5. Review the contents in Unity. **Remove setup** removes the importer and its packed copy. **Keep setup** retains the menu entry. Both choices leave installed packages and imported content in place.
 
-Setup requires internet access and a working VRChat SDK project. It uses the exported versions, including prereleases, when available and compatible. It checks declared VPM requirements and preserves compatible installed versions. If an installed version conflicts, update it first. Setup skips FinalIK Stub when it detects FinalIK. Poiyomi Pro requires the publisher's own sign-in and download. Choosing Toon does not convert Pro materials.
+### Versions and optional packages
+
+Setup requires internet access and a working VRChat SDK project. It keeps installed versions at or above the minimum. Update an older installed version first. For missing packages it prefers the newest stable version that meets the minimum. If the exported version is a beta and no stable version has caught up, it uses the latest eligible beta. For example, an export using `3.11.0-beta.3` will prefer stable `3.11.0` over `3.12.0-beta.1`.
+
+The importer deliberately treats declared ranges as minimums. It can select AudioLink 3.1.2 for a `2.x.x` declaration. This may exceed the publisher's supported range. Check newer major versions and Unity compatibility warnings before distributing. To skip a package even when another listing requests it, expand its row in Dependency View and mark it **Optional**. Checked unused packages are already optional. Package managers may request skipped dependencies again during a later update.
+
+Setup skips FinalIK Stub when it detects FinalIK. Poiyomi Pro requires the publisher's own sign-in and download. Choosing Toon does not convert Pro materials.
+
+### Inspect the files before importing
+
+The `_RyciaPackageImporter` folder contains a readable editor script and a `<package name>.packed` file. The latter is a standard Unity package kept separate until dependencies are ready. To inspect it independently, make a copy outside your project and change the copy's extension to `.unitypackage`. The importer offers **Copy file list and SHA-256** and checks the content hash before import. It checks downloaded package identities and publisher ZIP hashes when available.
+
+Only open packages from creators you trust. Unity editor scripts can run as soon as they compile. A checksum detects changed bytes but cannot authenticate a publisher on its own. Compare the outer package checksum against one the creator sent through a trusted channel.
 
 For future updates, setup records packages in the project's VPM manifest. It saves a Rycia .alcomrepositories file in the project root for the sources it consulted. Import that list into ALCOM or add the corresponding listings in VCC to check for updates. Enable prerelease visibility when needed. Setup leaves global repository preferences alone.
 
@@ -146,6 +169,12 @@ Keep previous releases in that folder. Moving or deleting the highest one can ca
 Other date formats include `<mm/dd/yyyy>`, `<dd/mm/yyyy>`, `<yy/mm/dd>` and `<yyyy>`. Month and day use two digits. Slashes, backslashes and colons in a date become hyphens.
 
 **For your next update**, open the saved configuration, save your Unity changes and click **Refresh**. Check newly included files, dependency conflicts and shader warnings. Verify the proposed filename in the header and click **Export**. The exporter evaluates the rules again before writing and refuses to overwrite an existing release.
+
+### Subreleases and rebuilding a previous version
+
+When your filename contains `<version>`, enable **Subrelease** under the filename. With v3 in the folder, the next exports are v3.1, v3.2 and so on. An empty folder starts at v1.1. Turn it off to move from v3.2 to v4. The header previews the next filename.
+
+Use **⋮ > Re-export last build (same version)...** to rebuild the last file, or **Re-export existing build...** to pick another matching release. Confirm the full path. The exporter uses the current rules, keeps the original filename and date, and updates the matching guide, hash and repository list when enabled. It leaves other bulk copies alone. If the old guide exists, enable companion output or move it first.
 
 ### Keep a history of the rules in Git
 

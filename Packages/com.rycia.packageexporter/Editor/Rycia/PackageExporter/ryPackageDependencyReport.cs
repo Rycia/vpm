@@ -30,7 +30,7 @@ namespace Rycia.PackageExporter
         {
             this.package = package;
             this.used = used;
-            required = used;
+            required = used && edit?.optional != true;
             this.edit = edit;
             var choice = edit?.choice ?? DependencyChoice.Auto;
             selected = choice == DependencyChoice.Auto ? used : choice == DependencyChoice.Include;
@@ -112,7 +112,8 @@ namespace Rycia.PackageExporter
 
         public static bool IsGenerated(string path)
         {
-            if (path.StartsWith("Assets/RyciaCommissionSetup/", StringComparison.OrdinalIgnoreCase)) return true;
+            if (path.StartsWith("Assets/RyciaCommissionSetup/", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("Assets/_RyciaPackageImporter/", StringComparison.OrdinalIgnoreCase)) return true;
             if (path.EndsWith(RepoSuffix, StringComparison.OrdinalIgnoreCase)) return true;
             if (!path.EndsWith(TextSuffix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return false;
             try
@@ -140,8 +141,9 @@ namespace Rycia.PackageExporter
             text.AppendLine("BEFORE IMPORTING");
             if (embedded)
             {
-                text.AppendLine("Open a VRChat SDK project, import both setup files, then follow the Unity prompt.");
-                text.AppendLine("Setup installs supported VPM packages before importing your content.");
+                text.AppendLine("Open a VRChat SDK project and import both files. The .packed file contains your Unity content.");
+                text.AppendLine("Review the packages in Rycia's Package Importer. You can install them automatically or manually.");
+                text.AppendLine("To try again, go to the top bar under Rycia > Package Importer > Run " + title + ".");
                 text.AppendLine("Install any separately purchased or manual requirements first.");
             }
             else text.AppendLine("Install all required dependencies before importing any .unitypackage files.");

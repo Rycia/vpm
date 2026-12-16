@@ -24,7 +24,7 @@ namespace Rycia.PackageExporter
                 expected.Add(guid, path);
             }
             removed = paths.Length == 0 ? 0 : Scan(archive, expected, null);
-            if (removed == 0 && (layout == null || (!layout.Rewritten && layout.empty.Count == 0))) return archive;
+            if (removed == 0 && (layout == null || (!layout.Rewritten && layout.empty.Count == 0 && layout.repacked.Count == 0))) return archive;
             var filtered = archive + ".verified";
             using (var file = new FileStream(filtered, FileMode.CreateNew, FileAccess.Write))
             using (var output = new GZipStream(file, CompressionLevel.Optimal))
@@ -99,7 +99,16 @@ namespace Rycia.PackageExporter
                     if (allowed && !seen.Add(name)) throw new IOException("Duplicate entry in Unity's package: " + name);
                     if (!allowed) removed++;
                     var rewrite = allowed && output != null && leaf == "pathname" && layout != null && layout.Output(expectedPath) != expectedPath;
-                    if (allowed && output != null && !rewrite) output.Write(header, 0, header.Length);
+                    var repack = allowed && output != null && layout != null && layout.repacked.ContainsKey(expectedPath) &&
+                        (leaf == "asset" || leaf == "preview.png");
+                    if (repack && leaf == "asset")
+                    {
+                        var replacement = layout.repacked[expectedPath];
+                        if (string.IsNullOrEmpty(replacement)) throw new IOException("Missing repacked prefab: " + expectedPath);
+                        Entry(output, name, replacement);
+                    }
+                    var copy = allowed && output != null && !rewrite && !repack;
+                    if (copy) output.Write(header, 0, header.Length);
                     var inspect = allowed && (leaf == "pathname" || leaf == "asset.meta");
                     if (inspect && size > 16 * 1024 * 1024) throw new IOException("Unexpectedly large package metadata: " + name);
                     using (var metadata = inspect ? new MemoryStream() : null)
@@ -109,7 +118,7 @@ namespace Rycia.PackageExporter
                         {
                             var count = (int)Math.Min(remaining, buffer.Length);
                             ReadExactly(input, buffer, count);
-                            if (allowed && output != null && !rewrite) output.Write(buffer, 0, count);
+                            if (copy) output.Write(buffer, 0, count);
                             metadata?.Write(buffer, 0, count);
                             remaining -= count;
                         }
@@ -128,7 +137,7 @@ namespace Rycia.PackageExporter
                     }
                     var padding = (int)((512 - size % 512) % 512);
                     ReadExactly(input, buffer, padding);
-                    if (allowed && output != null && !rewrite) output.Write(buffer, 0, padding);
+                    if (copy) output.Write(buffer, 0, padding);
                 }
             }
             foreach (var asset in expected)

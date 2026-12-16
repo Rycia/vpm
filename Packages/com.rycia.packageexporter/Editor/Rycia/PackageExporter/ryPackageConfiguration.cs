@@ -21,9 +21,12 @@ namespace Rycia.PackageExporter
     {
         public string id = Guid.NewGuid().ToString("N");
         public string filename = "New Package <version>";
+        public bool subrelease;
         public string directory = "";
         public List<ExportRule> rules = new List<ExportRule>();
         public List<ExportRewrite> rewrites = new List<ExportRewrite>();
+        public List<AssetReference> repackTargets = new List<AssetReference>();
+        public bool showRepack, forceRepack;
         public bool embedInstaller;
         public bool exportDependencies;
         public bool poiyomiProOnly;
@@ -60,6 +63,7 @@ namespace Rycia.PackageExporter
     {
         public string id;
         public DependencyChoice choice;
+        public bool optional;
         public DependencyLink link;
         public string url = "";
     }

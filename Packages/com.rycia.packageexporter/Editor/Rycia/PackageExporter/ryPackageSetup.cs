@@ -61,10 +61,19 @@ namespace Rycia.PackageExporter
             var roots = new JArray();
             var manual = new JArray();
             var inventory = report.rows.ToDictionary(r => r.package.id);
+            // An explicit optional or omitted dependency stays out even if a listing asks for it.
+            var optional = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in report.guideRows.Where(r => !r.required).Concat(report.rows.Where(r => r.edit?.choice == DependencyChoice.Omit)))
+            {
+                var id = Id(row) ?? report.rows.FirstOrDefault(r => string.Equals(r.package.name, row.package.name,
+                    StringComparison.OrdinalIgnoreCase))?.package.id;
+                if (!string.IsNullOrEmpty(id)) optional.Add(id);
+            }
             var pending = new Queue<DependencyRow>();
             foreach (var row in report.guideRows.Where(r => r.required))
             {
                 var id = Id(row);
+                if (id != null && optional.Contains(id)) continue;
                 if (id == null || Source(row) == null)
                 {
                     manual.Add(new JObject { ["name"] = row.package.name, ["version"] = row.package.version,
@@ -88,7 +97,9 @@ namespace Rycia.PackageExporter
                     if (inventory.TryGetValue(child.Name, out var next)) pending.Enqueue(next);
             }
             return new JObject { ["file"] = report.title + ".unitypackage", ["roots"] = roots, ["pins"] = pins,
-                ["manual"] = manual, ["proOnly"] = report.hasPoiyomiPro && !report.offerToon,
+                ["manual"] = manual, ["optional"] = new JArray(optional), ["proOnly"] = report.hasPoiyomiPro && !report.offerToon,
+                ["official"] = PackageSources.ListingFallback("com.vrchat.base"),
+                ["curated"] = PackageSources.ListingFallback("com.llealloo.audiolink"),
                 ["poiyomi"] = PackageSources.ListingFallback("com.poiyomi.toon") };
         }
 
@@ -99,7 +110,8 @@ namespace Rycia.PackageExporter
             var recipe = Recipe(report);
             var script = Guid.NewGuid().ToString("N");
             var payload = Guid.NewGuid().ToString("N");
-            var folder = "Assets/RyciaCommissionSetup/" + script + "/Editor/";
+            var shortId = script.Substring(0, 10);
+            var folder = "Assets/_RyciaPackageImporter/" + shortId + "/Editor/";
             recipe["content"] = payload;
             recipe["hash"] = DependencyReport.Hash(content);
             var assets = new JObject();
@@ -110,11 +122,18 @@ namespace Rycia.PackageExporter
             if (!File.Exists(template))
                 template = AssetDatabase.FindAssets("ryPackageInstaller t:MonoScript").Select(AssetDatabase.GUIDToAssetPath)
                     .First(path => path.EndsWith("/ryPackageInstaller.cs"));
-            var label = Regex.Replace(report.title, @"[^\p{L}\p{N} ._-]", "").Trim();
+            // MenuItem needs a C# string literal. Escape menu accelerators independently.
+            var label = report.title.Replace("&", "&&").Replace("/", "／").Replace("\\", "＼");
+            var literal = Newtonsoft.Json.JsonConvert.ToString(label);
             var source = "#define RYCIA_GENERATED_SETUP\n" + File.ReadAllText(template)
-                .Replace("__TOKEN__", script).Replace("__LABEL__", label.Replace("__", "_") + " (" + script.Substring(0, 6) + ")")
-                .Replace("__RECIPE__", Convert.ToBase64String(
-                    Encoding.UTF8.GetBytes(recipe.ToString(Newtonsoft.Json.Formatting.None))));
+                .Replace("__TOKEN__", script)
+                .Replace("__SHORT__", shortId)
+                .Replace("\"__LABEL__\"", literal);
+            const string marker = "__RECIPE__";
+            var offset = source.LastIndexOf(marker, StringComparison.Ordinal);
+            if (offset < 0) throw new IOException("The package importer template is missing its manifest marker.");
+            source = source.Remove(offset, marker.Length).Insert(offset,
+                recipe.ToString(Newtonsoft.Json.Formatting.Indented).Replace("\"", "\"\""));
             using (var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write))
             using (var output = new GZipStream(file, CompressionLevel.Fastest))
             {
@@ -124,9 +143,9 @@ namespace Rycia.PackageExporter
                     PackageArchive.Entry(output, guid + "/asset.meta",
                         "fileFormatVersion: 2\nguid: " + guid + "\n" + importer + ":\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n");
                 }
-                Meta(script, "RyciaSetup_" + script + ".cs", "MonoImporter");
+                Meta(script, "RyciaPackageImporter_" + shortId + ".cs", "MonoImporter");
                 PackageArchive.Entry(output, script + "/asset", source);
-                Meta(payload, "Content.ryciapayload", "DefaultImporter");
+                Meta(payload, report.title + ".packed", "DefaultImporter");
                 using (var input = File.OpenRead(content)) PackageArchive.Entry(output, payload + "/asset", input);
                 output.Write(new byte[1024], 0, 1024);
             }

@@ -15,23 +15,27 @@ using UnityEditor;
 using UnityEngine;
 
 [InitializeOnLoad]
-internal static class RyciaSetup___TOKEN__
+internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
 {
     private const string Token = "__TOKEN__";
     private const string Pro = "com.poiyomi.pro", Toon = "com.poiyomi.toon";
-    private const string Menu = "Rycia/Commission setup/Run __LABEL__";
-    private static readonly JObject Recipe = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String("__RECIPE__")));
+    private const string Menu = "Rycia/Package Importer/Run " + "__LABEL__";
+    private static string Restart => "Go to the top bar, under Rycia > Package Importer > Run " +
+        Path.GetFileNameWithoutExtension(Title) + " to run this wizard again.";
+    // The .packed file is a standard Unity package. This manifest records the
+    // intended package sources, minimum versions, content checksum and file list.
+    private static readonly JObject Recipe = JObject.Parse(@"__RECIPE__");
     private static readonly JObject Pins = (JObject)Recipe["pins"];
     private static string Key => "Rycia.Setup." + Application.dataPath + Token;
     private static string Stage { get => EditorPrefs.GetString(Key, "new"); set => EditorPrefs.SetString(Key, value); }
     private static string Title => (string)Recipe["file"];
-    private static string Folder => "Assets/RyciaCommissionSetup/" + Token + "/Editor/";
-    private static string Payload => Folder + "Content.ryciapayload";
+    private static string Folder => "Assets/_RyciaPackageImporter/__SHORT__/Editor/";
+    private static string PackedFile => Folder + Path.GetFileNameWithoutExtension(Title) + ".packed";
     private static string Archive => Path.GetFullPath("Temp/Rycia_" + Token + ".unitypackage");
     private static bool busy;
     private static readonly Dictionary<string, JObject> Installed = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
 
-    static RyciaSetup___TOKEN__() { EditorApplication.delayCall += Resume; }
+    static RyciaPackageImporter___SHORT__() { EditorApplication.delayCall += Resume; }
 
     private static void Resume()
     {
@@ -50,7 +54,7 @@ internal static class RyciaSetup___TOKEN__
         Stage = "paused";
         try
         {
-            if (AssetDatabase.GUIDToAssetPath((string)Recipe["content"]) != Payload || !File.Exists(Payload))
+            if (AssetDatabase.GUIDToAssetPath((string)Recipe["content"]) != PackedFile || !File.Exists(PackedFile))
                 throw new IOException("Import both setup files together, then retry.");
             Installed.Clear();
             foreach (var package in UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages())
@@ -64,41 +68,137 @@ internal static class RyciaSetup___TOKEN__
             roots.RemoveAll(id => finalIK && Stub(id + " " + Pins[id]["name"]));
             var manual = Recipe["manual"].Where(m => !Installed.ContainsKey((string)m["id"] ?? "") &&
                 !(finalIK && Stub((string)m["name"]))).Select(m => (m["name"] + " " + m["version"] + " " + m["source"]).Trim()).ToArray();
-            if (manual.Length > 0 && !EditorUtility.DisplayDialog(Title, "Install these separately before continuing:\n\n" +
-                string.Join("\n", manual) + "\n\nRetry later from " + Menu, "Already installed", "Later")) return;
+            if (manual.Length > 0 && Ask("Install these separately before continuing.\n\n" +
+                string.Join("\n", manual) + "\n\n" + Restart, "Already installed", "Later") != 0) return;
             if (!ChooseShader(roots)) return;
-            var names = roots.Select(id => (string)Pins[id]?["name"] ?? id);
-            var sources = Pins.Properties().Select(p => (string)p.Value["url"]).Where(s => s != null)
-                .Concat(roots.Any(IsPoi) ? new[] { (string)Recipe["poiyomi"] } : Array.Empty<string>())
-                .Distinct().Select(s => new Uri(s).Host).Distinct();
-            var message = "Install missing packages in this project, then import the content?\n\n" +
-                string.Join(", ", names) + "\n\n" + string.Join(", ", sources) +
-                "\n\nPackages can run editor code. Continue only if you trust these sources." +
-                (Pins.Properties().Any(p => ((string)p.Value["version"] ?? "").Contains("-")) ? "\nIncludes prerelease versions." : "") +
-                "\n\nRetry from Rycia > Commission setup.";
-            if (!EditorUtility.DisplayDialog(Title, message, "Continue", "Later")) return;
-            EditorUtility.DisplayProgressBar(Title, "Checking content", 0.05f);
-            using (var input = File.OpenRead(Payload))
-            using (var sha = SHA256.Create())
-                if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content checksum failed. Import a fresh copy.");
             using (var plan = new Plan(finalIK))
             {
                 foreach (var id in roots) await plan.Require(id, null, null);
+                EditorUtility.ClearProgressBar();
+                if (!Review(plan, false)) return;
+                EditorUtility.DisplayProgressBar(Title, "Checking content", 0.05f);
+                using (var input = File.OpenRead(PackedFile))
+                using (var sha = SHA256.Create())
+                    if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content checksum failed. Import a fresh copy.");
+                while (await plan.FetchApproved())
+                {
+                    // A downloaded manifest can declare dependencies missing from its listing.
+                    EditorUtility.ClearProgressBar();
+                    if (!Review(plan, true)) return;
+                }
                 plan.Commit(roots);
             }
             SessionState.EraseBool(Key);
             Stage = "resolve";
             EditorApplication.delayCall += Resume;
         }
+        catch (OperationCanceledException) { Stage = "paused"; }
         catch (Exception ex) { Error(ex.Message); }
         finally { busy = false; EditorUtility.ClearProgressBar(); }
+    }
+
+    private sealed class Question
+    {
+        public string message;
+        public string[] buttons;
+        public string[][] rows;
+        public int answer = -1;
+    }
+    private Question question;
+    private Vector2 scroll;
+
+    private static int Ask(string message, params string[] buttons) =>
+        ShowQuestion(new Question { message = message, buttons = buttons });
+
+    private static int ShowQuestion(Question prompt)
+    {
+        EditorUtility.ClearProgressBar();
+        var window = CreateInstance<RyciaPackageImporter___SHORT__>();
+        window.titleContent = new GUIContent("Rycia's Package Importer");
+        window.question = prompt;
+        var size = new Vector2(prompt.rows == null ? 600 : 780, prompt.rows == null ? 330 : 530);
+        var main = EditorGUIUtility.GetMainWindowPosition();
+        window.minSize = new Vector2(550, 240);
+        window.position = new Rect(main.center - size / 2, size);
+        window.ShowModal();
+        return prompt.answer;
+    }
+
+    private static bool Review(Plan plan, bool revised)
+    {
+        var rows = plan.Rows();
+        var notes = plan.Notes();
+        if (rows.Length == 0)
+            return ShowQuestion(new Question { message = "No packages will be installed. Import the content now?" + notes,
+                rows = rows, buttons = new[] { "Import content", "Later" } }) == 0;
+        return ShowQuestion(new Question {
+            message = (revised ? "An additional dependency was found. Review the updated list before installation." :
+                "Install these packages and import the content?") + notes, rows = rows,
+            buttons = new[] { "Yes, install these dependencies", "No, I'll install them myself" }
+        }) == 0;
+    }
+
+    private void OnGUI()
+    {
+        if (question == null) { Close(); return; }
+        using (new EditorGUILayout.VerticalScope(EditorStyles.inspectorDefaultMargins))
+        {
+            GUILayout.Space(8);
+            scroll = EditorGUILayout.BeginScrollView(scroll, false, false);
+            GUILayout.Label(Title, new GUIStyle(EditorStyles.boldLabel) { wordWrap = true });
+            GUILayout.Label(question.message, EditorStyles.wordWrappedLabel);
+            GUILayout.Space(8);
+            if (question.rows?.Length > 0)
+            {
+                var width = position.width - 68f;
+                var header = new GUIStyle(EditorStyles.boldLabel) { wordWrap = true };
+                void Line(string[] cells, GUIStyle style)
+                {
+                    using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+                    {
+                        GUILayout.Label(cells[0].Replace(".", ".\u200b"), style, GUILayout.Width(width * .35f));
+                        GUILayout.Label(cells[1], style, GUILayout.Width(width * .22f));
+                        GUILayout.Label(cells[2].Replace("/", "/\u200b").Replace(".", ".\u200b"), style, GUILayout.Width(width * .43f));
+                    }
+                }
+                Line(new[] { "Package", "Version", "Source / VPM listing" }, header);
+                foreach (var row in question.rows) Line(row, EditorStyles.wordWrappedLabel);
+                if (GUILayout.Button("Copy package list and sources", GUILayout.Width(225)))
+                    EditorGUIUtility.systemCopyBuffer = string.Join("\n\n", question.rows.Select(r => string.Join("\n", r)));
+            }
+            if (question.rows != null)
+            {
+                GUILayout.Space(8);
+                var assets = (JObject)Recipe["assets"];
+                EditorGUILayout.LabelField(Path.GetFileName(PackedFile) + "  •  " + assets.Count + " items", EditorStyles.wordWrappedLabel);
+                GUILayout.Label("This is a Unity package stored separately until installation finishes. The importer checks its SHA-256 before import.", EditorStyles.wordWrappedMiniLabel);
+                if (GUILayout.Button("Copy file list and SHA-256", GUILayout.Width(225)))
+                    EditorGUIUtility.systemCopyBuffer = "SHA-256: " + Recipe["hash"] + "\n\n" + string.Join("\n", assets.Properties().Select(p => (string)p.Value));
+                var review = SessionState.GetBool(Key + ".review", true);
+                SessionState.SetBool(Key + ".review", EditorGUILayout.ToggleLeft("Review files in Unity before importing content", review));
+                EditorGUILayout.HelpBox("Only install packages from creators you trust. Packages can run editor code.\n\n" + Restart, MessageType.Info);
+            }
+            EditorGUILayout.EndScrollView();
+            GUILayout.Space(6);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                var width = (position.width - 28f) / question.buttons.Length - 4f;
+                for (int i = 0; i < question.buttons.Length; i++)
+                    if (GUILayout.Button(question.buttons[i], GUILayout.Width(width), GUILayout.Height(30)))
+                    {
+                        question.answer = i;
+                        Close();
+                        GUIUtility.ExitGUI();
+                    }
+            }
+            GUILayout.Space(8);
+        }
     }
 
     private static void Error(string reason)
     {
         Stage = "paused";
-        EditorUtility.ClearProgressBar();
-        EditorUtility.DisplayDialog(Title, reason + "\n\nRetry from " + Menu, "OK");
+        if (Ask(reason + "\n\n" + Restart, "Retry", "Close") == 0) EditorApplication.delayCall += Run;
     }
 
     private static bool Stub(string name) => Regex.IsMatch(name, @"final[\W_]*ik.*stub|stub.*final[\W_]*ik", RegexOptions.IgnoreCase);
@@ -126,11 +226,11 @@ internal static class RyciaSetup___TOKEN__
         }
         if (choice == null)
         {
-            var button = EditorUtility.DisplayDialogComplex(Title,
+            var button = Ask(
                 "This package requires Poiyomi. Would you like to install Poiyomi Toon or Poiyomi Pro?\n\nThis package uses Poiyomi " +
                 (original == Pro ? "Pro " : "Toon ") + Pins[original]["version"] +
                 ". Either will work. Pro is recommended and requires a subscription and sign-in.", "Poiyomi Toon", "Cancel", "Poiyomi Pro");
-            if (button == 1) return false;
+            if (button != 0 && button != 2) return false;
             choice = button == 0 ? Toon : Pro;
         }
         if (choice == Pro) roots.Remove("com.poiyomi.thryeditor");
@@ -165,34 +265,39 @@ internal static class RyciaSetup___TOKEN__
         return p.Length.CompareTo(q.Length);
     }
 
-    private static bool Fits(string value, string range)
+    // The export and declared lower bounds are minimums. A publisher's upper
+    // bound (including the one implied by 2.x.x) does not force a downgrade.
+    private static string Minimum(string constraint)
     {
-        if (string.IsNullOrWhiteSpace(range)) return true;
-        return range.Split(new[] { "||" }, StringSplitOptions.None).Any(group =>
+        if (string.IsNullOrWhiteSpace(constraint)) return "0.0.0";
+        var alternatives = new List<string>();
+        foreach (var group in constraint.Split(new[] { "||" }, StringSplitOptions.None))
         {
-            var normalized = Regex.Replace(group.Trim(), @"^(\S+)\s+-\s+(\S+)$", ">=$1 <=$2");
-            normalized = Regex.Replace(normalized, @"([~^<>=])\s+", "$1");
-            return Regex.Split(normalized, @"[\s,]+").All(term =>
+            var lower = "0.0.0";
+            var bounds = Regex.Replace(group.Split(new[] { " - " }, StringSplitOptions.None)[0], @"([~^<>=])\s+", "$1");
+            foreach (var part in Regex.Split(bounds.Trim(), @"[\s,]+"))
             {
-                var ver = term.TrimStart('~', '^', '>', '<', '=');
-                if (ver == "*" || ver.ToLowerInvariant() == "x") return true;
-                var precision = Parts(ver)[0].Split('.').TakeWhile(s => s != "*" && s.ToLowerInvariant() != "x").Count();
-                int delta = Compare(value, ver);
-                var core = Core(ver);
-                int next = Math.Max(0, precision - 1);
-                if (term.StartsWith("^")) next = core[0] != 0 ? 0 : core[1] != 0 ? Math.Min(1, next) : next;
-                if (term.StartsWith("~")) next = Math.Min(1, next);
-                core[next]++;
-                for (int i = next + 1; i < 3; i++) core[i] = 0;
-                var belowNext = Compare(value, string.Join(".", core) + "-0") < 0;
-                if (term.StartsWith(">=")) return delta >= 0;
-                if (term.StartsWith("<=")) return precision < 3 ? belowNext : delta <= 0;
-                if (term.StartsWith(">")) return precision < 3 ? !belowNext : delta > 0;
-                if (term.StartsWith("<")) return delta < 0;
-                if (term.StartsWith("^") || term.StartsWith("~") || precision < 3) return delta >= 0 && belowNext;
-                return delta == 0;
-            });
-        });
+                if (part.StartsWith("<") || part == "*" || part.ToLowerInvariant() == "x" || part == "") continue;
+                var value = part.TrimStart('>', '=', '~', '^', 'v');
+                if (!Regex.IsMatch(value, @"^\d+(\.(\d+|x|X|\*)){0,2}([-+][a-zA-Z0-9.+-]+)?$"))
+                    throw new IOException("Cannot read minimum version " + constraint);
+                var core = Core(value);
+                var prerelease = Parts(value);
+                if (part.StartsWith(">") && !part.StartsWith(">=") && prerelease.Length == 1) core[2]++;
+                var floor = string.Join(".", core) + (prerelease.Length == 2 ? "-" + prerelease[1] : "");
+                if (Compare(floor, lower) > 0) lower = floor;
+            }
+            alternatives.Add(lower);
+        }
+        return alternatives.OrderBy(v => v, Comparer<string>.Create(Compare)).First();
+    }
+
+    private static string SelectVersion(IEnumerable<string> versions, string minimum)
+    {
+        var possible = versions.Where(v => Regex.IsMatch(v, @"^\d+\.\d+\.\d+([-+][0-9a-zA-Z.+-]+)?$") && Compare(v, minimum) >= 0)
+            .OrderByDescending(v => v, Comparer<string>.Create(Compare)).ToArray();
+        return possible.FirstOrDefault(v => Parts(v).Length == 1) ??
+            (Parts(minimum).Length == 2 ? possible.FirstOrDefault() : null);
     }
 
     private sealed class Plan : IDisposable
@@ -200,8 +305,18 @@ internal static class RyciaSetup___TOKEN__
         private readonly string temp = Path.GetFullPath("Temp/Rycia_" + Guid.NewGuid().ToString("N"));
         private readonly Dictionary<string, JObject> catalogs = new Dictionary<string, JObject>();
         private readonly Dictionary<string, JObject> additions = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, (JToken entry, string listing)> planned =
+            new Dictionary<string, (JToken, string)>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> checkedVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly bool finalIK;
+        private readonly HashSet<string> optional = new HashSet<string>(Recipe["optional"].Values<string>(), StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> skipped = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> warnings = new HashSet<string>();
+        public string Notes()
+        {
+            var lines = warnings.Concat(skipped.Select(p => "Skipped " + p.Key + " - " + p.Value)).ToArray();
+            return lines.Length == 0 ? "" : "\n\n" + string.Join("\n", lines);
+        }
         private readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromMinutes(5), MaxResponseContentBufferSize = 536870912 };
         public Plan(bool finalIK)
         {
@@ -229,28 +344,65 @@ internal static class RyciaSetup___TOKEN__
             }
         }
 
+        private bool Retry(string id, Exception error)
+        {
+            var choice = Ask("Could not prepare " + id + ".\n\n" + error.Message +
+                "\n\nRetry this package, or proceed without it. Missing dependencies can break the imported content.\n\n" +
+                Restart, "Retry", "Proceed anyways", "Cancel");
+            if (choice == 0) return true;
+            if (choice != 1) throw new OperationCanceledException();
+            skipped[id] = "skipped by request";
+            checkedVersions.Remove(id);
+            planned.Remove(id);
+            additions.Remove(id);
+            return false;
+        }
+
         public async Task Require(string id, string range, string parent)
         {
             if (!ValidId(id)) throw new IOException("Invalid package ID: " + id);
             var pin = Pins[id];
-            if (finalIK && Stub(id + " " + pin?["name"])) return;
-            var version = (string)pin?["version"];
+            if (skipped.ContainsKey(id) || (finalIK && Stub(id + " " + pin?["name"]))) return;
+            if (optional.Contains(id))
+            {
+                if (!Installed.ContainsKey(id)) skipped[id] = "marked optional or omitted by the creator";
+                return;
+            }
+            var url = (string)pin?["url"] ?? (IsPoi(id) ? (string)Recipe["poiyomi"] :
+                id == "com.llealloo.audiolink" ? (string)Recipe["curated"] :
+                id.StartsWith("com.vrchat.", StringComparison.Ordinal) ? (string)Recipe["official"] : parent);
+            while (true)
+            {
+                try { await ResolveOne(id, range, url); return; }
+                catch (OperationCanceledException ex) when (!(ex is TaskCanceledException)) { throw; }
+                catch (Exception ex)
+                {
+                    if (!Retry(id, ex)) return;
+                    if (url != null) catalogs.Remove(url);
+                }
+            }
+        }
+
+        private async Task ResolveOne(string id, string range, string url)
+        {
+            var floor = Minimum((string)Pins[id]?["version"]);
+            var declared = Minimum(range);
+            if (Compare(declared, floor) > 0) floor = declared;
             if (checkedVersions.TryGetValue(id, out var chosen))
             {
-                if (!Fits(chosen, range)) throw new IOException(id + " " + chosen + " conflicts with " + range);
+                if (Compare(chosen, floor) < 0) throw new IOException(id + " needs at least " + floor + ". Selected: " + chosen);
                 return;
             }
             if (Installed.TryGetValue(id, out var existing))
             {
                 chosen = (string)existing["version"];
-                if (!Fits(chosen, range) || (!string.IsNullOrEmpty(version) && Compare(chosen, version) < 0))
-                    throw new IOException("Update " + id + " first. Installed: " + chosen + ". Needed: " + (range ?? version));
+                if (Compare(chosen, floor) < 0)
+                    throw new IOException("Update " + id + " first. Installed: " + chosen + ". Minimum: " + floor);
                 checkedVersions.Add(id, chosen);
                 return;
             }
             if (Directory.Exists("Packages/" + id)) throw new IOException("Unity has not registered Packages/" + id + ". Check it before retrying.");
             if (checkedVersions.Count >= 128) throw new IOException("Too many packages in the dependency graph.");
-            var url = (string)pin?["url"] ?? (IsPoi(id) ? (string)Recipe["poiyomi"] : parent);
             if (url == null) throw new IOException("Missing VPM listing for " + id);
             EditorUtility.DisplayProgressBar(Title, "Finding " + id, .2f);
             if (!catalogs.TryGetValue(url, out var listing))
@@ -260,22 +412,53 @@ internal static class RyciaSetup___TOKEN__
             }
             var versions = listing["packages"]?[id]?["versions"] as JObject;
             if (versions == null) throw new IOException("Cannot find " + id + " at " + url);
-            bool Compatible(JToken candidate)
-            {
-                var minimum = (string)candidate?["unity"];
-                return string.IsNullOrEmpty(minimum) || Compare(Regex.Match(Application.unityVersion, @"^[0-9.]+").Value, minimum) >= 0;
-            }
-            if (!string.IsNullOrEmpty(version) && versions[version] != null && Fits(version, range) && Compatible(versions[version]))
-                chosen = version;
-            else
-                chosen = versions.Properties().Where(p => Regex.IsMatch(p.Name, @"^\d+\.\d+\.\d+([-+].+)?$") &&
-                    (!p.Name.Contains("-") || (range ?? "").Contains("-") || (version ?? "").Contains("-")) &&
-                    (string.IsNullOrEmpty(version) || Compare(p.Name, version) >= 0) && Fits(p.Name, range) && Compatible(p.Value))
-                    .Select(p => p.Name).OrderByDescending(v => v, Comparer<string>.Create(Compare)).FirstOrDefault();
-            if (chosen == null) throw new IOException("No compatible version of " + id + " for this Unity version. Required: " + (range ?? version));
-            checkedVersions.Add(id, chosen);
+            chosen = SelectVersion(versions.Properties().Select(p => p.Name), floor);
+            if (chosen == null) throw new IOException("The listing has no eligible release at or above " + floor + ".\n" + url);
             var entry = versions[chosen];
             if ((string)entry["name"] != id || (string)entry["version"] != chosen) throw new IOException("Wrong VPM entry for " + id);
+            var unity = (string)entry["unity"];
+            if (!string.IsNullOrEmpty(unity) && Compare(Regex.Match(Application.unityVersion, @"^[0-9.]+").Value, unity) < 0)
+                warnings.Add(id + " " + chosen + " targets Unity " + unity + ", newer than this editor. It may not work.");
+            if (string.IsNullOrWhiteSpace((string)entry["zipSHA256"]))
+                warnings.Add(id + " - the publisher provides no ZIP checksum.");
+            checkedVersions.Add(id, chosen);
+            planned.Add(id, (entry, url));
+            if (entry["vpmDependencies"] is JObject dependencies)
+                foreach (var dep in dependencies.Properties()) await Require(dep.Name, (string)dep.Value, url);
+        }
+
+        public string[][] Rows()
+        {
+            return planned.Select(pair =>
+            {
+                var id = pair.Key;
+                var name = (string)pair.Value.entry["displayName"] ?? (string)Pins[id]?["name"] ?? id;
+                var version = checkedVersions[id];
+                return new[] { Regex.Replace(name, @"\s+", " ").Trim() + (name == id ? "" : "\n" + id),
+                    version + (Parts(version).Length == 2 ? "\nPrerelease" : ""), pair.Value.listing };
+            }).OrderBy(r => r[0], StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        public async Task<bool> FetchApproved()
+        {
+            foreach (var pair in planned.ToArray())
+                while (planned.ContainsKey(pair.Key) && !additions.ContainsKey(pair.Key))
+                {
+                    try { await Fetch(pair.Key, pair.Value.entry, pair.Value.listing); }
+                    catch (OperationCanceledException ex) when (!(ex is TaskCanceledException)) { throw; }
+                    catch (Exception ex)
+                    {
+                        var dir = Path.Combine(temp, pair.Key);
+                        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                        if (!Retry(pair.Key, ex)) break;
+                    }
+                }
+            return planned.Count > additions.Count;
+        }
+
+        private async Task Fetch(string id, JToken entry, string url)
+        {
+            var chosen = checkedVersions[id];
             EditorUtility.DisplayProgressBar(Title, "Downloading " + id + " " + chosen, .5f);
             var data = await Download((string)entry["url"]);
             var expected = (string)entry["zipSHA256"];
@@ -330,6 +513,7 @@ internal static class RyciaSetup___TOKEN__
 
         public void Commit(List<string> roots)
         {
+            if (planned.Count != additions.Count) throw new InvalidOperationException("Review all packages before installation.");
             const string file = "Packages/vpm-manifest.json";
             var existing = File.Exists(file);
             var json = existing ? JObject.Parse(File.ReadAllText(file)) : new JObject();
@@ -347,6 +531,7 @@ internal static class RyciaSetup___TOKEN__
             // Save only the repositories actually consulted, beside the project manifest
             // directory. Nothing is registered in the user's global package manager.
             var list = "Rycia-" + Token + ".alcomrepositories";
+            EditorPrefs.SetString(Key + ".skipped", skipped.Count == 0 ? "" : Notes());
             EditorPrefs.SetString(Key + ".versions", JObject.FromObject(checkedVersions).ToString());
             if (additions.Count == 0) return;
             var moved = new List<string>();
@@ -401,7 +586,7 @@ internal static class RyciaSetup___TOKEN__
                             throw new IOException("Unity could not register " + pair.Name + ". Check Package Manager.");
                     Stage = "paused";
                     if (registered.ContainsKey(Pro) && Recipe["roots"].Values<string>().Any(IsPoi) &&
-                        !EditorUtility.DisplayDialog(Title, "Poiyomi Pro requires publisher sign-in. Finish its download before importing your content.\n\nRetry from Rycia > Commission setup.", "Pro is installed", "Later")) return;
+                        Ask("Poiyomi Pro requires publisher sign-in. Finish its download before importing your content.\n\n" + Restart, "Pro is installed", "Later") != 0) return;
                     Import();
                 }
                 catch (Exception e) { Error(e.Message); }
@@ -414,12 +599,12 @@ internal static class RyciaSetup___TOKEN__
     private static void Import()
     {
         if (File.Exists(Archive)) File.Delete(Archive);
-        File.Copy(Payload, Archive);
+        File.Copy(PackedFile, Archive);
         using (var input = File.OpenRead(Archive))
         using (var sha = SHA256.Create())
             if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content changed during setup. Import a fresh copy.");
         // Only skip Unity's selection dialog on a clean import.
-        bool review = ((JObject)Recipe["assets"]).Properties().Any(p =>
+        bool review = SessionState.GetBool(Key + ".review", true) || ((JObject)Recipe["assets"]).Properties().Any(p =>
             !string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(p.Name)) ||
             File.Exists((string)p.Value) || Directory.Exists((string)p.Value) || File.Exists((string)p.Value + ".meta"));
         Stage = "import";
@@ -466,12 +651,15 @@ internal static class RyciaSetup___TOKEN__
             return;
         }
         if (File.Exists(Archive)) File.Delete(Archive);
-        if (!EditorUtility.DisplayDialog(Title, "All dependencies for " + Title +
-            " have been installed. Would you like to remove the project setup installation script from your project? It's done everything it's needed to! This cannot be undone.\n\n" +
-            "This dependency installation script was automatically generated by Rycia's Package Exporter.",
-            "Remove setup", "Keep setup")) return;
-        var script = Folder + "RyciaSetup_" + Token + ".cs";
-        if (AssetDatabase.GUIDToAssetPath((string)Recipe["content"]) == Payload) AssetDatabase.DeleteAsset(Payload);
+        var skipped = EditorPrefs.GetString(Key + ".skipped", "");
+        var summary = skipped.Length == 0 ? "All dependencies for " + Title + " have been installed." :
+            "Imported " + Title + ". Review the following dependencies before using this package.\n" + skipped;
+        if (Ask(summary + "\n\nWould you like to remove the project setup installation script and the .packed copy? " +
+            "This cannot be undone.\n\nThis dependency installation script was automatically generated by Rycia's Package Exporter.",
+            "Remove setup", "Keep setup") != 0) return;
+        EditorPrefs.DeleteKey(Key + ".skipped");
+        var script = Folder + "RyciaPackageImporter___SHORT__.cs";
+        if (AssetDatabase.GUIDToAssetPath((string)Recipe["content"]) == PackedFile) AssetDatabase.DeleteAsset(PackedFile);
         if (AssetDatabase.GUIDToAssetPath(Token) == script) AssetDatabase.DeleteAsset(script);
         for (var dir = Folder.TrimEnd('/'); dir != "Assets"; dir = dir.Substring(0, dir.LastIndexOf('/')))
             if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) AssetDatabase.DeleteAsset(dir);

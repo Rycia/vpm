@@ -116,6 +116,7 @@ namespace Rycia.PackageExporter
     {
         public string path;
         public bool included, missing, external, lockedMaterial;
+        public bool repacked;
         public string cache;
         public CompiledRule winner;
         public readonly List<string> dependencies = new List<string>();
@@ -136,6 +137,7 @@ namespace Rycia.PackageExporter
                 if (included && cache != null) return "Shader cache override";
                 if (Conflict) return "Excluded • required dependency";
                 if (!included) return winner != null && !winner.rule.IsExplicit ? "Pattern exclusion" : "Excluded";
+                if (repacked) return "Force Repack";
                 if (winner == null) return "Dependency";
                 if (winner.rule.IsFolder) return "Included by folder";
                 return winner.rule.IsExplicit ? "Explicitly included" : "Included by pattern";
@@ -196,6 +198,9 @@ namespace Rycia.PackageExporter
             var queue = new Queue<string>(roots);
             var linked = new Queue<(string owner, long[] ids)>();
             var visited = new HashSet<string>();
+            var repack = PrefabRepack.Targets(config, result.layout);
+            var selectedForRepack = new HashSet<string>(roots.Where(p => PrefabRepack.IsPrefab(p) &&
+                repack.Any(t => AssetPaths.Under(p, t))));
             while (queue.Count > 0 || linked.Count > 0)
             {
                 string path;
@@ -212,7 +217,15 @@ namespace Rycia.PackageExporter
                     if (!visited.Add(path)) continue;
                     resolver.Progress(path, visited.Count);
                     result.shaders.Inspect(result.assets[path]);
-                    dependencies = resolver.Direct(path);
+                    if (PrefabRepack.IsPrefab(path) && repack.Any(p => AssetPaths.Under(path, p)) &&
+                        !PrefabRepack.KeepVariant(path, selectedForRepack, result.assets[path]))
+                    {
+                        result.layout.repacked.Add(path, null);
+                        result.assets[path].repacked = true;
+                        result.assets[path].notes.Add(PrefabRepack.Hint);
+                        dependencies = DependencyResolver.RepackedPrefab(path, result.layout);
+                    }
+                    else dependencies = resolver.Direct(path);
                 }
                 result.assets[path].brokenMotions.AddRange(dependencies.brokenMotions);
                 foreach (var broken in dependencies.brokenMotions)

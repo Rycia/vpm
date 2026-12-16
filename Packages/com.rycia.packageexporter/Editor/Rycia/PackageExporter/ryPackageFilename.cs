@@ -19,7 +19,7 @@ namespace Rycia.PackageExporter
         {
             var result = new FilenamePreview();
             result.directory = EffectiveDirectory(config.directory, out result.warning);
-            try { result.filename = ResolveName(config.filename, result.directory, date); }
+            try { result.filename = ResolveName(config.filename, result.directory, date, config.subrelease); }
             catch (Exception e) { result.error = e.Message; result.filename = config.filename; }
             return result;
         }
@@ -44,7 +44,7 @@ namespace Rycia.PackageExporter
             }
         }
 
-        public static string ResolveName(string template, string directory, DateTime date)
+        public static string ResolveName(string template, string directory, DateTime date, bool subrelease = false, string existingName = null)
         {
             if (string.IsNullOrWhiteSpace(template)) throw new ArgumentException("Enter a package filename.");
             if (template.EndsWith(".unitypackage", StringComparison.OrdinalIgnoreCase)) template = template.Substring(0, template.Length - 13);
@@ -60,7 +60,7 @@ namespace Rycia.PackageExporter
                 if (token == "version")
                 {
                     preview.Append("<version>");
-                    pattern.Append(versionUsed ? @"v\k<version>" : @"v(?<version>[0-9]+)");
+                    pattern.Append(versionUsed ? @"\k<release>" : @"(?<release>v(?<major>[0-9]+)(?:\.(?<minor>[0-9]+))?)");
                     versionUsed = true;
                 }
                 else
@@ -75,18 +75,32 @@ namespace Rycia.PackageExporter
             preview.Append(end); pattern.Append(Regex.Escape(end)); pattern.Append(@"\.unitypackage$");
             var filename = preview.ToString();
             Validate(filename.Replace("<version>", "v1"));
+            var regex = new Regex(pattern.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+            if (existingName != null)
+            {
+                if (!regex.IsMatch(existingName) || Path.GetFileName(existingName) != existingName)
+                    throw new ArgumentException("Choose an existing build that matches this configuration's filename template.");
+                Validate(Path.GetFileNameWithoutExtension(existingName));
+                return existingName;
+            }
             if (versionUsed)
             {
-                long maximum = 0;
-                var regex = new Regex(pattern.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+                long major = 0, minor = 0;
                 foreach (var file in Directory.EnumerateFiles(directory))
                 {
                     var match = regex.Match(Path.GetFileName(file));
                     if (!match.Success) continue;
-                    if (!long.TryParse(match.Groups["version"].Value, out var number)) throw new ArgumentException("An existing version number is too large.");
-                    maximum = Math.Max(maximum, number);
+                    long part = 0;
+                    if (!long.TryParse(match.Groups["major"].Value, out var number) ||
+                        (match.Groups["minor"].Success && !long.TryParse(match.Groups["minor"].Value, out part)))
+                        throw new ArgumentException("An existing version number is too large.");
+                    if (number > major) { major = number; minor = part; }
+                    else if (number == major) minor = Math.Max(minor, part);
                 }
-                filename = filename.Replace("<version>", "v" + checked(maximum + 1).ToString(CultureInfo.InvariantCulture));
+                var release = subrelease
+                    ? Math.Max(major, 1).ToString(CultureInfo.InvariantCulture) + "." + checked(minor + 1).ToString(CultureInfo.InvariantCulture)
+                    : checked(major + 1).ToString(CultureInfo.InvariantCulture);
+                filename = filename.Replace("<version>", "v" + release);
             }
             Validate(filename);
             return filename + ".unitypackage";

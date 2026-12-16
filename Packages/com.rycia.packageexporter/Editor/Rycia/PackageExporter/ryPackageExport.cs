@@ -14,9 +14,21 @@ namespace Rycia.PackageExporter
         {
             return "Rycia.PackageExporter.Last." + Application.dataPath + "." + config.id;
         }
-        public static string Export(PackageConfiguration config, Evaluation evaluation, string bulkDirectory = null, bool allowWarnings = false,
-            Action<string, float> progress = null)
+        internal static FilenamePreview ExistingBuild(PackageConfiguration config, string path)
         {
+            if (!File.Exists(path) || !path.EndsWith(".unitypackage", StringComparison.OrdinalIgnoreCase))
+                throw new IOException("The selected build is missing. Choose an existing .unitypackage file.");
+            var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+            var name = PackageFilename.ResolveName(config.filename, directory, DateTime.Now, existingName: Path.GetFileName(path));
+            var stem = Path.Combine(directory, Path.GetFileNameWithoutExtension(name));
+            if (!config.exportDependencies && (File.Exists(stem + DependencyReport.TextSuffix) || File.Exists(stem + DependencyReport.RepoSuffix)))
+                throw new IOException("This build has companion files. Enable the dependency guide in Dependency View or move the old companions first so the checksum won't be stale.");
+            return new FilenamePreview { directory = directory, filename = name };
+        }
+        public static string Export(PackageConfiguration config, Evaluation evaluation, string bulkDirectory = null, bool allowWarnings = false,
+            Action<string, float> progress = null, string replacePath = null)
+        {
+            if (replacePath != null && bulkDirectory != null) throw new ArgumentException("Re-export only supports one destination.");
             if (evaluation.layout.errors.Count > 0) throw new InvalidOperationException(evaluation.layout.errors[0]);
             if (evaluation.Invalid) throw new InvalidOperationException("Fix invalid rules and missing rule references before exporting.");
             var paths = evaluation.ExportPaths;
@@ -45,13 +57,13 @@ namespace Rycia.PackageExporter
                 if (!allowWarnings && (Application.isBatchMode || !EditorUtility.DisplayDialog("Review export dependencies", message, "Export anyway", "Review")))
                     throw new OperationCanceledException("Export stopped for dependency review.");
             }
-            var preview = PackageFilename.Resolve(config, DateTime.Now);
+            var preview = replacePath == null ? PackageFilename.Resolve(config, DateTime.Now) : ExistingBuild(config, replacePath);
             if (preview.error != null) throw new InvalidOperationException(preview.error);
             try { VerifyWritable(preview.directory); }
-            catch (Exception e)
+            catch (Exception e) when (replacePath == null)
             {
                 if (SamePath(preview.directory, Application.dataPath)) throw new IOException("The Assets fallback directory is not writable: " + e.Message, e);
-                var fallback = new PackageConfiguration { filename = config.filename, directory = "" };
+                var fallback = new PackageConfiguration { filename = config.filename, subrelease = config.subrelease, directory = "" };
                 preview = PackageFilename.Resolve(fallback, DateTime.Now);
                 if (preview.error != null) throw new InvalidOperationException(preview.error);
                 preview.warning = "Using Assets because the configured export directory is not writable: " + e.Message;
@@ -66,17 +78,18 @@ namespace Rycia.PackageExporter
                 if (SamePath(copyPath, preview.FullPath)) copyPath = null;
                 else if (File.Exists(copyPath)) throw new IOException("Bulk destination already exists; nothing was overwritten: " + copyPath);
             }
-            if (File.Exists(preview.FullPath)) throw new IOException("Export already exists; nothing was overwritten: " + preview.FullPath);
+            if (replacePath == null && File.Exists(preview.FullPath)) throw new IOException("Export already exists; nothing was overwritten: " + preview.FullPath);
             DependencyReport report = null;
             var setup = config.embedInstaller ? new DependencyReport(config, evaluation, preview.filename) : null;
             if (setup != null) CommissionSetup.Validate(setup);
             if (config.exportDependencies)
             {
                 report = setup ?? new DependencyReport(config, evaluation, preview.filename);
-                report.CheckDestination(preview.directory);
+                if (replacePath == null) report.CheckDestination(preview.directory);
+                else if (report.Invalid) throw new InvalidOperationException("Check dependency names and source links in Dependency View before exporting.");
                 if (copyPath != null) report.CheckDestination(Path.GetDirectoryName(copyPath));
             }
-            // Export into a unique staging directory outside Assets. Move/Copy never overwrite, even if a collision appears after preflight.
+            // Finish validation, setup and checksums before publishing or replacing any files.
             var staging = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp", "RyciaPackageExporter", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
             var temporary = Path.Combine(staging, preview.filename);
@@ -89,12 +102,18 @@ namespace Rycia.PackageExporter
                     if (!File.Exists(temporary) || new FileInfo(temporary).Length == 0) throw new IOException("Unity did not produce a package.");
                 }
                 progress?.Invoke("Checking contents of " + preview.filename, .6f);
+                foreach (var path in evaluation.layout.repacked.Keys.ToArray())
+                {
+                    progress?.Invoke("Repacking " + Path.GetFileName(path), .65f);
+                    evaluation.layout.repacked[path] = PrefabRepack.Build(path, evaluation);
+                }
                 var verified = PackageArchive.Prepare(temporary, paths, out var removed, evaluation.layout);
                 if (removed > 0) Debug.LogWarning(Prefix + "Removed " + removed + " unexpected Unity archive entries; only the resolved asset set will be published.");
                 progress?.Invoke("Saving " + preview.filename, .8f);
                 if (setup != null) verified = CommissionSetup.Wrap(verified, temporary + ".setup", setup, evaluation);
                 report?.Write(staging, verified);
-                PublishSet(verified, staging, preview.FullPath, report);
+                if (replacePath == null) PublishSet(verified, staging, preview.FullPath, report);
+                else ReplaceSet(verified, staging, preview.FullPath, report);
                 EditorPrefs.SetString(HistoryKey(config), preview.FullPath);
                 Debug.Log(Prefix + Path.GetFileNameWithoutExtension(preview.filename) + " exported to \"" + preview.FullPath + "\".");
                 if (copyPath != null)
@@ -118,6 +137,58 @@ namespace Rycia.PackageExporter
                 if (Directory.Exists(staging)) Directory.Delete(staging);
             }
         }
+        internal static void ReplaceSet(string archive, string staging, string destination, DependencyReport report)
+        {
+            // Each replacement is atomic on its destination volume. Keep the previous
+            // companions until the archive itself has been replaced successfully.
+            var directory = Path.GetDirectoryName(destination);
+            var changes = new Stack<(string path, string backup)>();
+            void Replace(string source, string path, bool required)
+            {
+                var temp = Path.Combine(directory, ".rycia-rebuild-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    File.Copy(source, temp);
+                    if (!required && !File.Exists(path))
+                    {
+                        File.Move(temp, path);
+                        changes.Push((path, null));
+                    }
+                    else
+                    {
+                        var backup = temp + ".bak";
+                        File.Replace(temp, path, backup);
+                        changes.Push((path, backup));
+                    }
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
+            }
+            try
+            {
+                if (report != null)
+                    foreach (var name in new[] { report.GuideName, report.RepositoriesName })
+                        Replace(Path.Combine(staging, name), Path.Combine(directory, name), false);
+                Replace(archive, destination, true);
+            }
+            catch
+            {
+                foreach (var change in changes)
+                {
+                    try
+                    {
+                        if (change.backup == null) File.Delete(change.path);
+                        else File.Replace(change.backup, change.path, null);
+                    }
+                    catch (Exception e) { Debug.LogError(Prefix + "Could not restore " + change.path + ". Backup: " + change.backup + ". " + e.Message); }
+                }
+                throw;
+            }
+            foreach (var change in changes)
+                if (change.backup != null)
+                    try { File.Delete(change.backup); }
+                    catch (Exception e) { Debug.LogWarning(Prefix + "Previous build backup retained at " + change.backup + ". " + e.Message); }
+        }
+
         private static void PublishSet(string archive, string staging, string destination, DependencyReport report)
         {
             if (report == null) { Publish(archive, destination); return; }
@@ -166,10 +237,11 @@ namespace Rycia.PackageExporter
             return string.Equals(Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar),
                 Application.platform == RuntimePlatform.WindowsEditor ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
         }
-        public static void Run(IEnumerable<PackageConfiguration> configurations, DependencyResolver resolver, string bulkDirectory = null)
+        public static void Run(IEnumerable<PackageConfiguration> configurations, DependencyResolver resolver, string bulkDirectory = null, string replacePath = null)
         {
             int succeeded = 0, failed = 0;
             var list = configurations.ToArray();
+            if (replacePath != null && list.Length != 1) throw new ArgumentException("Choose one package to re-export.");
             try
             {
                 // Rebuild immediately before export, rather than trusting an older tree preview.
@@ -181,7 +253,7 @@ namespace Rycia.PackageExporter
                         var evaluation = RuleEvaluator.Evaluate(config, resolver);
                         EditorUtility.ClearProgressBar();
                         var index = succeeded + failed;
-                        Export(config, evaluation, bulkDirectory, progress: (message, fraction) =>
+                        Export(config, evaluation, bulkDirectory, replacePath: replacePath, progress: (message, fraction) =>
                         {
                             if (!Application.isBatchMode)
                                 EditorUtility.DisplayProgressBar("Rycia's Package Exporter • " + (index + 1) + " of " + list.Length,
