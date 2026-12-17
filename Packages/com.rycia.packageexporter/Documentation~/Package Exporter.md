@@ -136,10 +136,10 @@ The guide includes a SHA-256 checksum of the finished .unitypackage, including s
 
 **Installation > Embed Automatic Dependency Installation** starts off for each configuration. You can turn it on without saving a separate guide. Select required packages under **Dependency View**.
 
-1. Check the required packages and their public HTTPS VPM listings. Optional entries stay out. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
+1. Check the required packages and their public HTTPS VPM listings. Checked optional VPM packages appear in the importer, selected by default. The recipient can untick extras before approving downloads. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
 2. Export and test in a clean VRChat SDK project using the recipient's Unity version. Send the single .unitypackage. It contains the generated editor script and a verified copy of the content. It does not bundle third-party packages.
 3. Tell the recipient to **import both files** and choose a Poiyomi edition if prompted. Review the signing notice, names, versions and sources in the scrollable grid. Package downloads wait for **Yes, install these dependencies**. For manual installation, choose **Copy package list and sources**, then **No, I'll install them myself**.
-4. If a request fails, use **Retry** for that package. Unsigned setups can also **Proceed anyways** to skip it. Missing dependencies can break the imported content. To try again, go to the top bar under **Rycia > Package Importer > Run (package name)**.
+4. If a request fails, use **Retry** for that package. Setup stops if a selected download or verification fails. Manual items are reported separately. To try again, go to the top bar under **Rycia > Package Importer > Run (package name)**.
 5. Review the contents in Unity. **Remove setup** removes the importer and its packed copy. **Keep setup** retains the menu entry. Both choices leave installed packages and imported content in place.
 
 On Windows, newly exported installers temporarily pause Unity's Directory Monitoring after approval to reduce the risk of a freeze during package resolution. The importer restores the previous setting after content import, cancellation or an error. If monitoring is already off, it stays off. If Unity is forcibly closed, reopen the project with the importer still present so it can resume and restore the setting. Re-export older packages to include this safeguard.
@@ -163,9 +163,13 @@ The importer follows required VPM packages through their own dependencies, even 
 
 Setup requires internet access and a working VRChat SDK project. It keeps installed versions at or above the minimum. Update an older installed version first. For missing packages, unsigned setup prefers the newest stable version that meets the minimum. If the exported version is a beta and no stable version has caught up, it uses the latest eligible beta.
 
-The importer deliberately treats declared ranges as minimums. It can select AudioLink 3.1.2 for a `2.x.x` declaration. This may exceed the publisher's supported range. Check newer major versions and Unity compatibility warnings before distributing. To skip a package even when another listing requests it, expand its row in Dependency View and mark it **Optional**. Checked unused packages are already optional. Package managers may request skipped dependencies again during a later update.
+The importer deliberately treats declared ranges as minimums. It can select AudioLink 3.1.2 for a `2.x.x` declaration. This may exceed the publisher's supported range. Check newer major versions and Unity compatibility warnings before distributing. Optional means the recipient can deselect a recommendation. If another selected package requires it, the review grid includes it as a dependency. Untick a package in Dependency View to omit it. If an omitted package is required and missing, setup stops and explains what to install.
 
-Setup skips FinalIK Stub when it detects FinalIK. Poiyomi Pro requires the publisher's own sign-in and download. Choosing Toon does not convert Pro materials.
+Setup skips FinalIK Stub when it detects FinalIK. For Pro, sign in and download the shaders through **Poi > Package Manager**. The importer remains open without blocking that window. Continue becomes available after Unity loads the Pro shader. Setup also checks the installed file list when available. A downloader alone cannot pass verification.
+
+If you change your mind, cancel the active download and choose **Nevermind, I'll download Poiyomi Toon**. Review Toon and its dependencies. The importer stages them before moving the unfinished Pro downloader to a backup in Library and updating the VPM manifest. This option only applies when setup added the downloader, the creator allows Toon and no other package requires Pro. Choosing Toon does not convert Pro materials.
+
+Before importing content and again before reporting success, setup checks the installation against Unity's registered packages and their package.json files. The final screen lists verified versions. Update the exporter and re-export to include these checks in existing distributions.
 
 ### Inspect the files before importing
 

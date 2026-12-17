@@ -45,12 +45,12 @@ namespace Rycia.PackageExporter
         internal static void Pin(JObject recipe, Func<string, JObject> catalog, Func<string, string> digest)
         {
             var pins = (JObject)recipe["pins"];
-            var optional = new HashSet<string>(recipe["optional"].Values<string>(), StringComparer.OrdinalIgnoreCase);
+            var omitted = new HashSet<string>((recipe["omitted"] ?? recipe["optional"] ?? new JArray()).Values<string>(), StringComparer.OrdinalIgnoreCase);
             var catalogs = new Dictionary<string, JObject>();
             int count = 0;
             void Visit(string id, string parent, string range)
             {
-                if (optional.Contains(id) || id == "com.vrcfury.temp") return;
+                if (omitted.Contains(id) || id == "com.vrcfury.temp") return;
                 var pin = pins[id] as JObject;
                 if (pin == null) pins[id] = pin = new JObject();
                 var floor = RyciaPackageSigningPolicy.Minimum(range);
@@ -92,7 +92,9 @@ namespace Rycia.PackageExporter
                     if (map != null)
                         foreach (var dep in map.Properties()) Visit(dep.Name, url, (string)dep.Value);
             }
-            foreach (var id in recipe["roots"].Values<string>())
+            foreach (var id in recipe["roots"].Values<string>()
+                .Concat((recipe["extras"] ?? new JArray()).Values<string>())
+                .Concat((recipe["indirect"] ?? new JArray()).Values<string>()))
             {
                 Visit(id, null, null);
                 if (id == "com.poiyomi.pro" && !(bool)recipe["proOnly"]) Visit("com.poiyomi.toon", null, null);

@@ -117,17 +117,19 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
         EditorApplication.update -= Resume;
         if (busy) return;
-        if (Stage != "resolve" && Stage != "import") RestoreMonitoring();
+        if (Stage != "resolve" && Stage != "import" && Stage != "poi") RestoreMonitoring();
         if (Stage == "paused" || Stage == "done") return;
         if (!ReadRecipe()) { RestoreMonitoring(); return; }
         if (Stage == "new") Run();
         else if (Stage == "resolve") Resolve();
+        else if (Stage == "poi") WaitForPro();
         else if (Stage == "import") Finish();
     }
 
     [MenuItem(Menu)]
     private static async void Run()
     {
+        if (Stage == "poi") { ScheduleResume(); return; }
         if (busy || Stage == "resolve" || Stage == "import" || EditorApplication.isPlayingOrWillChangePlaymode || !ReadRecipe()) return;
         busy = true;
         Stage = "paused";
@@ -140,26 +142,36 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             using (var sha = SHA256.Create())
                 if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content validation failed! Import a fresh copy.");
             EditorUtility.ClearProgressBar();
-            Installed.Clear();
-            foreach (var package in UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages())
-            {
-                var path = Path.Combine(package.resolvedPath, "package.json");
-                if (File.Exists(path)) Installed[package.name] = JObject.Parse(File.ReadAllText(path));
-            }
+            LoadInstalled();
             if (!Installed.ContainsKey("com.vrchat.base")) throw new IOException("Open a VRChat SDK project first.");
             var roots = Recipe["roots"].Values<string>().ToList();
+            var extras = Recipe["extras"].Values<string>().ToDictionary(id => id, id => true);
+            if (extras.Count > 0)
+            {
+                var prompt = new Question {
+                    message = "Choose optional packages. Checked items will be verified along with required packages. An unchecked item may still be needed by another package.",
+                    choices = extras, buttons = new[] { "Review installation", "Cancel" }
+                };
+                if (ShowQuestion(prompt) != 0) return;
+                roots.AddRange(extras.Where(p => p.Value).Select(p => p.Key));
+            }
+            roots.AddRange(Recipe["indirect"].Values<string>().Where(IsPoi));
             var finalIK = HasFinalIK();
             roots.RemoveAll(id => finalIK && Stub(id + " " + Pins[id]["name"]));
             var manual = Recipe["manual"].Where(m => !Installed.ContainsKey((string)m["id"] ?? "") &&
-                !(finalIK && Stub((string)m["name"]))).Select(m => (m["name"] + " " + m["version"] + " " + m["source"]).Trim()).ToArray();
+                !(finalIK && Stub((string)m["name"]))).Select(m => ((bool?)m["optional"] == true ? "Optional: " : "") + (m["name"] + " " + m["version"] + " " + m["source"]).Trim()).ToArray();
             if (manual.Length > 0 && Ask("Install these separately before continuing.\n\n" +
-                string.Join("\n", manual) + "\n\n" + Restart, "Already Installed", "Later") != 0) return;
+                string.Join("\n", manual) + "\n\n" + Restart, "Continue with manual items", "Later") != 0) return;
             if (!ChooseShader(roots)) return;
             using (var plan = new Plan(finalIK))
             {
                 foreach (var id in Recipe["manual"].Select(m => (string)m["id"]).Where(id => !string.IsNullOrEmpty(id) && Installed.ContainsKey(id)))
                     await plan.Require(id, null, null);
+                foreach (var item in manual) plan.Manual(item);
                 foreach (var id in roots) await plan.Require(id, null, null);
+                foreach (var id in Recipe["indirect"].Values<string>())
+                    if (!IsPoi(id) && !(id == "com.poiyomi.thryeditor" && roots.Contains(Pro)))
+                        await plan.Require(id, null, null);
                 EditorUtility.ClearProgressBar();
                 if (!Review(plan, false)) return;
                 while (await plan.FetchApproved())
@@ -185,6 +197,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         public string message;
         public string[] buttons;
         public string[][] rows;
+        public Dictionary<string, bool> choices;
         public int answer = -1;
     }
     private Question question;
@@ -242,6 +255,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         var height = 88f + heading.CalcHeight(new GUIContent(Title), textWidth)
             + paragraph.CalcHeight(new GUIContent(question.message), textWidth);
         if (question.rows != null || Stage == "paused") height += 68f;
+        if (question.choices != null) height += 50f * question.choices.Count;
         if (rows != null)
         {
             height += 158f;
@@ -254,6 +268,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
 
     private void OnGUI()
     {
+        if (waitingForPro) { DrawPro(); return; }
         if (question == null) { Close(); return; }
         if (!fitted) FitQuestion();
         using (new EditorGUILayout.VerticalScope(EditorStyles.inspectorDefaultMargins))
@@ -266,6 +281,14 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             GUILayout.Space(5);
             GUILayout.Label(question.message, paragraph);
             GUILayout.Space(8);
+            if (question.choices != null)
+                foreach (var id in question.choices.Keys.ToArray())
+                {
+                    var pin = Pins[id];
+                    question.choices[id] = EditorGUILayout.ToggleLeft(new GUIContent(
+                        ((string)pin["name"] ?? id) + "  " + pin["version"], id + "\n" + pin["url"]), question.choices[id]);
+                    EditorGUILayout.LabelField(id, EditorStyles.miniLabel);
+                }
             if (question.rows?.Length > 0)
             {
                 var width = position.width - 68f;
@@ -317,7 +340,13 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     {
         RestoreMonitoring();
         Stage = "paused";
-        if (Ask(reason + "\n\n" + Restart, "Retry", "Close") == 0) EditorApplication.delayCall += Run;
+        if (Ask(reason + "\n\n" + Restart, "Retry", "Close") == 0) EditorApplication.update += RetrySetup;
+    }
+
+    private static void RetrySetup()
+    {
+        EditorApplication.update -= RetrySetup;
+        Run();
     }
 
     private static bool Stub(string name) => Regex.IsMatch(name, @"final[\W_]*ik.*stub|stub.*final[\W_]*ik", RegexOptions.IgnoreCase);
@@ -467,9 +496,10 @@ internal static class RyciaPackageSigningPolicy
         private readonly Dictionary<string, HashSet<string>> parents = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         private readonly JObject locked;
         private readonly bool finalIK;
-        private readonly HashSet<string> optional = new HashSet<string>(Recipe["optional"].Values<string>(), StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> omitted = new HashSet<string>(Recipe["omitted"].Values<string>(), StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> skipped = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> warnings = new HashSet<string>();
+        public void Manual(string item) => skipped["Manual: " + item] = "not verified";
         public string Notes()
         {
             var lines = warnings.Concat(skipped.Select(p => "Skipped " + p.Key + " - " + p.Value)).ToArray();
@@ -506,10 +536,11 @@ internal static class RyciaPackageSigningPolicy
 
         private bool Retry(string id, Exception error)
         {
-            if (Signed)
+            // Only an explicitly manual item can be left for the recipient to handle.
+            if (Signed || IsPoi(id) || parents.ContainsKey(id) || !Recipe["manual"].Any(m => (string)m["id"] == id))
             {
                 if (Ask("Installation stopped for " + id + ".\n\n" + error.Message +
-                    "\n\nA signed install cannot skip a failed check.", "Retry", "Cancel") == 0) return true;
+                    "\n\nSetup cannot mark a selected package as installed until this check passes.", "Retry", "Cancel") == 0) return true;
                 throw new OperationCanceledException();
             }
             var choice = Ask("Could not prepare " + id + ".\n\n" + error.Message +
@@ -530,11 +561,8 @@ internal static class RyciaPackageSigningPolicy
             if (!ValidId(id)) throw new IOException("Invalid package ID: " + id);
             var pin = Pins[id];
             if (skipped.ContainsKey(id) || (finalIK && Stub(id + " " + pin?["name"]))) return;
-            if (optional.Contains(id))
-            {
-                if (!Installed.ContainsKey(id)) skipped[id] = "marked optional or omitted by the package creator";
-                return;
-            }
+            if (omitted.Contains(id) && !Installed.ContainsKey(id))
+                throw new IOException("A required package depends on " + id + ", which the creator omitted. Install it separately and retry.");
             var url = (string)pin?["url"] ?? (IsPoi(id) ? (string)Recipe["poiyomi"] :
                 id == "com.llealloo.audiolink" ? (string)Recipe["curated"] :
                 id.StartsWith("com.vrchat.", StringComparison.Ordinal) ? (string)Recipe["official"] : parent);
@@ -601,11 +629,11 @@ internal static class RyciaPackageSigningPolicy
             if (Installed.TryGetValue(id, out var existing))
             {
                 chosen = (string)existing["version"];
-                if (Compare(chosen, floor) < 0)
+                if (Compare(chosen, floor) < 0 && id != Pro)
                     throw new IOException("Update " + id + " first. Installed: " + chosen + ". Minimum: " + floor);
                 var children = Requirements(id, existing);
                 // Mark visited before descending, including when the package was already installed.
-                checkedVersions.Add(id, chosen);
+                checkedVersions.Add(id, id == Pro && Compare(chosen, floor) < 0 ? floor : chosen);
                 await Follow(id, children, url);
                 return;
             }
@@ -735,7 +763,7 @@ internal static class RyciaPackageSigningPolicy
             }
         }
 
-        public void Commit(List<string> roots)
+        public void Commit(List<string> roots, bool switchToToon = false)
         {
             if (planned.Count != additions.Count) throw new InvalidOperationException("Review all packages before installation.");
             const string file = "Packages/vpm-manifest.json";
@@ -743,6 +771,22 @@ internal static class RyciaPackageSigningPolicy
             var json = existing ? JObject.Parse(File.ReadAllText(file)) : new JObject();
             if (json["dependencies"] == null) json["dependencies"] = new JObject();
             if (json["locked"] == null) json["locked"] = new JObject();
+            var expected = switchToToon ? Expected() : new JObject();
+            const string proPath = "Packages/" + Pro;
+            string backup = null;
+            if (switchToToon)
+            {
+                if (!additions.ContainsKey(Toon) || checkedVersions.ContainsKey(Pro) || !CanSwitch() ||
+                    (File.GetAttributes(proPath) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Cannot safely replace this Poiyomi installation.");
+                foreach (var other in ((JObject)json["locked"]).Properties())
+                    if (other.Name != Pro && other.Value["dependencies"]?[Pro] != null)
+                        throw new IOException(other.Name + " requires Poiyomi Pro. Cannot switch to Toon.");
+                ((JObject)json["locked"]).Remove(Pro);
+                ((JObject)json["dependencies"]).Remove(Pro);
+                expected.Remove(Pro);
+                backup = Path.Combine("Library", "Rycia-Pro-backup-" + Guid.NewGuid().ToString("N"));
+            }
             foreach (var pair in additions)
             {
                 if (json["locked"][pair.Key] != null && (string)json["locked"][pair.Key]["version"] != (string)pair.Value["version"])
@@ -755,13 +799,20 @@ internal static class RyciaPackageSigningPolicy
             // Save only the repositories actually consulted, beside the project manifest
             // directory. Nothing is registered in the user's global package manager.
             var list = "Rycia-" + Token + ".alcomrepositories";
-            EditorPrefs.SetString(Key + ".skipped", skipped.Count == 0 ? "" : Notes());
-            EditorPrefs.SetString(Key + ".versions", JObject.FromObject(checkedVersions).ToString());
-            if (additions.Count == 0) return;
+            foreach (var pair in checkedVersions) expected[pair.Key] = pair.Value;
+            void SavePlan()
+            {
+                if (!switchToToon) EditorPrefs.SetString(Key + ".skipped", skipped.Count == 0 ? "" : Notes());
+                EditorPrefs.SetString(Key + ".versions", expected.ToString());
+                if (additions.ContainsKey(Pro)) EditorPrefs.SetBool(Key + ".addedPro", true);
+                if (switchToToon) EditorPrefs.DeleteKey(Key + ".addedPro");
+            }
+            if (additions.Count == 0) { SavePlan(); return; }
             var moved = new List<string>();
             EditorApplication.LockReloadAssemblies();
             try
             {
+                if (backup != null) Directory.Move(proPath, backup);
                 foreach (var id in additions.Keys)
                 {
                     Directory.Move(Path.Combine(temp, id), "Packages/" + id);
@@ -772,13 +823,263 @@ internal static class RyciaPackageSigningPolicy
             }
             catch
             {
+                if (backup != null && Directory.Exists(backup) && !Directory.Exists(proPath)) Directory.Move(backup, proPath);
                 foreach (var id in moved) Directory.Move("Packages/" + id, Path.Combine(temp, id));
                 throw;
             }
             finally { EditorApplication.UnlockReloadAssemblies(); }
+            SavePlan();
             var sources = catalogs.Keys.Concat(planned.Values.Select(v => v.listing)).Distinct().OrderBy(s => s).ToArray();
-            if (sources.Length > 0 && !File.Exists(list))
-                File.WriteAllLines(list, sources, new UTF8Encoding(false));
+            if (sources.Length > 0)
+            {
+                var previous = File.Exists(list) ? File.ReadAllLines(list) : Array.Empty<string>();
+                File.WriteAllLines(list, previous.Union(sources), new UTF8Encoding(false));
+            }
+        }
+    }
+
+    private static void LoadInstalled()
+    {
+        Installed.Clear();
+        foreach (var package in UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages())
+        {
+            var path = Path.Combine(package.resolvedPath, "package.json");
+            if (File.Exists(path)) Installed[package.name] = JObject.Parse(File.ReadAllText(path));
+        }
+    }
+
+    private static JObject Expected()
+    {
+        if (!EditorPrefs.HasKey(Key + ".versions"))
+            throw new IOException("The installation checklist is missing. Retry to review the packages again.");
+        return JObject.Parse(EditorPrefs.GetString(Key + ".versions"));
+    }
+
+    private static void VerifyPackages(IEnumerable<UnityEditor.PackageManager.PackageInfo> packages, JObject expected)
+    {
+        var registered = packages.ToDictionary(p => p.name);
+        var failures = new List<string>();
+        // Some indirect dependencies use their parent's listing or a registry instead
+        // of a standalone VPM URL. Verify those even if the local parent's metadata changed.
+        foreach (var id in Recipe["verifyOnly"].Values<string>())
+            if (expected[id] == null && !(id == "com.poiyomi.thryeditor" && expected[Pro] != null) &&
+                !(Stub(id + " " + Pins[id]?["name"]) && HasFinalIK()))
+                expected[id] = Minimum((string)Pins[id]?["version"]);
+        foreach (var pair in expected.Properties())
+        {
+            var id = pair.Name;
+            if (!registered.TryGetValue(id, out var package) || package.errors?.Length > 0)
+            {
+                failures.Add(id + " - missing or reported errors in Unity Package Manager");
+                continue;
+            }
+            var path = Path.Combine(package.resolvedPath, "package.json");
+            var manifest = File.Exists(path) ? JObject.Parse(File.ReadAllText(path)) : null;
+            if ((string)manifest?["name"] != id || (string)manifest?["version"] != package.version ||
+                (id != Pro && Compare(package.version, (string)pair.Value) < 0))
+                failures.Add(id + " - expected " + pair.Value + " or newer. Check package.json and Unity registration.");
+            else if (id != Pro || Compare(package.version, (string)pair.Value) >= 0)
+            {
+                pair.Value = package.version;
+                if (manifest["vpmDependencies"] is JObject dependencies)
+                    foreach (var dep in dependencies.Properties())
+                    {
+                        if (dep.Name == "com.vrcfury.temp" || (Stub(dep.Name) && HasFinalIK())) continue;
+                        var floor = Minimum((string)dep.Value);
+                        if (!registered.TryGetValue(dep.Name, out var child) || child.errors?.Length > 0 ||
+                            Compare(child.version, floor) < 0)
+                            failures.Add(id + " requires " + dep.Name + " " + floor + " or newer.");
+                    }
+            }
+        }
+        if (failures.Count > 0) throw new IOException("Package verification failed:\n" + string.Join("\n", failures));
+    }
+
+    // The VPM archive for Pro is a downloader. Its package.json alone does not prove shader installation.
+    private static bool ProReady(string minimum)
+    {
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating || ProBusy()) return false;
+        var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/" + Pro + "/package.json");
+        if (package == null || package.errors?.Length > 0) return false;
+        var versionFile = Path.Combine(package.resolvedPath, ".poi-installed-version");
+        string version = File.Exists(versionFile) ? File.ReadAllText(versionFile).Trim() : package.version;
+        if (Compare(version, minimum) < 0) return false;
+        var shaders = Path.Combine(package.resolvedPath, "_PoiyomiShaders", "Shaders");
+        if (!Directory.Exists(shaders)) return false;
+        foreach (var file in Directory.EnumerateFiles(shaders, "Poiyomi Pro.shader", SearchOption.AllDirectories))
+        {
+            var path = "Packages/" + Pro + file.Substring(package.resolvedPath.Length).Replace('\\', '/');
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+            if (shader != null && shader.name.IndexOf("Poiyomi Pro", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+        }
+        return false;
+    }
+
+    private static void VerifyProFiles()
+    {
+        var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/" + Pro + "/package.json");
+        var index = Path.Combine(package.resolvedPath, ".poi-installed-files");
+        if (!File.Exists(index)) return; // Older and externally managed installations may not supply a receipt.
+        var root = package.resolvedPath.TrimEnd('/', '\\');
+        var actual = new HashSet<string>(Directory.EnumerateFiles(Path.Combine(root, "_PoiyomiShaders"), "*", SearchOption.AllDirectories)
+            .Select(path => path.Substring(root.Length + 1).Replace('\\', '/')), StringComparer.OrdinalIgnoreCase);
+        var missing = File.ReadLines(index).Select(line => line.Trim().Replace('\\', '/'))
+            .Count(line => line.StartsWith("_PoiyomiShaders/", StringComparison.Ordinal) && !actual.Contains(line));
+        if (missing > 0) throw new IOException("Poiyomi Pro is missing " + missing + " files. Reinstall in Poi > Package Manager, then retry.");
+    }
+
+    private static EditorWindow OfficialWindow() => Resources.FindObjectsOfTypeAll<EditorWindow>()
+        .FirstOrDefault(w => w && w.GetType().FullName == "Poiyomi.Pro.PoiyomiPackageManagerWindow");
+
+    private static bool ProBusy()
+    {
+        var window = OfficialWindow();
+        if (!window) return false;
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        return new[] { "busy", "installPending" }.Any(field => window.GetType().GetField(field, flags)?.GetValue(window) is bool active && active);
+    }
+
+    private static bool CanSwitch() => !(bool)Recipe["proOnly"] && EditorPrefs.GetBool(Key + ".addedPro", false) &&
+        !Directory.Exists("Packages/" + Pro + "/_PoiyomiShaders") && !ProBusy() &&
+        !EditorApplication.isCompiling && !EditorApplication.isUpdating;
+
+    [SerializeField] private bool waitingForPro;
+    private bool ready, canSwitch;
+    private double nextCheck;
+    private string proStatus;
+
+    private static void WaitForPro()
+    {
+        try
+        {
+            PauseMonitoring();
+            var window = Resources.FindObjectsOfTypeAll<RyciaPackageImporter___SHORT__>().FirstOrDefault(w => w.waitingForPro);
+            if (!window)
+            {
+                window = CreateInstance<RyciaPackageImporter___SHORT__>();
+                window.waitingForPro = true;
+                window.titleContent = new GUIContent("Rycia's Package Importer");
+                window.minSize = new Vector2(405, 245);
+                window.Show();
+            }
+            window.CheckPro();
+            if (!window.ready) OpenOfficial();
+        }
+        catch (Exception ex) { Error(ex.Message); }
+    }
+
+    private static void OpenOfficial()
+    {
+        var window = OfficialWindow();
+        if (window) window.Focus();
+        else if (!EditorApplication.ExecuteMenuItem("Poi/Package Manager"))
+            Debug.LogWarning("[Rycia's Package Importer] Poiyomi's package manager is not available. Check compilation and retry.");
+    }
+
+    private void OnInspectorUpdate()
+    {
+        if (!waitingForPro || Recipe == null || EditorApplication.timeSinceStartup < nextCheck) return;
+        nextCheck = EditorApplication.timeSinceStartup + 1;
+        CheckPro();
+        Repaint();
+    }
+
+    private void CheckPro()
+    {
+        ready = canSwitch = false;
+        try
+        {
+            var minimum = (string)Expected()[Pro];
+            ready = ProReady(minimum);
+            canSwitch = CanSwitch();
+            proStatus = ready ? "Poiyomi Pro shaders are installed and imported." :
+                "Waiting for Poiyomi Pro " + minimum + " or newer. Sign in with an active subscription and install Pro in Poi > Package Manager. Leave this window open while it downloads.";
+        }
+        catch (Exception ex) { proStatus = ex.Message; }
+    }
+
+    private void OnDestroy()
+    {
+        if (waitingForPro && Stage == "poi") { Stage = "paused"; RestoreMonitoring(); }
+    }
+
+    private void DrawPro()
+    {
+        if (Recipe == null) return;
+        using (new EditorGUILayout.VerticalScope(EditorStyles.inspectorDefaultMargins))
+        {
+            GUILayout.Space(12);
+            GUILayout.Label(Title, EditorStyles.boldLabel);
+            GUILayout.Label(proStatus ?? "Checking Poiyomi Pro...", new GUIStyle(EditorStyles.wordWrappedLabel) { fontSize = 16 });
+            GUILayout.FlexibleSpace();
+            if (ready)
+            {
+                if (GUILayout.Button("Poiyomi Pro verified - continue", GUILayout.Height(30)))
+                {
+                    CheckPro();
+                    if (!ready) return;
+                    waitingForPro = false;
+                    Stage = "resolve";
+                    ScheduleResume();
+                    Close();
+                    GUIUtility.ExitGUI();
+                }
+            }
+            else
+            {
+                if (GUILayout.Button("Open Poiyomi Package Manager", GUILayout.Height(26))) OpenOfficial();
+                if (!(bool)Recipe["proOnly"] && EditorPrefs.GetBool(Key + ".addedPro", false))
+                {
+                    using (new EditorGUI.DisabledScope(!canSwitch))
+                        if (GUILayout.Button("Nevermind, I'll download Poiyomi Toon", GUILayout.Height(28)) && CanSwitch())
+                        {
+                            waitingForPro = false;
+                            Stage = "paused";
+                            Close();
+                            EditorApplication.update += SwitchToToon;
+                            GUIUtility.ExitGUI();
+                        }
+                    if (!canSwitch) GUILayout.Label("Cancel any active Pro download before switching.", EditorStyles.miniLabel);
+                }
+            }
+            if (GUILayout.Button("Finish later", GUILayout.Height(24))) Close();
+            GUILayout.Space(8);
+        }
+    }
+
+    private static async void SwitchToToon()
+    {
+        EditorApplication.update -= SwitchToToon;
+        busy = true;
+        try
+        {
+            if (!CanSwitch()) throw new IOException("Finish or cancel the active Poiyomi download first.");
+            var window = OfficialWindow();
+            if (window) window.Close();
+            LoadInstalled();
+            if (Installed.ContainsKey(Toon)) throw new IOException("Both Poiyomi editions are present. Check Package Manager.");
+            using (var plan = new Plan(HasFinalIK()))
+            {
+                await plan.Require(Toon, null, null);
+                do
+                {
+                    EditorUtility.ClearProgressBar();
+                    if (!Review(plan, false)) return;
+                } while (await plan.FetchApproved());
+                plan.Commit(new List<string> { Toon }, true);
+            }
+            Stage = "resolve";
+            SessionState.EraseBool(Key);
+            ScheduleResume();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Error(ex.Message); }
+        finally
+        {
+            busy = false;
+            EditorUtility.ClearProgressBar();
+            if (Stage == "paused") RestoreMonitoring();
         }
     }
 
@@ -806,17 +1107,15 @@ internal static class RyciaPackageSigningPolicy
                 try
                 {
                     if (request.Error != null) throw new IOException(request.Error.message);
-                    var registered = request.Result.ToDictionary(p => p.name);
-                    foreach (var pair in JObject.Parse(EditorPrefs.GetString(Key + ".versions", "{}")).Properties())
-                        if (!registered.TryGetValue(pair.Name, out var installed) || installed.version != (string)pair.Value || installed.errors?.Length > 0)
-                            throw new IOException("Unity could not register " + pair.Name + ". Check Package Manager.");
-                    if (registered.ContainsKey(Pro) && Recipe["roots"].Values<string>().Any(IsPoi) &&
-                        Ask("Poiyomi Pro requires you to sign in with an active subscription. Sign into Poiyomi Pro in its window to download the latest version before importing your content. You may close it after it's fully installed.\n\n" + Restart, "Poiyomi Pro is Installed", "Later") != 0)
+                    var expected = Expected();
+                    VerifyPackages(request.Result, expected);
+                    if (expected[Pro] != null && !ProReady((string)expected[Pro]))
                     {
-                        RestoreMonitoring();
-                        Stage = "paused";
+                        Stage = "poi";
+                        ScheduleResume();
                         return;
                     }
+                    if (expected[Pro] != null) VerifyProFiles();
                     Import();
                 }
                 catch (Exception e) { Error(e.Message); }
@@ -874,9 +1173,20 @@ internal static class RyciaPackageSigningPolicy
     }
     private static void Finish()
     {
+        string verified;
+        try
+        {
+            var expected = Expected();
+            VerifyPackages(UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages(), expected);
+            if (expected[Pro] != null && !ProReady((string)expected[Pro]))
+                throw new IOException("Poiyomi Pro is missing or incomplete. Finish the official download and retry.");
+            verified = string.Join("\n", expected.Properties().Select(p => p.Name + "  " + p.Value));
+        }
+        catch (Exception e) { Error(e.Message); return; }
         RestoreMonitoring();
         Stage = "done";
         EditorPrefs.DeleteKey(Key + ".versions");
+        EditorPrefs.DeleteKey(Key + ".addedPro");
         if (((JObject)Recipe["assets"]).Properties().Any(p => string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(p.Name))))
         {
             Error("Some content was skipped! Import all dependencies before removing setup, or verify your content uploads without first.");
@@ -886,6 +1196,7 @@ internal static class RyciaPackageSigningPolicy
         var skipped = EditorPrefs.GetString(Key + ".skipped", "");
         var summary = skipped.Length == 0 ? "All dependencies for " + Title + " have been installed." :
             "Imported " + Title + ". Review the following dependencies before using this package.\n" + skipped;
+        if (verified.Length > 0) summary += "\n\nVerified packages\n" + verified;
         if (Ask(summary + "\n\nWould you like to remove the project setup installation script and the .packed copy? " +
             "This cannot be undone.\n\nThis dependency installation script was automatically generated by \"Rycia's Package Exporter\".",
             "Remove Setup", "Keep Setup") != 0) return;

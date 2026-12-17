@@ -32,7 +32,7 @@ namespace Rycia.PackageExporter
 
         public static IEnumerable<string> Problems(DependencyReport report)
         {
-            foreach (var row in report.guideRows.Where(r => r.required))
+            foreach (var row in report.guideRows)
                 if (row.invalid) yield return "Fix the name or public listing for " + row.package.name + " before exporting.";
                 else if (!row.indirect && (Id(row) == null || Source(row) == null))
                     yield return row.package.name + " requires manual installation. To automate it, provide a package ID and a public VPM listing.";
@@ -40,8 +40,8 @@ namespace Rycia.PackageExporter
 
         public static void Validate(DependencyReport report)
         {
-            var required = report.guideRows.Where(r => r.required).ToArray();
-            if (required.Any(r => r.invalid)) throw new InvalidDataException("Fix invalid required dependencies in Dependency View.");
+            var required = report.guideRows.ToArray();
+            if (required.Any(r => r.invalid)) throw new InvalidDataException("Fix invalid selected dependencies in Dependency View.");
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in required)
             {
@@ -49,7 +49,7 @@ namespace Rycia.PackageExporter
                 if (id == null) continue;
                 if (!Regex.IsMatch(id, @"^[a-zA-Z0-9][a-zA-Z0-9_-]*(\.[a-zA-Z0-9_-]+)*$"))
                     throw new InvalidDataException("Invalid VPM package ID: " + id);
-                if (!ids.Add(id)) throw new InvalidDataException("Duplicate required dependency: " + id);
+                if (!ids.Add(id)) throw new InvalidDataException("Duplicate selected dependency: " + id);
             }
         }
 
@@ -61,28 +61,34 @@ namespace Rycia.PackageExporter
             var roots = new JArray();
             var manual = new JArray();
             var inventory = report.rows.ToDictionary(r => r.package.id);
-            // An explicit optional or omitted dependency stays out even if a listing asks for it.
-            var optional = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var row in report.guideRows.Where(r => !r.required).Concat(report.rows.Where(r => r.edit?.choice == DependencyChoice.Omit)))
+            var extras = new JArray();
+            var indirect = new JArray();
+            var verifyOnly = new JArray();
+            var omitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in report.rows.Where(r => r.edit?.choice == DependencyChoice.Omit))
             {
                 var id = Id(row) ?? report.rows.FirstOrDefault(r => string.Equals(r.package.name, row.package.name,
                     StringComparison.OrdinalIgnoreCase))?.package.id;
-                if (!string.IsNullOrEmpty(id)) optional.Add(id);
+                if (!string.IsNullOrEmpty(id)) omitted.Add(id);
             }
             var pending = new Queue<DependencyRow>();
-            // Resolve indirect dependencies through their parents, never as independent installs.
-            foreach (var row in report.guideRows.Where(r => r.required && !r.indirect))
+            // Keep explicit extras separate from omitted rows. Check indirect requirements
+            // even when the recipient's installed parent has a different manifest.
+            foreach (var row in report.guideRows)
             {
                 var id = Id(row);
-                if (id != null && optional.Contains(id)) continue;
+                if (id != null) omitted.Remove(id);
                 if (id != null) pending.Enqueue(row);
                 if (id == null || Source(row) == null)
                 {
-                    manual.Add(new JObject { ["name"] = row.package.name, ["version"] = row.package.version,
+                    if (row.indirect && row.required && id != null) { verifyOnly.Add(id); continue; }
+                    manual.Add(new JObject { ["optional"] = !row.required, ["name"] = row.package.name, ["version"] = row.package.version,
                         ["id"] = id, ["source"] = PackageSources.PublicUrl(row.url) });
                     continue;
                 }
-                roots.Add(id);
+                if (!row.required) extras.Add(id);
+                else if (row.indirect) indirect.Add(id);
+                else roots.Add(id);
             }
             while (pending.Count > 0)
             {
@@ -101,14 +107,14 @@ namespace Rycia.PackageExporter
                 pins[id]["requires"] = dependencies;
                 foreach (var child in dependencies.Properties())
                 {
-                    if (optional.Contains(child.Name) || child.Name == "com.vrcfury.temp") continue;
+                    if (omitted.Contains(child.Name) || child.Name == "com.vrcfury.temp") continue;
                     if (inventory.TryGetValue(child.Name, out var next)) pending.Enqueue(next);
                     else if (pins[child.Name] == null && PackageSources.ListingFallback(child.Name) is string listing)
                         pins[child.Name] = new JObject { ["url"] = listing };
                 }
             }
             return new JObject { ["file"] = report.title + ".unitypackage", ["roots"] = roots, ["pins"] = pins,
-                ["manual"] = manual, ["optional"] = new JArray(optional), ["proOnly"] = report.hasPoiyomiPro && !report.offerToon,
+                ["manual"] = manual, ["extras"] = extras, ["indirect"] = indirect, ["omitted"] = new JArray(omitted), ["verifyOnly"] = verifyOnly, ["proOnly"] = report.hasPoiyomiPro && !report.offerToon,
                 ["official"] = PackageSources.ListingFallback("com.vrchat.base"),
                 ["curated"] = PackageSources.ListingFallback("com.llealloo.audiolink"),
                 ["poiyomi"] = PackageSources.ListingFallback("com.poiyomi.toon") };

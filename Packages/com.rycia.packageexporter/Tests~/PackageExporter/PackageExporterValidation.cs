@@ -112,9 +112,10 @@ namespace Rycia.PackageExporter
         }
         private static void CheckSigning()
         {
-            var plan = JObject.Parse(@"{'roots':['org.test.a'],'optional':['org.test.c'],'pins':{'org.test.a':{'url':'https://example.org/list','version':'1.0.0'}}}");
+            var plan = JObject.Parse(@"{'roots':['org.test.a'],'extras':['org.test.extra'],'omitted':['org.test.c'],'pins':{'org.test.a':{'url':'https://example.org/list','version':'1.0.0'}}}");
             var listing = new JObject { ["packages"] = new JObject() };
-            foreach (var id in new[] { "org.test.a", "org.test.b" })
+            plan["pins"]["org.test.extra"] = new JObject { ["url"] = "https://example.org/list" };
+            foreach (var id in new[] { "org.test.a", "org.test.b", "org.test.extra" })
                 listing["packages"][id] = new JObject { ["versions"] = new JObject { ["1.0.0"] = new JObject {
                     ["name"] = id, ["version"] = "1.0.0", ["url"] = "https://example.org/" + id + ".zip",
                     ["vpmDependencies"] = JObject.Parse(@"{'org.test.a':'1.x.x','org.test.b':'1.0.0','org.test.c':'*'}") } } };
@@ -126,8 +127,8 @@ namespace Rycia.PackageExporter
             foreach (var suffix in new[] { "?token=private", "?file=other?", "??", "#fragment", "?#fragment" })
                 Check(PackageSources.PublicUrl("https://example.org/b.zip" + suffix) == null,
                     "Populated query or fragment remains blocked");
-            Check(plan["pins"].Count() == 2 && (string)plan["pins"]["org.test.b"]["download"]["zipSHA256"] == new string('a', 64),
-                "Signed snapshot follows indirect requirements, handles cycles, skips optional packages and hashes missing checksums");
+            Check(plan["pins"].Count() == 3 && plan["pins"]["org.test.extra"]["download"] != null && (string)plan["pins"]["org.test.b"]["download"]["zipSHA256"] == new string('a', 64),
+                "Signed snapshot follows indirect requirements, handles cycles, pins extras, skips omitted packages and hashes missing checksums");
             var dir = Path.Combine(Output, Guid.NewGuid().ToString("N"));
             var tool = Path.GetFullPath("cosign.exe");
             var envelope = PackageSigning.SignLocal(plan, dir, tool);
@@ -229,7 +230,7 @@ namespace Rycia.PackageExporter
             report = Report();
             Check(report.rows.Any(r => r.package.id == middle && r.indirect && r.selected && !r.required) &&
                 report.rows.Single(r => r.package.id == leaf).requiredBy == "Required by\n• Example Avatar (" + parent + ")" &&
-                CommissionSetup.Recipe(report)["pins"][middle] == null, "Previously optional choices remain optional and shared branches stay active");
+                CommissionSetup.Recipe(report)["extras"].Values<string>().Contains(middle), "Previously optional choices remain optional and shared branches stay active");
             selection.choice = DependencyChoice.Omit;
             report = Report();
             Check(report.rows.Any(r => r.package.id == middle && r.used && !r.selected) &&
@@ -673,8 +674,8 @@ namespace Rycia.PackageExporter
                 "Setup starts off and last export points to the original bulk output");
             var recipe = CommissionSetup.Recipe(new DependencyReport(documented, guideEvaluation, "Commission.unitypackage"));
             Check(recipe["roots"].Count() == 1 && (string)recipe["roots"][0] == "com.rycia.exporter-test" &&
-                recipe["pins"]["com.rycia.exporter-transitive"] == null && recipe["optional"].Any(p => (string)p == "com.rycia.exporter-transitive") &&
-                recipe["manual"].Count() == 1, "Explicitly optional packages stay out of automatic dependency installation");
+                recipe["pins"]["com.rycia.exporter-transitive"] != null && recipe["extras"].Any(p => (string)p == "com.rycia.exporter-transitive") &&
+                recipe["manual"].Count() == 2, "Selected extras have pins, while entries without VPM IDs remain manual");
             var textName = Path.Combine(original, guide.GuideName);
             var repoName = Path.Combine(original, guide.RepositoriesName);
             var content = File.ReadAllText(textName);

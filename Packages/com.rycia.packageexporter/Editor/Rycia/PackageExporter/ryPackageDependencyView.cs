@@ -29,7 +29,7 @@ namespace Rycia.PackageExporter
             var report = display.report;
             if (embed)
             {
-                EditorGUILayout.HelpBox("The importer checks required packages and their dependencies, including those already installed. The recipient reviews missing packages before download. Paid packages may require sign-in.", MessageType.Info);
+                EditorGUILayout.HelpBox("The importer checks required packages and offers checked optional packages. Recipients can deselect extras before reviewing the install. The recipient reviews missing packages before download. Paid packages may require sign-in.", MessageType.Info);
                 foreach (var issue in CommissionSetup.Problems(report)) EditorGUILayout.HelpBox(issue, MessageType.Warning);
             }
             if (save && filename != null)
@@ -53,7 +53,7 @@ namespace Rycia.PackageExporter
                     if (GUILayout.Button(new GUIContent("Reset overrides", "Restore automatic selections and links for this configuration. Undo is available."), EditorStyles.toolbarButton))
                         Change(() => { config.dependencyOverrides.Clear(); display.report = null; }, false);
             }
-            EditorGUILayout.LabelField(embed ? "Expand a used package to check its listing or mark it optional. Optional packages stay out of automatic installation." :
+            EditorGUILayout.LabelField(embed ? "Expand a used package to check its listing or mark it optional. Checked optional packages are offered during installation." :
                 "Tick packages to list them in the guide. Expand a row to inspect or change its source.", EditorStyles.wordWrappedMiniLabel);
             DrawPackageGroup(config, display, report, true);
             DrawPackageGroup(config, display, report, false);
@@ -146,7 +146,7 @@ namespace Rycia.PackageExporter
                 if (filter.Length == 0 && open != expanded)
                     Change(() => { if (used) config.collapseUsed = !open; else config.expandUnused = open; }, false);
                 if (!open) return;
-                if (!used) EditorGUILayout.LabelField("No exported assets or required packages reference these installed packages. Tick one to list it as optional.", EditorStyles.wordWrappedMiniLabel);
+                if (!used) EditorGUILayout.LabelField("No exported assets or required packages reference these installed packages. Tick one to offer it as an optional install.", EditorStyles.wordWrappedMiniLabel);
                 int shown = 0;
                 foreach (var row in rows)
                 {
@@ -187,7 +187,7 @@ namespace Rycia.PackageExporter
                 GUILayout.Label(p.id + "   •   " + p.author, EditorStyles.wordWrappedLabel);
                 if (row.used)
                 {
-                    var optional = EditorGUILayout.ToggleLeft(new GUIContent("Optional", "List this as optional. The importer will skip it even if another package declares it as a dependency."), !row.required);
+                    var optional = EditorGUILayout.ToggleLeft(new GUIContent("Optional", "Offer this package during setup. Recipients can untick it unless another installed package needs it."), !row.required);
                     if (optional == row.required) EditDependency(config, display, row, o =>
                     {
                         o.optional = optional;
