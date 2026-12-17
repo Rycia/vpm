@@ -57,7 +57,7 @@ namespace Rycia.PackageExporter
             if (string.IsNullOrEmpty(file)) return null;
             var result = FileUtil.GetProjectRelativePath(file);
             if (!AssetPaths.Exportable(result) || AssetDatabase.LoadMainAssetAtPath(result) == null)
-                throw new IOException("Choose an imported file in this project's Assets folder.");
+                throw new IOException("Choose an imported file in this project's \"Assets\" folder.");
             return result;
         }
 
@@ -74,7 +74,7 @@ namespace Rycia.PackageExporter
             var updated = Rewrite(yaml, key[0], id => id == key[1] ? Reference(target) : null);
             if (updated == yaml) throw new IOException("The missing reference has changed. Refresh the tree.");
             tx.Text(owner, updated);
-            tx.Commit(config, new[] { path }, "Use " + path + " for missing motion " + key[1] + "?");
+            tx.Commit(config, new[] { path }, "Use " + path + " for missing animation " + key[1] + "?");
         }
 
         private static void Replace(string source, PackageConfiguration config, bool copy)
@@ -108,7 +108,7 @@ namespace Rycia.PackageExporter
             if (copy)
             {
                 if (source.Split('/').Any(ShaderGuard.IsCacheName) || ShaderGuard.IsGeneratedShader(oldMain as Shader))
-                    throw new IOException("Use the publisher's shader package. Generated shaders and shader caches are protected.");
+                    throw new IOException("Use the source's shader package. Generated shaders and shader caches are protected.");
                 if (oldMain is Material)
                 {
                     var material = new ResolvedAsset { path = source };

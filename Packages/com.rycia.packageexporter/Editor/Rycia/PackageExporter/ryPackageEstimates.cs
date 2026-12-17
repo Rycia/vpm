@@ -34,7 +34,7 @@ namespace Rycia.PackageExporter
             public long geometry;
             public int meshes;
             public string Breakdown => "Textures (" + (assets.Count - meshes) + ")   PC " + Bytes(total.pc - geometry) +
-                "   Mobile " + Bytes(total.mobile - geometry) + "\nMesh buffers (" + meshes + ")   " + Bytes(geometry);
+                "   Mobile " + Bytes(total.mobile - geometry) + "\nMesh Buffers (" + meshes + ")   " + Bytes(geometry);
         }
 
         private readonly Evaluation evaluation;
@@ -46,7 +46,7 @@ namespace Rycia.PackageExporter
         private readonly View view;
         public readonly GUIContent Header;
         private const string Hint = "Approximate VRAM from textures and mesh buffers. Each group counts shared resources once. Groups overlap. " +
-            "PC uses Standalone settings, mobile uses Android. Excludes generated avatar changes, shaders and runtime effects.";
+            "PC uses Standalone settings, mobile platforms like Quest or iOS uses Android or iOS. Excludes generated avatar changes, shaders and runtime effects.";
         private static string Bytes(long value) => EditorUtility.FormatBytes(value);
 
         private static Category Classify(string path)
@@ -106,7 +106,7 @@ namespace Rycia.PackageExporter
             }
             packageBytes = estimate;
             Header = new GUIContent(evaluation.ExportPaths.Length + " assets   ~" + EditorUtility.FormatBytes(estimate),
-                "Estimated .unitypackage size from file types and typical compression. Source files with metadata: " +
+                "Estimated \".unitypackage\" size from file types and typical compression. Source files with metadata: " +
                 EditorUtility.FormatBytes(raw) + ". Actual compression and previews vary." + (missing == 0 ? "" : " Unreadable files: " + missing));
         }
 

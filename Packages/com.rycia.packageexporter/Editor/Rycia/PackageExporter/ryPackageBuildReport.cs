@@ -13,7 +13,7 @@ namespace Rycia.PackageExporter
         internal struct Entry { public long bytes; public double percent; }
         internal readonly Dictionary<string, Entry> assets = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         internal string compressed, error;
-        private const string NoReport = "No complete VRChat build report in this editor log. Build an avatar or world, then click Read log.";
+        private const string NoReport = "No complete VRChat build report is in this editor log! Build an avatar or world, then click \"Read log\".";
         private static readonly Regex Row = new Regex(
             @"^\s*(\d+(?:[.,]\d+)?)\s*([kmgt]?i?b|bytes?)\s+(\d+(?:[.,]\d+)?)\s*%\s+((?:Assets|Packages)[\\/].+?)\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));

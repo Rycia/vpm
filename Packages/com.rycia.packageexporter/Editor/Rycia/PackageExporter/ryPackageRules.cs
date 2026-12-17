@@ -50,9 +50,9 @@ namespace Rycia.PackageExporter
                         warnings.Add("Missing reference: " + reference.path);
                         continue;
                     }
-                    if (!AssetPaths.Under(path, "Assets")) { warnings.Add("Rules must target Assets: " + path); continue; }
+                    if (!AssetPaths.Under(path, "Assets")) { warnings.Add("Rules must target Assets: \"" + path + "\""); continue; }
                     if (AssetDatabase.IsValidFolder(path) != rule.IsFolder)
-                    { warnings.Add("Wrong reference type: " + path); continue; }
+                    { warnings.Add("Wrong reference type: \"" + path + "\""); continue; }
                     paths.Add(path);
                 }
                 if (paths.Count == 0) warnings.Add("Add at least one valid " + (rule.IsFolder ? "folder." : "file."));
@@ -63,7 +63,7 @@ namespace Rycia.PackageExporter
                 if (!string.IsNullOrEmpty(rule.scope.guid) || !string.IsNullOrEmpty(rule.scope.path))
                 {
                     if (string.IsNullOrEmpty(scope) || !AssetDatabase.IsValidFolder(scope) || !AssetPaths.Under(scope, "Assets"))
-                    { valid = false; warnings.Add("The scope folder is missing or is outside Assets."); }
+                    { valid = false; warnings.Add("The scope folder is missing or outside \"Assets\"."); }
                 }
                 try
                 {
@@ -84,7 +84,7 @@ namespace Rycia.PackageExporter
                             matchers.Add(s => regex.IsMatch(s));
                         }
                     }
-                    if (matchers.Count == 0) warnings.Add("Enter at least one pattern or extension.");
+                    if (matchers.Count == 0) warnings.Add("Enter at least one file extension or pattern.");
                 }
                 catch (ArgumentException e) { valid = false; warnings.Add("Invalid pattern: " + e.Message); }
             }
@@ -107,7 +107,7 @@ namespace Rycia.PackageExporter
                     folder = Path.GetDirectoryName(folder)?.Replace('\\', '/');
                 }
             }
-            catch (RegexMatchTimeoutException) { valid = false; warnings.Add("Regex took too long. Simplify the expression."); }
+            catch (RegexMatchTimeoutException) { valid = false; warnings.Add("Regex took too long to compute! Simplify the expression."); }
             return false;
         }
     }

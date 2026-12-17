@@ -178,7 +178,7 @@ namespace Rycia.PackageExporter
                         if (!found)
                         {
                             info.brokenMotions.Add(guid + ":" + id);
-                            info.warnings.Add(path + ": missing motion " + id + " in " + target + ". Choose a replacement on the blend tree.");
+                            info.warnings.Add(path + ": missing animation " + id + " in " + target + ". Choose a replacement on the blend tree.");
                             continue;
                         }
                         info.controllerObjects.Add((target, id));

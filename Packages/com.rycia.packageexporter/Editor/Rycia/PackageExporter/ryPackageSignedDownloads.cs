@@ -23,14 +23,14 @@ namespace Rycia.PackageExporter
                     while (!request.IsCompleted)
                     {
                         if (!UnityEngine.Application.isBatchMode && EditorUtility.DisplayCancelableProgressBar(
-                            "Preparing signed install plan", "Checking " + new Uri(url).Host, .75f))
-                            throw new OperationCanceledException("Cancelled signed export.");
+                            "Preparing package signing", "Checking " + new Uri(url).Host, .75f))
+                            throw new OperationCanceledException("Cancelled signed package export.");
                         System.Threading.Thread.Sleep(50);
                     }
                     using (var response = request.GetAwaiter().GetResult())
                     {
                         response.EnsureSuccessStatusCode();
-                        if (response.RequestMessage.RequestUri.Scheme != "https") throw new IOException("Insecure download redirect.");
+                        if (response.RequestMessage.RequestUri.Scheme != "https") throw new IOException("Insecure download redirect!");
                         return response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
                     }
                 }

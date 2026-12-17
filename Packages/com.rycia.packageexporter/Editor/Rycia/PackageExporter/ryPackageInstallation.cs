@@ -32,15 +32,15 @@ namespace Rycia.PackageExporter
         {
             var active = Current();
             if (active == null || Id != expected || active.Id != Id || active.Name != Name)
-                throw new IOException("The VRChat session changed. Verify your account in Installation before signing.");
+                throw new IOException("Your VRChat session has changed. Verify your account in the \"VRChat SDK\" before signing a package.");
         }
         internal static async Task<SigningAccount> Verify(string expected)
         {
-            var active = Current() ?? throw new IOException("Sign in through the VRChat SDK first.");
+            var active = Current() ?? throw new IOException("Sign in through the \"VRChat SDK\" first.");
             active.Check(expected);
             var method = User.GetMethods(BindingFlags.Static | BindingFlags.Public).FirstOrDefault(m =>
                 m.Name == "InitialFetchCurrentUser" && m.GetParameters().Length == 2)
-                ?? throw new IOException("This SDK cannot confirm the current session. Update the VRChat SDK.");
+                ?? throw new IOException("Cannot confirm the current session's SDK version! Update the VRChat SDK and try again.");
             var result = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
             Action<object> ok = c => result.TrySetResult(c);
             Action<object> fail = c => result.TrySetResult(null);
@@ -48,10 +48,10 @@ namespace Rycia.PackageExporter
             method.Invoke(null, new object[] { Delegate.CreateDelegate(type, ok.Target, ok.Method),
                 Delegate.CreateDelegate(type, fail.Target, fail.Method) });
             if (await Task.WhenAny(result.Task, Task.Delay(20000)) != result.Task || result.Task.Result == null)
-                throw new IOException("VRChat could not confirm this login. Check the SDK and retry.");
+                throw new IOException("Could not verify your VRChat account session. Check the SDK and VRChat's status, and try again.");
             var verified = new SigningAccount(Read(result.Task.Result, "Model"));
             verified.Check(expected);
-            if (verified.Name != active.Name) throw new IOException("VRChat display name changed. Verify it again.");
+            if (verified.Name != active.Name) throw new IOException("Your VRChat display name was changed. You'll need to verify it again.");
             return verified;
         }
     }
@@ -71,13 +71,13 @@ namespace Rycia.PackageExporter
         internal static void Validate(string path)
         {
             if (!File.Exists(path) || !string.Equals(DependencyReport.Hash(path), Digest, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Cosign is missing or its SHA-256 does not match the approved release. Reinstall in Installation.");
+                throw new IOException("\"Sigstore Cosign\" is missing or its SHA-256 does not match the approved release. Reinstall in \"Installation.\"");
         }
 
         internal static async void Install()
         {
             if (Busy || !EditorUtility.DisplayDialog("Install Sigstore Cosign",
-                "Download the official Windows x64 Cosign " + Version + " binary from GitHub, verify its SHA-256 and add a local tools package through Unity Package Manager?\n\nThis only affects the current project. Recipients need no extra software.",
+                "Would you like to download the official Sigstore Cosign " + Version + " binary from GitHub, verify its SHA-256 and add a local tools package through Unity Package Manager?\n\nThis only affects the current project and the exporter. The end-user does not need any additional steps or installation. Enabling signing provides extra security to the end-user importing your exported package.",
                 "Install", "Cancel")) return;
             Busy = true;
             Error = null;
@@ -109,9 +109,9 @@ namespace Rycia.PackageExporter
                 if (!File.Exists(Folder + "/.gitignore")) File.WriteAllText(Folder + "/.gitignore", "Tools~/\n");
                 if (!File.Exists(Folder + "/package.json"))
                     File.WriteAllText(Folder + "/package.json", new Newtonsoft.Json.Linq.JObject {
-                        ["name"] = Id, ["displayName"] = "Sigstore Cosign (Rycia local integration)",
+                        ["name"] = Id, ["displayName"] = "Sigstore Cosign",
                         ["version"] = Version, ["documentationUrl"] = Release,
-                        ["description"] = "Optional local Windows signing tool for Rycia's Package Exporter. The binary is from sigstore/cosign."
+                        ["description"] = "Optional local signing tool for Rycia's Package Exporter. The binary is from Sigstore's Cosign."
                     }.ToString());
                 var request = UnityEditor.PackageManager.Client.Add("file:../" + Folder);
                 while (!request.IsCompleted) await Task.Delay(100);
@@ -142,55 +142,55 @@ namespace Rycia.PackageExporter
 
         private void DrawInstallation(PackageConfiguration config, Display display)
         {
-            var embed = EditorGUILayout.ToggleLeft(new GUIContent("Embed Automatic Dependency Installation",
-                "Include the importer and .packed content in one file. The recipient approves required downloads in Unity without VCC or ALCOM."),
+            var embed = EditorGUILayout.ToggleLeft(new GUIContent("Embed Hands-Off Installation",
+                "Puts the unity package content inside a \"*.packed\" file, inside another package. When imported, the user will be guided through dependency installation. This removes room for error on the end-user's side, but obfuscates the package's contents in the \".packed\" content file. Has potential security benefits when signing is enabled."),
                 config.embedInstaller, EditorStyles.boldLabel);
             if (embed != config.embedInstaller) Change(() => { config.embedInstaller = embed; if (display != null) display.report = null; }, false);
             if (!embed) return;
-            EditorGUILayout.LabelField("Use Dependency View to select packages and public listings. Requires a VRChat SDK project.", EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField("Use the \"Dependencies\" tab to select dependent packages and VCC repositories. Requires the VRChat SDK.", EditorStyles.wordWrappedLabel);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 GUILayout.Label("Signing   •   Recommended", EditorStyles.boldLabel);
-                EditorGUILayout.HelpBox("Signing creates an on-device key on first export. It helps recipients detect changes to the avatar, install plan and dependency downloads. Only import the original file from the creator.", MessageType.Info);
+                EditorGUILayout.HelpBox("Signing creates an on-device key which helps recipients detect tampering and impersonation, andprovides a method to verify package integrity. You have the option to sign the package with the key on export, with your logged-in VRChat account, so the end-user can have more confidence that the package comes from you.", MessageType.Info);
                 if (!config.signInstaller)
-                    EditorGUILayout.HelpBox("Recipients will see an unsigned package warning. The importer will use the usual latest-version resolver.", MessageType.Warning);
+                    EditorGUILayout.HelpBox("Recipients will see an \"Unsigned Package\" warning if the package isn't signed, and will be given the option to import anyway.", MessageType.Warning);
                 if (Application.platform != RuntimePlatform.WindowsEditor || !CosignTool.Available || CosignTool.Busy)
                 {
-                    if (config.signInstaller && GUILayout.Button("Disable signing for this package"))
+                    if (config.signInstaller && GUILayout.Button("Disable Signing for this Package"))
                         Change(() => config.signInstaller = false, false);
                     if (Application.platform != RuntimePlatform.WindowsEditor)
                         EditorGUILayout.HelpBox("Creating signatures currently requires the Windows x64 editor.", MessageType.Warning);
                     else using (new EditorGUI.DisabledScope(CosignTool.Busy))
                     {
-                        if (GUILayout.Button(CosignTool.Busy ? "Installing Cosign…" : "Install Sigstore Cosign with Unity Package Manager"))
+                        if (GUILayout.Button(CosignTool.Busy ? "Installing SigstoreCosign…" : "Install Sigstore Cosign with Unity Package Manager"))
                             CosignTool.Install();
                         if (CosignTool.Busy) Repaint();
                     }
-                    if (GUILayout.Button("View official Cosign release")) Application.OpenURL(CosignTool.Release);
+                    if (GUILayout.Button("View the official \"Cosign\" release")) Application.OpenURL(CosignTool.Release);
                     if (CosignTool.Error != null) EditorGUILayout.HelpBox(CosignTool.Error, MessageType.Error);
                     return;
                 }
                 GUILayout.Label("Sigstore Cosign " + CosignTool.Version + "   •   Windows device key", EditorStyles.miniLabel);
-                var sign = EditorGUILayout.ToggleLeft("Sign content and install plan", config.signInstaller, EditorStyles.boldLabel);
+                var sign = EditorGUILayout.ToggleLeft("Sign Content & Installation Plan", config.signInstaller, EditorStyles.boldLabel);
                 if (sign != config.signInstaller) Change(() => config.signInstaller = sign, false);
                 if (!sign) return;
-                EditorGUILayout.LabelField("New downloads use exact versions and SHA-256 hashes approved at export. Compatible installed versions stay in place. Signing runs locally without a public log.", EditorStyles.wordWrappedLabel);
+                EditorGUILayout.LabelField("New downloads use exact versions and SHA-256 hashes approved at export. Compatible installed versions stay in place. Signing runs locally and never reaches the internet.", EditorStyles.wordWrappedLabel);
                 var user = SigningAccount.Current();
                 var bound = !string.IsNullOrEmpty(config.signingAccount);
                 if (user != null)
                 {
-                    EditorGUILayout.LabelField("Active VRChat SDK account", user.Name);
+                    EditorGUILayout.LabelField("Active VRChat Account", user.Name);
                     if (user.Id == config.signingAccount)
-                        EditorGUILayout.HelpBox("You will be signing this package with the VRChat account “" + user.Name + "”. The SDK login is checked again at export.", MessageType.Info);
+                        EditorGUILayout.HelpBox("You will be signing this package with the VRChat account “" + user.Name + "”. The login session will be verified at export.", MessageType.Info);
                     else using (new EditorGUI.DisabledScope(verifying))
                         if (GUILayout.Button(verifying ? "Checking SDK session…" : "Verify and use " + user.Name + " as creator")) BindAccount(config, user);
                 }
-                else EditorGUILayout.LabelField("Sign in through the VRChat SDK to include your display name.", EditorStyles.wordWrappedLabel);
+                else EditorGUILayout.LabelField("Sign in through the VRChat SDK to include your account's username to provide alongside the signing key.", EditorStyles.wordWrappedLabel);
                 if (bound && user?.Id != config.signingAccount)
-                    EditorGUILayout.HelpBox("The selected account is no longer active. Export is blocked until you switch back, verify another account or choose device-only signing.", MessageType.Error);
-                if (bound && GUILayout.Button("Use device key without a VRChat name")) Change(() => config.signingAccount = "", false);
+                    EditorGUILayout.HelpBox("Your VRChat account session is no longer valid! Package exporting is blocked until you are logged into a valid session through the VRChat SDK, or choose device-only signing to sign a package without your VRChat account name.", MessageType.Error);
+                if (bound && GUILayout.Button("Sign Without a VRChat Account")) Change(() => config.signingAccount = "", false);
                 if (verificationError != null) EditorGUILayout.HelpBox(verificationError, MessageType.Error);
-                EditorGUILayout.LabelField("Your display name is public in the signed file. VRChat does not certify the signing key.", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("Your VRChat username will be public in the signed package. VRChat does not certify the signing key.", EditorStyles.wordWrappedMiniLabel);
             }
         }
     }

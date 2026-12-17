@@ -108,7 +108,7 @@ namespace Rycia.PackageExporter
         {
             if (!File.Exists(file))
             {
-                EditorUtility.DisplayDialog("Last export unavailable", "The exported file was moved or removed.\n" + file, "OK");
+                EditorUtility.DisplayDialog("Last Export Unavailable", "The exported file was moved or removed!\n" + file, "OK");
                 return;
             }
             var relative = FileUtil.GetProjectRelativePath(file.Replace('\\', '/'));
@@ -131,25 +131,25 @@ namespace Rycia.PackageExporter
         private void DrawRewrites(PackageConfiguration config)
         {
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Rewrite export paths", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Rewrite Export Paths", EditorStyles.boldLabel);
             EditorGUILayout.LabelField("Applied once after selection and dependencies. The most specific source folder wins. Project files stay in place.", EditorStyles.wordWrappedMiniLabel);
             foreach (var rewrite in config.rewrites.ToArray())
             {
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
-                    Undo.RecordObject(Settings, "Edit package path rewrite");
+                    Undo.RecordObject(Settings, "Edit Package Path Rewrite");
                     EditorGUI.BeginChangeCheck();
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        rewrite.enabled = EditorGUILayout.ToggleLeft("Rewrite folder and contents", rewrite.enabled, EditorStyles.boldLabel);
+                        rewrite.enabled = EditorGUILayout.ToggleLeft("Rewrite Folder & Contents", rewrite.enabled, EditorStyles.boldLabel);
                         if (GUILayout.Button("Remove", GUILayout.Width(70))) Later(() => config.rewrites.Remove(rewrite));
                     }
                     using (new EditorGUI.DisabledScope(!rewrite.enabled))
                     {
-                        const string hint = "Drag an existing folder, e.g. Assets/~ Materials/Rycia. Rules and references always use this original location.";
+                        const string hint = "Drag an existing folder here, e.g. \"Assets/CoolStuffHere\". Rules and references always use this original location.";
                         GUILayout.Label(new GUIContent("From (project folder)", hint), EditorStyles.miniLabel);
                         ReferenceField(rewrite.source, true, hint);
-                        var tip = "Enter Assets for the project root or a full output folder, e.g. Assets/Rycia/Moonfang Dragon/Rycia Skin. Child paths are preserved.";
+                        var tip = "Enter \"Assets\" for the project root or a full output folder, e.g. \"Assets/YourName/ReallycoolSkin\". Child paths are preserved.";
                         GUILayout.Label(new GUIContent("To (folder inside the package)", tip), EditorStyles.miniLabel);
                         rewrite.destination = EditorGUILayout.TextField(rewrite.destination);
                         FieldTooltip(tip);
@@ -157,7 +157,7 @@ namespace Rycia.PackageExporter
                     if (EditorGUI.EndChangeCheck()) { Settings.Persist(); Dirty(); }
                 }
             }
-            if (GUILayout.Button(new GUIContent("+ Rewrite folder", "Remap a folder recursively in the exported archive only.")))
+            if (GUILayout.Button(new GUIContent("+ Rewrite Folder Paths", "Remap a folder recursively in the exported archive only.")))
                 Later(() => config.rewrites.Add(new ExportRewrite()));
         }
     }

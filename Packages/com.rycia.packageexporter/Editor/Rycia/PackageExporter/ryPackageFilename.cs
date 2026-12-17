@@ -140,7 +140,7 @@ namespace Rycia.PackageExporter
         {
             if (string.IsNullOrWhiteSpace(name) || name.EndsWith(".") || name.EndsWith(" ") || name.Length > 200 ||
                 Regex.IsMatch(name, "[<>:\"/\\\\|?*\\x00-\\x1f]") || Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", RegexOptions.IgnoreCase))
-                throw new ArgumentException("Invalid filename. Remove unsupported placeholders, reserved names, trailing spaces/dots or filename characters < > : \" / \\ | ? *.");
+                throw new ArgumentException("Invalid filename. Remove unsupported placeholders, reserved names, trailing spaces, dots, or the filename characters \"< > : \" / \\ | ? *\".");
         }
     }
 }

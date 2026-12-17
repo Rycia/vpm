@@ -41,8 +41,8 @@ namespace Rycia.PackageExporter
         private GUIStyle left, center, right, heading, centerHeading, rightHeading;
         private static readonly GUIContent[] Modes = {
             new GUIContent("VRAM", Hint),
-            new GUIContent("Package size", "Estimated compressed size and share of this export. Hover for source size including metadata."),
-            new GUIContent("Last build", "Read the last completed VRChat build in this editor log. Only included asset paths are shown.")
+            new GUIContent("Package Size", "Estimated compressed size and share of this export. Hover for source size including metadata."),
+            new GUIContent("Last Build", "Read the last completed VRChat build in this editor log. Only included asset paths are shown.")
         };
 
         private bool CompleteBuild()
@@ -121,7 +121,7 @@ namespace Rycia.PackageExporter
                     GUILayout.Label(new GUIContent(summary, view.mode == Mode.Vram ? Hint : Modes[(int)view.mode].tooltip), EditorStyles.miniLabel);
                     if (view.mode == Mode.Vram)
                     {
-                        var active = GUILayout.Toggle(view.activeOnly, new GUIContent("Active renderers",
+                        var active = GUILayout.Toggle(view.activeOnly, new GUIContent("Active Renderers",
                             "For prefab rows only, count enabled renderers on active objects. Leave off to include disabled objects and possible texture swaps."), EditorStyles.miniButton, GUILayout.Width(115));
                         if (active != view.activeOnly) { view.activeOnly = active; ResetList(); }
                     }

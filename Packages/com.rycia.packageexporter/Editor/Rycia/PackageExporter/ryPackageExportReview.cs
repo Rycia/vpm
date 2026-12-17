@@ -44,7 +44,7 @@ namespace Rycia.PackageExporter
         internal static ReviewDecision Ask(string filename, Evaluation evaluation, bool multiple)
         {
             var window = CreateInstance<ryPackageExportReview>();
-            window.titleContent = new GUIContent("Review export dependencies");
+            window.titleContent = new GUIContent("Review Export Dependencies");
             window.filename = filename;
             window.multiple = multiple;
             window.conflicts = evaluation.assets.Values.Where(a => a.Conflict).OrderBy(a => a.path, StringComparer.Ordinal).ToArray();
@@ -128,7 +128,7 @@ namespace Rycia.PackageExporter
             EditorGUILayout.EndScrollView();
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(new GUIContent("Copy full report", "Copy all exclusions, dependency origins and warnings to the clipboard."), EditorStyles.miniButton))
+                if (GUILayout.Button(new GUIContent("Copy Full Report", "Copy all exclusions, dependency origins, and warnings, to the clipboard."), EditorStyles.miniButton))
                     EditorGUIUtility.systemCopyBuffer = filename + "\n\n" + string.Join("\n\n", conflicts.Select(c => c.Explanation).Concat(warnings));
                 GUILayout.FlexibleSpace();
                 if (count <= PageSize) return;

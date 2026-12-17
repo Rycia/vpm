@@ -13,11 +13,11 @@ namespace Rycia.PackageExporter
 
         private void DrawDependencyView(PackageConfiguration config, Display display)
         {
-            bool save = EditorGUILayout.ToggleLeft(new GUIContent("Save dependency guide and ALCOM repository list",
-                "Write both files beside every export of this configuration, including bulk copies. This does not change the assets in the package."), config.exportDependencies, EditorStyles.boldLabel);
+            bool save = EditorGUILayout.ToggleLeft(new GUIContent("Save Dependencies.txt",
+                "Writes an additional automatically-generated .txt file containing important information for the user to read next to the package's export location, including dependencies, reposities, export time, SHA256, and other information."), config.exportDependencies, EditorStyles.boldLabel);
             if (save != config.exportDependencies) Change(() => config.exportDependencies = save, false);
             var embed = config.embedInstaller;
-            if (GUILayout.Button("Installation settings   •   " + (!embed ? "Off" : config.signInstaller ? "Signing enabled" : "Unsigned")))
+            if (GUILayout.Button("Installation Settings   •   " + (!embed ? "Off" : config.signInstaller ? "Signing Enabled" : "Unsigned")))
                 Change(() => config.view = 3, false);
             if (display?.evaluation == null) return;
             var filename = display.preview?.error == null ? display.preview?.filename : null;
@@ -36,8 +36,8 @@ namespace Rycia.PackageExporter
                 EditorGUILayout.LabelField(report.GuideName + "\n" + report.RepositoriesName, EditorStyles.wordWrappedMiniLabel);
             if (report.hasPoiyomiPro)
             {
-                var label = new GUIContent("Offer Poiyomi Toon as an alternative to Pro",
-                    "Offer either edition in the guide and automatic setup. Turn this off if your materials require Pro. Materials are not converted.");
+                var label = new GUIContent("Offer Poiyomi Toon in place of Pro",
+                    "Offer the ability to use Poiyomi Toon in place of Poiyomi Pro. Disable this if materials in your package rely on effects only available to Poiyomi Pro.");
                 bool offer = EditorGUILayout.ToggleLeft(label, report.offerToon);
                 if (offer != report.offerToon)
                     Change(() => { config.poiyomiProOnly = !offer; display.report = null; }, false);
@@ -62,7 +62,7 @@ namespace Rycia.PackageExporter
             {
                 display.previewGuide = EditorGUILayout.Foldout(display.previewGuide, "Guide preview   •   " + report.listings.Length + " additional VPM listings", true);
                 using (new EditorGUI.DisabledScope(report.Invalid))
-                    if (GUILayout.Button("Copy guide", GUILayout.Width(90))) EditorGUIUtility.systemCopyBuffer = report.Guide(DateTimeOffset.Now);
+                    if (GUILayout.Button("Copy Guide", GUILayout.Width(90))) EditorGUIUtility.systemCopyBuffer = report.Guide(DateTimeOffset.Now);
             }
             if (display.previewGuide)
             {
@@ -79,7 +79,7 @@ namespace Rycia.PackageExporter
         {
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                GUILayout.Label("Manual dependencies", EditorStyles.boldLabel);
+                GUILayout.Label("Manual Dependencies", EditorStyles.boldLabel);
                 foreach (var item in config.manualDependencies.ToArray())
                 {
                     using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -88,7 +88,7 @@ namespace Rycia.PackageExporter
                         using (new EditorGUILayout.HorizontalScope())
                         {
                             item.enabled = GUILayout.Toggle(item.enabled, new GUIContent("", "Include this entry in the guide. Untick to keep it for later."), GUILayout.Width(18));
-                            var title = string.IsNullOrWhiteSpace(item.name) ? "New dependency" : item.name;
+                            var title = string.IsNullOrWhiteSpace(item.name) ? "New Dependency" : item.name;
                             var area = GUILayoutUtility.GetRect(60f, EditorGUIUtility.singleLineHeight, GUILayout.ExpandWidth(true));
                             item.expanded = EditorGUI.Foldout(area, item.expanded, title, true);
                             item.optional = EditorGUILayout.Popup(item.optional ? 1 : 0, ManualRequirements, GUILayout.Width(90)) == 1;
@@ -103,14 +103,14 @@ namespace Rycia.PackageExporter
                             item.vpmListing = EditorGUILayout.Popup("Source type", item.vpmListing ? 1 : 0, ManualSources) == 1;
                             if (item.vpmListing)
                             {
-                                const string idHint = "For automatic setup, enter the exact name from package.json, e.g. com.vrcfury.vrcfury. Leave blank for manual installation.";
-                                item.packageId = EditorGUILayout.TextField(new GUIContent("VPM package ID", idHint), item.packageId);
+                                const string idHint = "For automatic setup, enter the exact name from package.json, e.g. \"com.vrcfury.vrcfury\". Leave blank for manual installation.";
+                                item.packageId = EditorGUILayout.TextField(new GUIContent("VPM Package ID", idHint), item.packageId);
                                 FieldTooltip(idHint);
                             }
                             var hint = item.vpmListing
-                                ? "Enter a public HTTPS repository listing, such as https://example.org/index.json. This listing also goes into the ALCOM file."
+                                ? "Enter a public HTTPS repository listing, such as \"https://example.org/index.json\". This listing also goes into the ALCOM file."
                                 : "Enter a public store link or a short instruction, such as Install from the Unity Asset Store. This appears only in the text guide.";
-                            item.source = EditorGUILayout.TextField(new GUIContent(item.vpmListing ? "VPM listing URL" : "Source", hint), item.source);
+                            item.source = EditorGUILayout.TextField(new GUIContent(item.vpmListing ? "VPM Listing URL" : "Source", hint), item.source);
                             FieldTooltip(hint);
                         }
                         if (EditorGUI.EndChangeCheck())
@@ -121,12 +121,12 @@ namespace Rycia.PackageExporter
                             Repaint();
                         }
                         if (item.enabled && string.IsNullOrWhiteSpace(item.name))
-                            EditorGUILayout.HelpBox("Enter a dependency name or untick this entry.", MessageType.Warning);
+                            EditorGUILayout.HelpBox("Enter a dependency name or remove this entry.", MessageType.Warning);
                         if (item.enabled && item.vpmListing && PackageSources.PublicUrl(item.source) == null)
                             EditorGUILayout.HelpBox("Use a public HTTPS listing URL without credentials, a query or a fragment.", MessageType.Warning);
                     }
                 }
-                if (GUILayout.Button(new GUIContent("+ Add manual dependency", "List a dependency outside Packages, such as FinalIK. Required VPM entries with an ID can also be installed by embedded setup.")))
+                if (GUILayout.Button(new GUIContent("+ Add manual dependency", "List a dependency outside Packages, such as Final IK. Required VPM entries with an ID can also be installed by embedded setup.")))
                     Change(() => { config.manualDependencies.Add(new ManualDependency()); display.report = null; }, false);
             }
         }
@@ -214,7 +214,7 @@ namespace Rycia.PackageExporter
                             EditDependency(config, display, row, o => o.url = safe ?? "");
                         else ShowNotification(new GUIContent("Use public HTTPS without credentials, query or fragment."));
                     }
-                    if (row.invalid) EditorGUILayout.HelpBox("Enter a public HTTPS URL or choose Automatic.", MessageType.Warning);
+                    if (row.invalid) EditorGUILayout.HelpBox("Enter a public HTTPS URL or choose \"Automatic\".", MessageType.Warning);
                 }
                 else EditorGUILayout.LabelField(row.method + (row.url == null ? "" : "   " + row.url), EditorStyles.wordWrappedMiniLabel);
             }

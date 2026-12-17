@@ -20,8 +20,8 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     private const string Token = "__TOKEN__";
     private const string Pro = "com.poiyomi.pro", Toon = "com.poiyomi.toon";
     private const string Menu = "Rycia/Package Importer/Run " + "__LABEL__";
-    private static string Restart => "Go to the top bar, under Rycia > Package Importer > Run " +
-        Path.GetFileNameWithoutExtension(Title) + " to run this wizard again.";
+    private static string Restart => "Go to the top bar, under \"Rycia > Package Importer > Run " +
+        Path.GetFileNameWithoutExtension(Title) + "\" to run this wizard again.";
     // The .packed file is a standard Unity package. This manifest records the
     // intended package sources, minimum versions, content checksum and file list.
     private static readonly bool Signed = /*SIGNED*/false;
@@ -40,14 +40,14 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             {
                 if (data["roots"] == null || data["signature"] != null) throw new InvalidDataException();
                 Recipe = data;
-                SignatureStatus = "Unsigned package. The creator’s identity and install plan are unverified. Continue only if you trust the original source.";
+                SignatureStatus = "Unsigned package! This package comes from a potentially untrusted source, where its author chose not to sign their package, or the signature is invalid. Only install this package if you trust it!";
             }
             return true;
         }
         catch
         {
             Stage = "paused";
-            EditorUtility.DisplayDialog("Rycia's Package Importer", "Installation stopped. The signed instructions are missing or invalid. Download a fresh copy directly from the creator.", "Close");
+            EditorUtility.DisplayDialog("Rycia's Package Importer", "Installation stopped! This package's signature is missing or invalid, while stated as signed. Check for a new version from the creator, or avoid the package.", "Close");
             return false;
         }
     }
@@ -81,11 +81,11 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         try
         {
             if (AssetDatabase.GUIDToAssetPath((string)Recipe["content"]) != PackedFile || !File.Exists(PackedFile))
-                throw new IOException("Import both setup files together, then retry.");
-            EditorUtility.DisplayProgressBar(Title, "Checking content", 0.05f);
+                throw new IOException("Import the package with all of its contents, then retry.");
+            EditorUtility.DisplayProgressBar(Title, "Checking Content", 0.05f);
             using (var input = File.OpenRead(PackedFile))
             using (var sha = SHA256.Create())
-                if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content checksum failed. Import a fresh copy.");
+                if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content validation failed! Import a fresh copy.");
             EditorUtility.ClearProgressBar();
             Installed.Clear();
             foreach (var package in UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages())
@@ -100,7 +100,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             var manual = Recipe["manual"].Where(m => !Installed.ContainsKey((string)m["id"] ?? "") &&
                 !(finalIK && Stub((string)m["name"]))).Select(m => (m["name"] + " " + m["version"] + " " + m["source"]).Trim()).ToArray();
             if (manual.Length > 0 && Ask("Install these separately before continuing.\n\n" +
-                string.Join("\n", manual) + "\n\n" + Restart, "Already installed", "Later") != 0) return;
+                string.Join("\n", manual) + "\n\n" + Restart, "Already Installed", "Later") != 0) return;
             if (!ChooseShader(roots)) return;
             using (var plan = new Plan(finalIK))
             {
@@ -162,11 +162,11 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         var notes = plan.Notes();
         if (rows.Length == 0)
             return ShowQuestion(new Question { message = "No packages will be installed. Import the content now?" + notes,
-                rows = rows, buttons = new[] { "Import content", "Later" } }) == 0;
+                rows = rows, buttons = new[] { "Import Content", "Later" } }) == 0;
         return ShowQuestion(new Question {
-            message = (revised ? "An additional dependency was found. Review the updated list before installation." :
+            message = (revised ? "Additional dependencies found! Review the updated list before installation." :
                 "Install these packages and import the content?") + notes, rows = rows,
-            buttons = new[] { "Yes, install these dependencies", "No, I'll install them myself" }
+            buttons = new[] { "Yes, install them for me.", "No, I'll install them myself." }
         }) == 0;
     }
 
@@ -231,12 +231,12 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
                 GUILayout.Space(8);
                 var assets = (JObject)Recipe["assets"];
                 EditorGUILayout.LabelField(Path.GetFileName(PackedFile) + "  •  " + assets.Count + " items", EditorStyles.wordWrappedLabel);
-                GUILayout.Label("This is a Unity package stored separately until installation finishes. The importer checks its SHA-256 before import.", EditorStyles.wordWrappedMiniLabel);
-                if (GUILayout.Button("Copy file list and SHA-256", GUILayout.Width(225)))
+                GUILayout.Label("This package is stored separately until dependency installation finishes. The importer verifies its contents match what's expected before importing it.", EditorStyles.wordWrappedMiniLabel);
+                if (GUILayout.Button("Copy File List & SHA-256", GUILayout.Width(225)))
                     EditorGUIUtility.systemCopyBuffer = "SHA-256: " + Recipe["hash"] + "\n\n" + string.Join("\n", assets.Properties().Select(p => (string)p.Value));
                 var review = SessionState.GetBool(Key + ".review", true);
                 SessionState.SetBool(Key + ".review", EditorGUILayout.ToggleLeft("Review files in Unity before importing content", review));
-                EditorGUILayout.HelpBox("Only install packages from creators you trust. Packages can run editor code.\n\n" + Restart, MessageType.Info);
+                EditorGUILayout.HelpBox("Only install packages from creators you trust. Packages can run editor code and harm your computer.\n\n" + Restart, MessageType.Info);
             }
             EditorGUILayout.EndScrollView();
             GUILayout.Space(6);
@@ -281,7 +281,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         var choice = Installed.ContainsKey(Pro) ? Pro : Installed.ContainsKey(Toon) ? Toon : null;
         if ((bool)Recipe["proOnly"])
         {
-            if (choice == Toon) throw new IOException("This package requires Pro. Switch editions through Poiyomi first.");
+            if (choice == Toon) throw new IOException("This package requires a valid subscription to Poiyomi Pro. Switch editions in VCC/ALCOM from Poiyomi Toon to Poiyomi Pro first!");
             choice = Pro;
         }
         if (choice == null)
@@ -334,9 +334,9 @@ internal static class RyciaPackageSigningPolicy
         using (var reader = new Newtonsoft.Json.JsonTextReader(text) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None })
             recipe = JObject.Load(reader);
         using (var sha = SHA256.Create())
-            status = "Signed plan matches the included key " + BitConverter.ToString(sha.ComputeHash(modulus), 0, 8) + "." +
-                (recipe["creator"] == null ? "" : "\nCreator display name: " + (string)recipe["creator"] + " (self-reported, not certified by VRChat).") +
-                "\nOnly install files you received from a trusted source.";
+            status = "Signed package matches the included key " + BitConverter.ToString(sha.ComputeHash(modulus), 0, 8) + "." +
+                (recipe["creator"] == null ? "" : "\nThis package was exported by': " + (string)recipe["creator"] + " (Reported by the VRChat SDK when the package was exported, not certified by VRChat).") +
+                "\nOnly install files you received from a trusted source!";
         return recipe;
     }
 
@@ -440,7 +440,7 @@ internal static class RyciaPackageSigningPolicy
             using (var response = await http.GetAsync(uri))
             {
                 response.EnsureSuccessStatusCode();
-                if (response.RequestMessage.RequestUri.Scheme != "https") throw new IOException("Insecure download redirect.");
+                if (response.RequestMessage.RequestUri.Scheme != "https") throw new IOException("Insecure download redirect!");
                 return await response.Content.ReadAsByteArrayAsync();
             }
         }
@@ -455,7 +455,7 @@ internal static class RyciaPackageSigningPolicy
             }
             var choice = Ask("Could not prepare " + id + ".\n\n" + error.Message +
                 "\n\nRetry this package, or proceed without it. Missing dependencies can break the imported content.\n\n" +
-                Restart, "Retry", "Proceed anyways", "Cancel");
+                Restart, "Retry", "Proceed Anyways", "Cancel");
             if (choice == 0) return true;
             if (choice != 1) throw new OperationCanceledException();
             skipped[id] = "skipped by request";
@@ -473,7 +473,7 @@ internal static class RyciaPackageSigningPolicy
             if (skipped.ContainsKey(id) || (finalIK && Stub(id + " " + pin?["name"]))) return;
             if (optional.Contains(id))
             {
-                if (!Installed.ContainsKey(id)) skipped[id] = "marked optional or omitted by the creator";
+                if (!Installed.ContainsKey(id)) skipped[id] = "marked optional or omitted by the package creator";
                 return;
             }
             var url = (string)pin?["url"] ?? (IsPoi(id) ? (string)Recipe["poiyomi"] :
@@ -551,7 +551,7 @@ internal static class RyciaPackageSigningPolicy
                 return;
             }
             if (Directory.Exists("Packages/" + id)) throw new IOException("Unity has not registered Packages/" + id + ". Check it before retrying.");
-            if (checkedVersions.Count >= 128) throw new IOException("Too many packages in the dependency graph.");
+            if (checkedVersions.Count >= 128) throw new IOException("Too many packages dependencies! Remove some and try again.");
             if (url == null) throw new IOException("Missing VPM listing for " + id);
             if (Signed)
             {
@@ -752,7 +752,7 @@ internal static class RyciaPackageSigningPolicy
                             throw new IOException("Unity could not register " + pair.Name + ". Check Package Manager.");
                     Stage = "paused";
                     if (registered.ContainsKey(Pro) && Recipe["roots"].Values<string>().Any(IsPoi) &&
-                        Ask("Poiyomi Pro requires publisher sign-in. Finish its download before importing your content.\n\n" + Restart, "Pro is installed", "Later") != 0) return;
+                        Ask("Poiyomi Pro requires you to sign in with an active subscription. Sign into Poiyomi Pro in its window to download the latest version before importing your content. You may close it after it's fully installed.\n\n" + Restart, "Poiyomi Pro is Installed", "Later") != 0) return;
                     Import();
                 }
                 catch (Exception e) { Error(e.Message); }
@@ -768,7 +768,7 @@ internal static class RyciaPackageSigningPolicy
         File.Copy(PackedFile, Archive);
         using (var input = File.OpenRead(Archive))
         using (var sha = SHA256.Create())
-            if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content changed during setup. Import a fresh copy.");
+            if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content changed during setup! Please import a fresh copy of your package.");
         // Only skip Unity's selection dialog on a clean import.
         bool review = SessionState.GetBool(Key + ".review", true) || ((JObject)Recipe["assets"]).Properties().Any(p =>
             !string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(p.Name)) ||
@@ -813,7 +813,7 @@ internal static class RyciaPackageSigningPolicy
         EditorPrefs.DeleteKey(Key + ".versions");
         if (((JObject)Recipe["assets"]).Properties().Any(p => string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(p.Name))))
         {
-            Error("Some content was skipped. Import all items before removing setup.");
+            Error("Some content was skipped! Import all dependencies before removing setup, or verify your content uploads without first.");
             return;
         }
         if (File.Exists(Archive)) File.Delete(Archive);
@@ -821,8 +821,8 @@ internal static class RyciaPackageSigningPolicy
         var summary = skipped.Length == 0 ? "All dependencies for " + Title + " have been installed." :
             "Imported " + Title + ". Review the following dependencies before using this package.\n" + skipped;
         if (Ask(summary + "\n\nWould you like to remove the project setup installation script and the .packed copy? " +
-            "This cannot be undone.\n\nThis dependency installation script was automatically generated by Rycia's Package Exporter.",
-            "Remove setup", "Keep setup") != 0) return;
+            "This cannot be undone.\n\nThis dependency installation script was automatically generated by \"Rycia's Package Exporter\".",
+            "Remove Setup", "Keep Setup") != 0) return;
         EditorPrefs.DeleteKey(Key + ".skipped");
         var script = Folder + "RyciaPackageImporter___SHORT__.cs";
         if (AssetDatabase.GUIDToAssetPath((string)Recipe["content"]) == PackedFile) AssetDatabase.DeleteAsset(PackedFile);

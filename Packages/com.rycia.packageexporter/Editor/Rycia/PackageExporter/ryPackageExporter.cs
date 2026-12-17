@@ -100,14 +100,15 @@ namespace Rycia.PackageExporter
         private void ProjectChanged() { resolver.Invalidate(); Dirty(); }
         private void UndoRedo(in UndoRedoInfo change)
         {
-            if (change.undoName == null || !change.undoName.StartsWith("Edit package", StringComparison.Ordinal)) return;
+            if (change.undoName != "Edit Rule" &&
+                change.undoName?.StartsWith("Edit Package", StringComparison.OrdinalIgnoreCase) != true) return;
             Settings.Persist();
             Dirty();
         }
         private void Dirty() { dirty = namesDirty = true; refreshAfter = EditorApplication.timeSinceStartup + .2; Repaint(); }
         private void Change(Action action, bool evaluate = true)
         {
-            Undo.RecordObject(Settings, "Edit package exporter"); action(); Settings.Persist();
+            Undo.RecordObject(Settings, "Edit Package Exporter"); action(); Settings.Persist();
             if (evaluate) Dirty(); else { namesDirty = true; Repaint(); }
         }
         private void Later(Action action) { EditorApplication.delayCall += () => { if (this != null) Change(action); }; }
@@ -180,7 +181,7 @@ namespace Rycia.PackageExporter
                     if (GUILayout.Button("Export All", EditorStyles.toolbarButton)) QueueExport(Settings.packages.ToArray(), null);
                     if (GUILayout.Button("Bulk Export To...", EditorStyles.toolbarButton))
                     {
-                        var destination = EditorUtility.OpenFolderPanel("Additional bulk export destination", Application.dataPath, "");
+                        var destination = EditorUtility.OpenFolderPanel("Additional bulk export destination \"", Application.dataPath, "\"");
                         if (!string.IsNullOrEmpty(destination)) QueueExport(Settings.packages.ToArray(), destination);
                     }
                 }
@@ -191,7 +192,7 @@ namespace Rycia.PackageExporter
             }
             scroll = EditorGUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
             if (Settings.packages.Count == 0)
-                EditorGUILayout.HelpBox("Create your first package with +. Add an inclusion rule or drag a project folder into its Tree View. Each project keeps its own configurations.", MessageType.Info);
+                EditorGUILayout.HelpBox("Create your first package with \"+\". Add an inclusion rule or drag a folder into its \"Tree View\". Each package keeps its own config.", MessageType.Info);
             foreach (var config in Settings.packages.ToArray()) DrawPackage(config);
             EditorGUILayout.EndScrollView();
         }
@@ -256,17 +257,17 @@ namespace Rycia.PackageExporter
                 if (!config.expanded) return;
                 Undo.RecordObject(Settings, "Edit package filename and location");
                 EditorGUI.BeginChangeCheck();
-                config.filename = EditorGUILayout.TextField(new GUIContent("Package filename", "Combine <version> and date placeholders such as <yyyy/mm/dd>. Rename this field to rename the configuration."), config.filename);
+                config.filename = EditorGUILayout.TextField(new GUIContent("Package Filename", "Combine <version> and date placeholders such as <yyyy/mm/dd>. Rename this field to rename the configuration."), config.filename);
                 if (config.filename.Contains("<version>"))
                     config.subrelease = EditorGUILayout.ToggleLeft(new GUIContent("Subrelease",
                         "Keep the highest major version and increment the suffix, e.g. v3 → v3.1 → v3.2. Starts at v1.1 in an empty folder. Turn off for v4 after v3.2."),
                         config.subrelease);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    config.directory = EditorGUILayout.TextField(new GUIContent("Export location", "Empty or unavailable locations fall back to Assets. Relative paths start at the project root."), config.directory);
+                    config.directory = EditorGUILayout.TextField(new GUIContent("Export Location", "Empty or unavailable locations fall back to the \"Assets\" folder. Relative paths start at the project root."), config.directory);
                     if (GUILayout.Button("Browse...", GUILayout.Width(74)))
                     {
-                        var selected = EditorUtility.OpenFolderPanel("Package export location", display?.preview?.directory ?? Application.dataPath, "");
+                        var selected = EditorUtility.OpenFolderPanel("Package Export Location", display?.preview?.directory ?? Application.dataPath, "");
                         if (selected.Length > 0) { config.directory = selected; GUI.changed = true; }
                     }
                 }
@@ -279,7 +280,7 @@ namespace Rycia.PackageExporter
                     display.estimates.Draw(position.height);
                     DrawShaderControls(config, display);
                 }
-                var view = GUILayout.Toolbar(config.view, new[] { "Tree View", "Rule View", "Dependency View", "Installation" });
+                var view = GUILayout.Toolbar(config.view, new[] { "Tree View", "Rule View", "Dependencies", "Installation" });
                 if (view != config.view) Change(() => config.view = view, false);
                 if (config.view == 0) DrawTree(config, display);
                 else if (config.view == 1) DrawRules(config, display);
@@ -292,7 +293,7 @@ namespace Rycia.PackageExporter
                     GUILayout.Label("Included: " + evaluation.ExportPaths.Length + "   Excluded: " + evaluation.ExcludedCount +
                         "   Conflicts: " + evaluation.Conflicts, EditorStyles.miniLabel);
                     if (evaluation.Invalid && config.view != 1)
-                        EditorGUILayout.HelpBox("Open Rule View to fix missing references or invalid rules before exporting.", MessageType.Error);
+                        EditorGUILayout.HelpBox("Open \"Rule View\" to fix missing references or invalid rules before exporting.", MessageType.Error);
                     if (evaluation.Conflicts > 0) EditorGUILayout.HelpBox("Excluded assets are still required. Select a flagged row to see what needs it, or check it to add an inclusion rule.", MessageType.Warning);
                     if (evaluation.warnings.Count > 0)
                     {
@@ -300,11 +301,11 @@ namespace Rycia.PackageExporter
                         display.showWarnings = EditorGUILayout.Foldout(display.showWarnings, "Review dependency warnings", true);
                         if (display.showWarnings)
                             foreach (var warning in evaluation.warnings) EditorGUILayout.LabelField(warning, EditorStyles.wordWrappedMiniLabel);
-                        if (GUILayout.Button("Copy dependency warnings")) EditorGUIUtility.systemCopyBuffer = string.Join("\n", evaluation.warnings);
+                        if (GUILayout.Button("Copy Dependency Warnings")) EditorGUIUtility.systemCopyBuffer = string.Join("\n", evaluation.warnings);
                     }
                     if (config.view != 2)
                         using (new EditorGUI.DisabledScope(evaluation.packages.Count == 0))
-                            if (GUILayout.Button(new GUIContent("Copy detected packages", "Copy file-based references. Use Dependency View for your customized guide.")))
+                            if (GUILayout.Button(new GUIContent("Copy Detected Packages", "Copy file-based package references. Use the \"Dependencies\" tab for your customized package importer.")))
                                 EditorGUIUtility.systemCopyBuffer = string.Join("\n", evaluation.packages.Select(p => p.Label));
                 }
             }
@@ -314,7 +315,7 @@ namespace Rycia.PackageExporter
             var shaders = display.evaluation.shaders;
             using (new EditorGUILayout.HorizontalScope())
             {
-                display.showShaders = EditorGUILayout.Foldout(display.showShaders, "Material shaders   •   " + shaders.locked.Count +
+                display.showShaders = EditorGUILayout.Foldout(display.showShaders, "Material Shaders   •   " + shaders.locked.Count +
                     " locked   •   " + shaders.hidden.Count + " protected dependencies omitted", true);
                 using (new EditorGUI.DisabledScope(dirty || EditorApplication.isPlayingOrWillChangePlaymode))
                 {
@@ -328,10 +329,10 @@ namespace Rycia.PackageExporter
             }
             if (shaders.Risk) EditorGUILayout.HelpBox(shaders.Summary, MessageType.Warning);
             else if (shaders.hidden.Count > 0)
-                EditorGUILayout.HelpBox("Generated shader dependencies were omitted. Check the material shader list for references that may break after import.", MessageType.Warning);
+                EditorGUILayout.HelpBox("Locked and compiled shaders files are omitted. Check the material shader list for references that may break after import.", MessageType.Warning);
             if (!display.showShaders) return;
-            EditorGUILayout.HelpBox("Lock and Unlock affect included, non-variant .mat assets supported by the installed Thry optimizer. Use the shader vendor's own tools for unsupported materials. Generated shader folders stay hidden unless you explicitly add that exact folder in Rule View.", MessageType.Info);
-            foreach (var path in shaders.includedCaches) EditorGUILayout.LabelField("Cache override   " + path, EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.HelpBox("\"Lock\" and \"Unlock\" affect included, non-variant .mat assets supported by the installed Thry optimizer. Use the shader's 'own tools for unsupported materials. Generated shader folders stay hidden unless you explicitly add that exact folder in \"Rule View\".", MessageType.Info);
+            foreach (var path in shaders.includedCaches) EditorGUILayout.LabelField("Cache Override   " + path, EditorStyles.wordWrappedMiniLabel);
             foreach (var path in shaders.locked) EditorGUILayout.LabelField("Locked   " + path, EditorStyles.wordWrappedMiniLabel);
             foreach (var path in shaders.hidden) EditorGUILayout.LabelField("Omitted   " + path, EditorStyles.wordWrappedMiniLabel);
         }
@@ -345,7 +346,7 @@ namespace Rycia.PackageExporter
                     resolver.Invalidate();
                     var current = RuleEvaluator.Evaluate(config, resolver);
                     EditorUtility.ClearProgressBar();
-                    if (current.Invalid) throw new InvalidOperationException("Fix invalid rules before changing material assets.");
+                    if (current.Invalid) throw new InvalidOperationException("Fix invalid rules before changing material assets!");
                     current.shaders.ChangeMaterials(lockMaterials);
                 }
                 catch (OperationCanceledException) { }
@@ -357,13 +358,13 @@ namespace Rycia.PackageExporter
         {
             var menu = new GenericMenu();
             var last = EditorPrefs.GetString(PackageExport.HistoryKey(config), "");
-            var show = new GUIContent("Show me the last export");
+            var show = new GUIContent("Show Last Resulting Exported Package");
             if (string.IsNullOrEmpty(last)) menu.AddDisabledItem(show);
             else menu.AddItem(show, false, () => ShowExport(last));
-            var again = new GUIContent("Re-export last build (same version)...");
+            var again = new GUIContent("Re-export Last Package Build (Overwrites Version)...");
             if (!File.Exists(last)) menu.AddDisabledItem(again);
             else menu.AddItem(again, false, () => ReExport(config, last));
-            menu.AddItem(new GUIContent("Re-export existing build..."), false, () =>
+            menu.AddItem(new GUIContent("Re-export Existing Build..."), false, () =>
             {
                 var folder = PackageFilename.EffectiveDirectory(config.directory, out _);
                 var selected = EditorUtility.OpenFilePanel("Choose the build to replace", folder, "unitypackage");
@@ -372,10 +373,10 @@ namespace Rycia.PackageExporter
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("Duplicate"), false, () => Change(() => Settings.packages.Insert(Settings.packages.IndexOf(config) + 1, config.Duplicate())));
             var index = Settings.packages.IndexOf(config);
-            AddMove(menu, "Move up", index > 0, () => Move(Settings.packages, index, -1));
-            AddMove(menu, "Move down", index < Settings.packages.Count - 1, () => Move(Settings.packages, index, 1));
+            AddMove(menu, "Move Up", index > 0, () => Move(Settings.packages, index, -1));
+            AddMove(menu, "Move Down", index < Settings.packages.Count - 1, () => Move(Settings.packages, index, 1));
             menu.AddSeparator("");
-            menu.AddItem(new GUIContent("Delete (Undo available)"), false, () => Change(() => Settings.packages.Remove(config)));
+            menu.AddItem(new GUIContent("Delete"), false, () => Change(() => Settings.packages.Remove(config)));
             menu.ShowAsContext();
         }
         private void ReExport(PackageConfiguration config, string path)
@@ -386,7 +387,7 @@ namespace Rycia.PackageExporter
                 var message = "Rebuild using the current rules and replace this file?\n\n" + target.FullPath +
                     "\n\nThe filename and version will stay the same. Other copies will stay unchanged.";
                 if (config.exportDependencies) message += "\nThe matching dependency guide and repository list will also be replaced.";
-                if (!EditorUtility.DisplayDialog("Re-export build", message, "Replace build", "Cancel")) return;
+                if (!EditorUtility.DisplayDialog("Re-export Build", message, "Replace Build", "Cancel")) return;
                 EditorApplication.delayCall += async () =>
                 {
                     await PackageExport.Run(new[] { config }, resolver, replacePath: target.FullPath);
@@ -419,7 +420,7 @@ namespace Rycia.PackageExporter
                 }
             }
             if (display.evaluation.assets.Count == 0)
-                EditorGUILayout.HelpBox("No assets yet. Add an inclusion rule in Rule View or drag files/folders from the Project window below.", MessageType.Info);
+                EditorGUILayout.HelpBox("No assets yet. Add a rule in \"Rule View\" or drag-&-drop files or folders from the \"Project\" window here.", MessageType.Info);
             // Share all spare height between open trees. On small docks the outer scroll view owns overflow.
             var rect = GUILayoutUtility.GetRect(100f, 100000f, 180f, 100000f, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
             display.tree.searchString = config.search;
@@ -430,7 +431,7 @@ namespace Rycia.PackageExporter
             EditorGUILayout.SelectableLabel(text, EditorStyles.wordWrappedMiniLabel, GUILayout.Height(height));
             EditorGUILayout.EndScrollView();
         }
-        private const string ExtensionHelp = "Enter spp to match files like Body.spp.\n.spp and *.spp also work.\n\n" +
+        private const string ExtensionHelp = "Enter \"spp\" to match files like \"Body.spp\". You can also use \".spp\" or \"*.spp\".\n\n" +
             "Use one extension per row. Only the part after the last dot is compared. For Body*.spp, use Files by Name or Pattern with Wildcard.";
         private const string ScopeHelp = "Leave empty for no folder restriction. To limit this rule, drag a folder here or enter a path like Assets/ExampleAvatar/Materials. Subfolders are included.";
         private const string FileHelp = "Drag a file from the Project window or enter its full project path, including the extension.\n\nAssets/ExampleAvatar/Body.mat\n\nUse a name or pattern rule for wildcards.";
@@ -446,19 +447,19 @@ namespace Rycia.PackageExporter
             switch (rule.match)
             {
                 case NameMatch.Exact:
-                    example = folder ? "Enter _SOURCE to match that whole folder name." : "Enter Body.spp to match that whole file name.";
+                    example = folder ? "Enter _SOURCE to match that whole folder name." : "Enter \"Body.spp\" to match that whole file name.";
                     break;
                 case NameMatch.Contains:
-                    example = folder ? "Enter _SOURCE to match _SOURCE or Body_SOURCE." : "Enter Body to match Body.spp or MyBody.png.";
+                    example = folder ? "Enter _SOURCE to match _SOURCE or Body_SOURCE." : "Enter \"Body\" to match \"Body.spp\" or \"MyBody.png\".";
                     break;
                 case NameMatch.StartsWith:
-                    example = folder ? "Enter _ to match _SOURCE and _DLC." : "Enter Body to match Body.mat and Body_Mask.png.";
+                    example = folder ? "Enter _ to match _SOURCE and _DLC." : "Enter \"Body\" to match \"Body.mat\" and \"Body_Mask.png\".";
                     break;
                 case NameMatch.EndsWith:
-                    example = folder ? "Enter _SOURCE to match Body_SOURCE." : "Enter .spp to match Body.spp or _Mask.png to match Body_Mask.png.";
+                    example = folder ? "Enter _SOURCE to match Body_SOURCE." : "Enter \".spp\" to match \"Body.spp\" or \"_Mask.png\" to match \"Body_Mask.png\".";
                     break;
                 case NameMatch.Wildcard:
-                    example = (folder ? "Enter *_SOURCE to match Body_SOURCE." : "Enter Body*.spp to match Body.spp and Body_01.spp.") +
+                    example = (folder ? "Enter *_SOURCE to match Body_SOURCE." : "Enter \"Body*.spp\" to match \"Body.spp\" and \"Body_01.spp\".") +
                         "\n* matches zero or more characters. ? matches exactly one. The pattern covers the whole name.";
                     break;
                 case NameMatch.Regex:
@@ -468,7 +469,7 @@ namespace Rycia.PackageExporter
                 default: return target;
             }
             if (rule.match != NameMatch.Wildcard && rule.match != NameMatch.Regex)
-                example += "\nUse plain text. Switch to Wildcard for * or ?.";
+                example += "\nUse plain text. Switch to Wildcard for \"*\" or \"?\".";
             return example + "\n\n" + target;
         }
 
@@ -483,7 +484,7 @@ namespace Rycia.PackageExporter
         private void DrawRules(PackageConfiguration config, Display display)
         {
             foreach (var rule in config.rules.ToArray()) DrawRule(config, rule, display);
-            if (GUILayout.Button(new GUIContent("+ Add Rule", "Rules run from top to bottom. The last enabled match wins. Add a later inclusion to restore an excluded file.")))
+            if (GUILayout.Button(new GUIContent("+ Add Rule", "Rules run top-to-bottom. The last enabled rule wins. You can reinclude an excluded file later in the rule list.")))
             {
                 var menu = new GenericMenu();
                 for (var i = 0; i < RuleLabels.Length; i++)
@@ -506,7 +507,7 @@ namespace Rycia.PackageExporter
         {
             var index = config.rules.IndexOf(rule);
             var compiled = display?.evaluation?.rules.FirstOrDefault(r => r.index == index);
-            Undo.RecordObject(Settings, "Edit package rule");
+            Undo.RecordObject(Settings, "Edit Rule");
             EditorGUI.BeginChangeCheck();
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
@@ -520,8 +521,8 @@ namespace Rycia.PackageExporter
                     {
                         var menu = new GenericMenu();
                         menu.AddItem(new GUIContent("Duplicate"), false, () => Change(() => config.rules.Insert(index + 1, rule.Duplicate())));
-                        AddMove(menu, "Move up", index > 0, () => Move(config.rules, index, -1));
-                        AddMove(menu, "Move down", index < config.rules.Count - 1, () => Move(config.rules, index, 1));
+                        AddMove(menu, "Move Up", index > 0, () => Move(config.rules, index, -1));
+                        AddMove(menu, "Move Down", index < config.rules.Count - 1, () => Move(config.rules, index, 1));
                         menu.AddItem(new GUIContent("Delete"), false, () => Change(() => config.rules.Remove(rule)));
                         menu.ShowAsContext();
                     }
@@ -551,9 +552,9 @@ namespace Rycia.PackageExporter
                             FieldTooltip(PatternHelp(rule));
                         }
                         var syntax = PatternHelp(rule);
-                        rule.caseSensitive = EditorGUILayout.Toggle("Case sensitive", rule.caseSensitive);
-                        FieldTooltip(extension ? "Off matches both spp and SPP. On requires the same capitalization as your entry." :
-                            "Off treats Body and body as equal. On requires matching capitalization.");
+                        rule.caseSensitive = EditorGUILayout.Toggle("Case Sensitive", rule.caseSensitive);
+                        FieldTooltip(extension ? "Off matches both \"spp\" and \"SPP\". On requires the same capitalization as your entry." :
+                            "Off treats \"Body\" and \"body\" as equal. On requires matching capitalization.");
                         for (var i = 0; i < rule.patterns.Count; i++)
                         {
                             var entry = i;
@@ -565,7 +566,7 @@ namespace Rycia.PackageExporter
                             }
                         }
                         if (GUILayout.Button(new GUIContent(extension ? "+ Extension" : "+ Pattern", extension ?
-                            "Add one extension per row, for example spp in one row and psd in another. Either can match." :
+                            "Add one extension per row, for example \"spp\" in one row and \"psd\" in another. Either can match." :
                             "Add another pattern using the same match type. A match on any row is enough."))) Later(() => rule.patterns.Add(""));
                         GUILayout.Label(new GUIContent("Restrict to folder (optional)", ScopeHelp), EditorStyles.miniLabel);
                         ReferenceField(rule.scope, true, ScopeHelp);
@@ -596,7 +597,7 @@ namespace Rycia.PackageExporter
                     var replacementPath = replacement == null ? "" : AssetDatabase.GetAssetPath(replacement);
                     if (replacement == null || AssetPaths.Under(replacementPath, "Assets") && AssetDatabase.IsValidFolder(replacementPath) == folder)
                     { reference.path = replacementPath; reference.guid = replacement == null ? "" : AssetDatabase.AssetPathToGUID(replacementPath); }
-                    else ShowNotification(new GUIContent("Choose " + (folder ? "a folder" : "a file") + " under Assets."));
+                    else ShowNotification(new GUIContent("Choose " + (folder ? "a folder" : "a file") + " under \"Assets\"."));
                 }
                 EditorGUI.BeginChangeCheck();
                 var edited = EditorGUILayout.DelayedTextField(string.IsNullOrEmpty(path) ? reference.path : path);

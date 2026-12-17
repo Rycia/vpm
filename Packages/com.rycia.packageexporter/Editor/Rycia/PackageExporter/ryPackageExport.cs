@@ -17,12 +17,12 @@ namespace Rycia.PackageExporter
         internal static FilenamePreview ExistingBuild(PackageConfiguration config, string path)
         {
             if (!File.Exists(path) || !path.EndsWith(".unitypackage", StringComparison.OrdinalIgnoreCase))
-                throw new IOException("The selected build is missing. Choose an existing .unitypackage file.");
+                throw new IOException("The selected build is missing. Choose an existing \".unitypackage\" file.");
             var directory = Path.GetDirectoryName(Path.GetFullPath(path));
             var name = PackageFilename.ResolveName(config.filename, directory, DateTime.Now, existingName: Path.GetFileName(path));
             var stem = Path.Combine(directory, Path.GetFileNameWithoutExtension(name));
             if (!config.exportDependencies && (File.Exists(stem + DependencyReport.TextSuffix) || File.Exists(stem + DependencyReport.RepoSuffix)))
-                throw new IOException("This build has companion files. Enable the dependency guide in Dependency View or move the old companions first so the checksum won't be stale.");
+                throw new IOException("This build has companion files. Enable the dependency text file option in \"Dependency View\" or move the old companions first so the checksum won't be stale.");
             return new FilenamePreview { directory = directory, filename = name };
         }
         public static string Export(PackageConfiguration config, Evaluation evaluation, string bulkDirectory = null, bool allowWarnings = false,
@@ -48,7 +48,7 @@ namespace Rycia.PackageExporter
                     message += "\n\n" + shaders.hidden.Count + " protected dependencies will be omitted. Materials can lose their shader on import.";
                 // Neither Enter nor Escape should accept redistribution risk.
                 if (Application.isBatchMode || EditorUtility.DisplayDialogComplex("Review locked shaders before exporting", message,
-                    "Review materials", "Cancel", "Export anyway") != 2)
+                    "Review Materials", "Cancel", "Export Anyway") != 2)
                     throw new OperationCanceledException("Export stopped for shader review.");
             }
             var preview = replacePath == null ? PackageFilename.Resolve(config, DateTime.Now) : ExistingBuild(config, replacePath);
@@ -59,11 +59,11 @@ namespace Rycia.PackageExporter
             try { VerifyWritable(preview.directory); }
             catch (Exception e) when (replacePath == null)
             {
-                if (SamePath(preview.directory, Application.dataPath)) throw new IOException("The Assets fallback directory is not writable: " + e.Message, e);
+                if (SamePath(preview.directory, Application.dataPath)) throw new IOException("The \"Assets\" fallback directory is not writable: " + e.Message, e);
                 var fallback = new PackageConfiguration { filename = config.filename, subrelease = config.subrelease, directory = "" };
                 preview = PackageFilename.Resolve(fallback, DateTime.Now);
                 if (preview.error != null) throw new InvalidOperationException(preview.error);
-                preview.warning = "Using Assets because the configured export directory is not writable: " + e.Message;
+                preview.warning = "Using \"Assets\" because the configured export directory is not writable: " + e.Message;
                 VerifyWritable(preview.directory);
             }
             if (preview.warning != null) Debug.LogWarning(Prefix + preview.warning);
@@ -83,7 +83,7 @@ namespace Rycia.PackageExporter
             {
                 report = setup ?? new DependencyReport(config, evaluation, preview.filename);
                 if (replacePath == null) report.CheckDestination(preview.directory);
-                else if (report.Invalid) throw new InvalidOperationException("Check dependency names and source links in Dependency View before exporting.");
+                else if (report.Invalid) throw new InvalidOperationException("Check dependency names and sources in \"Dependency View\" before exporting.");
                 if (copyPath != null) report.CheckDestination(Path.GetDirectoryName(copyPath));
             }
             // Finish validation, setup and checksums before publishing or replacing any files.
@@ -96,7 +96,7 @@ namespace Rycia.PackageExporter
                 if (paths.Length > 0)
                 {
                     AssetDatabase.ExportPackage(paths, temporary, ExportPackageOptions.Default);
-                    if (!File.Exists(temporary) || new FileInfo(temporary).Length == 0) throw new IOException("Unity did not produce a package.");
+                    if (!File.Exists(temporary) || new FileInfo(temporary).Length == 0) throw new IOException("Rycia's Package Exporter did not sucessfully produce a package!");
                 }
                 progress?.Invoke("Checking contents of " + preview.filename, .6f);
                 var verified = PackageArchive.Prepare(temporary, paths, out var removed, evaluation.layout);
@@ -171,7 +171,7 @@ namespace Rycia.PackageExporter
                         if (change.backup == null) File.Delete(change.path);
                         else File.Replace(change.backup, change.path, null);
                     }
-                    catch (Exception e) { Debug.LogError(Prefix + "Could not restore " + change.path + ". Backup: " + change.backup + ". " + e.Message); }
+                    catch (Exception e) { Debug.LogError(Prefix + "Could not restore \"" + change.path + "\". Backup: \"" + change.backup + "\". " + e.Message); }
                 }
                 throw;
             }
@@ -203,7 +203,7 @@ namespace Rycia.PackageExporter
                 foreach (var path in created)
                 {
                     try { File.Delete(path); }
-                    catch (Exception e) { Debug.LogWarning(Prefix + "Could not remove incomplete export file " + path + ". " + e.Message); }
+                    catch (Exception e) { Debug.LogWarning(Prefix + "Could not remove incomplete export file \"" + path + "\". " + e.Message); }
                 }
                 throw;
             }
@@ -273,7 +273,7 @@ namespace Rycia.PackageExporter
                     {
                         failed++;
                         EditorUtility.ClearProgressBar();
-                        Debug.LogError(Prefix + name + ": " + e);
+                        Debug.LogError(Prefix + "\"" + name + "\": " + e);
                         if (!Application.isBatchMode)
                             EditorUtility.DisplayDialog("Package export failed", "\"" + name +
                                 "\" failed to export.\n\nPlease check the Console for more information.", "OK");

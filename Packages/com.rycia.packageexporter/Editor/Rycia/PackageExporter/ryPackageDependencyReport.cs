@@ -45,12 +45,12 @@ namespace Rycia.PackageExporter
                 case DependencyLink.VpmListing:
                 case DependencyLink.Website:
                     listing = edit.link == DependencyLink.VpmListing;
-                    method = listing ? "VPM listing" : "Publisher";
+                    method = listing ? "VPM listing" : "Source";
                     url = PackageSources.PublicUrl(edit.url);
                     invalid = url == null;
                     break;
                 case DependencyLink.None:
-                    method = "Contact the publisher for installation instructions";
+                    method = "Contact the source for installation instructions";
                     break;
                 default:
                     method = package.method;
@@ -181,40 +181,39 @@ namespace Rycia.PackageExporter
             text.AppendLine("BEFORE IMPORTING");
             if (embedded)
             {
-                text.AppendLine("Open a VRChat SDK project and import both files. The .packed file contains your Unity content.");
-                text.AppendLine("Review the packages in Rycia's Package Importer. You can install them automatically or manually.");
-                text.AppendLine("To try again, go to the top bar under Rycia > Package Importer > Run " + title + ".");
-                text.AppendLine("Install any separately purchased or manual requirements first.");
+                text.AppendLine("Open a VRChat SDK project and import both files. The \".packed\" file in the package contains your Unity content.");
+                text.AppendLine("Review the dependencies in Rycia's Package Importer. You can install them automatically or manually.");
+                text.AppendLine("To try again, go to the top bar under \"Rycia > Package Importer > Run\" " + title + ".");
+                text.AppendLine("Install any manual requirements first!");
             }
-            else text.AppendLine("Install all required dependencies before importing any .unitypackage files.");
-            text.AppendLine("The versions listed below are the minimum required for each dependency. For detected");
-            text.AppendLine("packages, these are the versions used when exporting this package.");
+            else text.AppendLine("Install all required dependencies before importing the main package.");
+            text.AppendLine("The versions listed below were the versions used when its creator exported them, and are the minimum required version for each dependency.");
             text.AppendLine();
             text.AppendLine(embedded ? "For manual installation or updates, use the listed sources in VCC or ALCOM." :
                 "Use the source listed for each dependency. Install VPM packages through VCC or ALCOM.");
-            text.AppendLine("Importing a VPM dependency as a .unitypackage file instead can break your package.");
+            text.AppendLine("Importing a VPM dependency as a \".unitypackage\" file instead of can break your package!");
             if (guideRows.Any(r => r.prerelease))
             {
                 text.AppendLine();
                 text.AppendLine("PRERELEASE PACKAGES");
-                text.AppendLine("This list includes beta or other prerelease versions. Enable prerelease packages in your");
-                text.AppendLine("package manager. In ALCOM, open Manage Project > Select Packages > Show Prerelease Packages.");
+                text.AppendLine("This list includes \"beta\" or other pre-release versions of a dependency.\n" +
+                    "Enable prerelease packages in your package manager. In ALCOM, go to \"Manage Project > Select Packages\" and turn \"Show Prerelease Packages\" on.");
             }
             Section(text, true);
             if (guideRows.Any(r => !r.required)) Section(text, false);
             text.AppendLine();
             text.AppendLine("ALCOM SETUP");
-            text.AppendLine("For VRChat content, we recommend ALCOM over VCC.");
+            text.AppendLine("For VRChat content, ALCOM is reccomended over VCC by Rycia's Package Exporter. ALCOM is the community version of the official VRChat project manager, with several quality-of-life improvements.");
             text.AppendLine("https://vrc-get.anatawa12.com/en/alcom/");
             if (listings.Length > 0)
             {
-                text.AppendLine("1. In ALCOM, choose Import Repository List in Repositories and select");
-                text.AppendLine("   " + RepositoriesName);
-                text.AppendLine("2. Review the sources and choose Add Repositories. Skip any you already have.");
-                text.AppendLine("3. Open Manage Project and install the required VPM packages.");
+                text.AppendLine("1. In ALCOM, choose \"Import Repository List\" in \"Repositories\" and select");
+                text.AppendLine("   \"" + RepositoriesName + "\".");
+                text.AppendLine("2. Review the sources and choose \"Add Repositories\". Skip any you already have.");
+                text.AppendLine("3. Open \"Manage\" on your project and install the required VPM packages.");
             }
             else text.AppendLine("No additional VPM listings are included. You can skip importing the repository file.");
-            text.AppendLine("The repository file is for ALCOM only. It adds package sources. It does not install packages.");
+            text.AppendLine("The repository file is for ALCOM only. It adds package sources to your package list, and you must install them to your project seperately.");
             text.AppendLine();
             text.AppendLine("Exported by Rycia's Package Exporter - https://vpm.rycia-soulblight.net/");
             text.AppendLine("VPM listing - https://vpm.rycia-soulblight.net/index.json");
@@ -235,7 +234,7 @@ namespace Rycia.PackageExporter
                 if (eitherEdition)
                 {
                     text.AppendLine("   com.poiyomi.pro or com.poiyomi.toon");
-                    text.AppendLine("   Install one edition. Choose Pro if the materials use Pro-only features.");
+                    text.AppendLine("   Install one or the other. Choose Pro if the materials use Pro-only features. Poiyomi Pro will always look better, but comes with a (well worth it) subscription fee, while Poiyomi Toon is free to use and lacks certain advanced features. For most users, Poiyomi Toon is acceptable in place of Poiyomi Pro.");
                 }
                 else if (!string.IsNullOrEmpty(p.id)) text.AppendLine("   " + p.id);
                 if (!string.IsNullOrEmpty(p.author)) text.AppendLine("   Author - " + p.author);
@@ -247,12 +246,12 @@ namespace Rycia.PackageExporter
 
         public void CheckDestination(string directory)
         {
-            if (Invalid) throw new InvalidOperationException("Check dependency names and source links in Dependency View before exporting.");
+            if (Invalid) throw new InvalidOperationException("Double check dependencies and sources in \"Dependency View\" before exporting.");
             foreach (var name in new[] { GuideName, RepositoriesName })
             {
                 var path = Path.Combine(directory, name);
                 if (File.Exists(path) || Directory.Exists(path))
-                    throw new IOException("Dependency output already exists. Nothing was overwritten at " + path);
+                    throw new IOException("Dependency output already exists! Nothing was overwritten at \"" + path + "\".");
             }
         }
 

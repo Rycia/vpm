@@ -127,7 +127,7 @@ namespace Rycia.PackageExporter
                     process.BeginOutputReadLine();
                     connected?.Invoke(process);
                     if (!process.WaitForExit(60000) || process.ExitCode != 0)
-                        throw new IOException("Local Cosign signing failed. Check the signing tool and Windows profile.");
+                        throw new IOException("Local Cosign signing failed. Check the signing tool's status and the local Windows profile.");
                 }
                 finally { if (!process.HasExited) process.Kill(); }
             }

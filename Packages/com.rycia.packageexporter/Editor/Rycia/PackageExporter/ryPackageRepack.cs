@@ -19,7 +19,7 @@ namespace Rycia.PackageExporter
             var info = new DependencyInfo();
             var paths = new HashSet<string>();
             var source = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (!source) layout.errors.Add("Force Repack could not load " + path);
+            if (!source) layout.errors.Add("\"Force Repack\" could not repack " + path);
             else
             {
                 foreach (var transform in source.GetComponentsInChildren<Transform>(true))
@@ -28,7 +28,7 @@ namespace Rycia.PackageExporter
                     {
                         if (component == null)
                         {
-                            layout.errors.Add("Force Repack cannot preserve a missing script on " + transform.name + " in " + path);
+                            layout.errors.Add("\"Force Repack\" could not preserve a missing script on " + transform.name + " in \"" + path + "\" Prefabs cannot save with missing scripts. Remove the missing script reference and try again.");
                             continue;
                         }
                         InspectObject(component, path, paths, info, unpacked: true);
@@ -55,7 +55,7 @@ namespace Rycia.PackageExporter
                 {
                     var child = AssetDatabase.GUIDToAssetPath(guid);
                     info.reasons[child] = "Serialized in the unpacked prefab";
-                    info.warnings.Add("Force Repack found an additional reference in " + path + "\n" + child);
+                    info.warnings.Add("\"Force Repack\" found an additional reference in \"" + path + "\"\n" + child);
                 }
             }
         }
@@ -63,7 +63,7 @@ namespace Rycia.PackageExporter
 
     internal static class PrefabRepack
     {
-        public const string Hint = "Force Repack unpacks included prefabs completely and saves them as original prefabs in the export. " +
+        public const string Hint = "\"Force Repack\" unpacks included prefabs completely and saves them as original prefabs in the export. " +
             "Drag prefabs or folders here. A variant no longer pulls in its parent or assets used only by that parent. " +
             "Other rules still include files they select. Child variants stay linked when their parent is also selected for repacking.";
 
@@ -79,7 +79,7 @@ namespace Rycia.PackageExporter
                 if (!current) break;
                 var parent = AssetDatabase.GetAssetPath(current);
                 if (!selected.Contains(parent)) continue;
-                asset.notes.Add("Force Repack preserves this variant's link to " + parent);
+                asset.notes.Add("\"Force Repack\" preserves this variant's link to \"" + parent + "\".");
                 return true;
             }
             return false;
@@ -99,7 +99,7 @@ namespace Rycia.PackageExporter
             {
                 var path = reference.Resolve();
                 if (!Valid(path) || string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(path, AssetPathToGUIDOptions.OnlyExistingAssets)))
-                    layout.errors.Add(label + " - missing prefab or folder: " + reference.path);
+                    layout.errors.Add(label + " - missing prefab or folder: \"" + reference.path + "\"");
                 else paths.Add(path);
             }
             if (paths.Count == 0) layout.errors.Add(label + " - drag a prefab or folder into the rule, or disable it.");
@@ -109,7 +109,7 @@ namespace Rycia.PackageExporter
         public static string Build(string path)
         {
             var original = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (!original) throw new IOException("Force Repack cannot open " + path);
+            if (!original) throw new IOException("\"Force Repack\" cannot open " + path);
             var scene = EditorSceneManager.NewPreviewScene();
             string folder = null, temp = null;
             try
@@ -206,7 +206,7 @@ namespace Rycia.PackageExporter
                         if (activation) config.forceActive = enabled;
                         else config.forceRepack = enabled;
                     });
-                    if (GUILayout.Button("Remove rule", GUILayout.Width(100)))
+                    if (GUILayout.Button("Remove", GUILayout.Width(100)))
                         Later(() =>
                         {
                             targets.Clear();
@@ -230,7 +230,7 @@ namespace Rycia.PackageExporter
                         }
                     }
                     var drop = GUILayoutUtility.GetRect(1, 42, GUILayout.ExpandWidth(true));
-                    GUI.Box(drop, new GUIContent("Drop prefabs or folders here\nOnly affects included prefabs", hint));
+                    GUI.Box(drop, new GUIContent("Drop prefabs or folders with prefabs here!\nWorks recursively on folders.", hint));
                     var evt = Event.current;
                     if (current && drop.Contains(evt.mousePosition) && (evt.type == EventType.DragUpdated || evt.type == EventType.DragPerform))
                     {

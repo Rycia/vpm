@@ -63,7 +63,7 @@ namespace Rycia.PackageExporter
             if (!showProgress || EditorApplication.timeSinceStartup - lastProgress < .15) return;
             lastProgress = EditorApplication.timeSinceStartup;
             if (EditorUtility.DisplayCancelableProgressBar("Rycia's Package Exporter", "Scanning " + count + ": " + path, .5f))
-                throw new OperationCanceledException("Dependency scan cancelled.");
+                throw new OperationCanceledException("Dependency check cancelled!");
         }
         public DependencyInfo Direct(string path)
         {
