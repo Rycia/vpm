@@ -32,7 +32,7 @@ namespace Rycia.PackageExporter
         private readonly DependencyResolver resolver = new DependencyResolver();
         private Vector2 scroll;
         private SearchField search;
-        private GUIStyle packageNameStyle, packageInfoStyle;
+        private GUIStyle packageNameStyle, packageInfoStyle, shaderFoldoutStyle;
         private bool headerDark;
         private bool dirty = true, namesDirty = true;
         private bool visible, structureChanged;
@@ -207,6 +207,7 @@ namespace Rycia.PackageExporter
                 headerDark = EditorGUIUtility.isProSkin;
                 packageNameStyle = new GUIStyle(EditorStyles.boldLabel) { clipping = TextClipping.Clip, wordWrap = false };
                 packageInfoStyle = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight };
+                shaderFoldoutStyle = new GUIStyle(EditorStyles.foldout) { clipping = TextClipping.Clip, wordWrap = false };
                 // A copied EditorStyle can retain the text color from a previous skin or GUI state.
                 foreach (var style in new[] { packageNameStyle, packageInfoStyle })
                 {
@@ -310,13 +311,27 @@ namespace Rycia.PackageExporter
                 }
             }
         }
+        internal static GUIContent ShaderHeader(GUIStyle style, float width, int locked, int omitted)
+        {
+            const string title = "Material Shaders";
+            var counts = title + "   •   " + locked + " locked";
+            var full = counts + "   •   " + omitted + " protected dependencies omitted";
+            var label = new GUIContent(full, full);
+            if (style.CalcSize(label).x > width) label.text = counts + "   •   " + omitted + " omitted";
+            if (style.CalcSize(label).x > width) label.text = counts;
+            if (style.CalcSize(label).x > width) label.text = title;
+            return label;
+        }
         private void DrawShaderControls(PackageConfiguration config, Display display)
         {
             var shaders = display.evaluation.shaders;
             using (new EditorGUILayout.HorizontalScope())
             {
-                display.showShaders = EditorGUILayout.Foldout(display.showShaders, "Material Shaders   •   " + shaders.locked.Count +
-                    " locked   •   " + shaders.hidden.Count + " protected dependencies omitted", true);
+                // Measure only the space left by the buttons and the scroll bar.
+                var row = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight, GUILayout.MinWidth(0), GUILayout.ExpandWidth(true));
+                row.width = Mathf.Max(0, row.width - 6f);
+                var label = ShaderHeader(shaderFoldoutStyle, EditorGUI.IndentedRect(row).width, shaders.locked.Count, shaders.hidden.Count);
+                display.showShaders = EditorGUI.Foldout(row, display.showShaders, label, true, shaderFoldoutStyle);
                 using (new EditorGUI.DisabledScope(dirty || EditorApplication.isPlayingOrWillChangePlaymode))
                 {
                     using (new EditorGUI.DisabledScope(shaders.canUnlock.Count == 0))
