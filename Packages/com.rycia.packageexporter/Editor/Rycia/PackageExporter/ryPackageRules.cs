@@ -116,7 +116,7 @@ namespace Rycia.PackageExporter
     {
         public string path;
         public bool included, missing, external, lockedMaterial;
-        public bool repacked;
+        public bool repacked, forceActive;
         public string cache;
         public CompiledRule winner;
         public readonly List<string> dependencies = new List<string>();
@@ -137,6 +137,7 @@ namespace Rycia.PackageExporter
                 if (included && cache != null) return "Shader cache override";
                 if (Conflict) return "Excluded • required dependency";
                 if (!included) return winner != null && !winner.rule.IsExplicit ? "Pattern exclusion" : "Excluded";
+                if (forceActive) return repacked ? "Force Repack + Active" : "Force Active";
                 if (repacked) return "Force Repack";
                 if (winner == null) return "Dependency";
                 if (winner.rule.IsFolder) return "Included by folder";
@@ -198,7 +199,8 @@ namespace Rycia.PackageExporter
             var queue = new Queue<string>(roots);
             var linked = new Queue<(string owner, long[] ids)>();
             var visited = new HashSet<string>();
-            var repack = PrefabRepack.Targets(config, result.layout);
+            var repack = PrefabRepack.Targets(config.showRepack && config.forceRepack, config.repackTargets, "Force Repack", result.layout);
+            var active = PrefabRepack.Targets(config.showForceActive && config.forceActive, config.activeTargets, "Force Active", result.layout);
             var selectedForRepack = new HashSet<string>(roots.Where(p => PrefabRepack.IsPrefab(p) &&
                 repack.Any(t => AssetPaths.Under(p, t))));
             while (queue.Count > 0 || linked.Count > 0)
@@ -222,12 +224,20 @@ namespace Rycia.PackageExporter
                     {
                         // Preview is read-only. During export the exact copy we inspect goes into the archive.
                         var yaml = stageRepack ? PrefabRepack.Build(path) : null;
-                        result.layout.repacked.Add(path, yaml);
+                        result.layout.prefabCopies.Add(path, yaml);
                         result.assets[path].repacked = true;
                         result.assets[path].notes.Add(PrefabRepack.Hint);
                         dependencies = DependencyResolver.RepackedPrefab(path, result.layout, yaml);
                     }
                     else dependencies = resolver.Direct(path);
+                    if (PrefabRepack.IsPrefab(path) && active.Any(target => AssetPaths.Under(path, target)))
+                    {
+                        result.assets[path].forceActive = true;
+                        result.assets[path].notes.Add(PrefabActivation.Hint);
+                        result.layout.prefabCopies.TryGetValue(path, out var yamlCopy);
+                        if (stageRepack) yamlCopy = PrefabActivation.Apply(path, yamlCopy);
+                        if (!stageRepack || yamlCopy != null) result.layout.prefabCopies[path] = yamlCopy;
+                    }
                 }
                 result.assets[path].brokenMotions.AddRange(dependencies.brokenMotions);
                 foreach (var broken in dependencies.brokenMotions)

@@ -27,6 +27,8 @@ namespace Rycia.PackageExporter
         public List<ExportRewrite> rewrites = new List<ExportRewrite>();
         public List<AssetReference> repackTargets = new List<AssetReference>();
         public bool showRepack, forceRepack;
+        public List<AssetReference> activeTargets = new List<AssetReference>();
+        public bool showForceActive, forceActive;
         public bool embedInstaller;
         public bool signInstaller;
         public string signingAccount = "";

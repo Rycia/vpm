@@ -29,7 +29,7 @@ namespace Rycia.PackageExporter
             Action<string, float> progress = null, string replacePath = null, ExportReviewSession review = null, SigningAccount account = null)
         {
             if (replacePath != null && bulkDirectory != null) throw new ArgumentException("Re-export only supports one destination.");
-            if (evaluation.layout.repacked.Values.Any(yaml => yaml == null))
+            if (evaluation.layout.prefabCopies.Values.Any(yaml => yaml == null))
                 evaluation = RuleEvaluator.Evaluate(config, new DependencyResolver(), stageRepack: true);
             if (evaluation.layout.errors.Count > 0) throw new InvalidOperationException(evaluation.layout.errors[0]);
             if (evaluation.Invalid) throw new InvalidOperationException("Fix invalid rules and missing rule references before exporting.");

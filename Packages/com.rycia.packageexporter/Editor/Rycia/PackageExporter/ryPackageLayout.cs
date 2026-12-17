@@ -22,7 +22,7 @@ namespace Rycia.PackageExporter
         private readonly List<KeyValuePair<string, string>> mappings = new List<KeyValuePair<string, string>>();
         public readonly List<string> errors = new List<string>();
         public readonly List<string> empty = new List<string>();
-        public readonly Dictionary<string, string> repacked = new Dictionary<string, string>();
+        public readonly Dictionary<string, string> prefabCopies = new Dictionary<string, string>();
         public readonly HashSet<string> folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool Rewritten { get { return mappings.Count != 0; } }
 

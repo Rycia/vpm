@@ -494,9 +494,12 @@ namespace Rycia.PackageExporter
                 menu.AddSeparator("");
                 menu.AddItem(new GUIContent("Force Repack", PrefabRepack.Hint), config.showRepack,
                     () => Change(() => { config.showRepack = config.forceRepack = true; }));
+                menu.AddItem(new GUIContent("Force Active", PrefabActivation.Hint), config.showForceActive,
+                    () => Change(() => { config.showForceActive = config.forceActive = true; }));
                 menu.ShowAsContext();
             }
-            if (config.showRepack) DrawForceRepack(config);
+            if (config.showRepack) DrawPrefabRule(config, false);
+            if (config.showForceActive) DrawPrefabRule(config, true);
             DrawRewrites(config);
         }
         private void DrawRule(PackageConfiguration config, ExportRule rule, Display display)

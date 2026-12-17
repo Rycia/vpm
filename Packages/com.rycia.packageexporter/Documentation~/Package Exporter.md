@@ -63,6 +63,12 @@ For example, if PC is a variant of your private master and Mobile is a variant o
 
 The exporter unpacks a temporary instance in a preview scene. It keeps the original GUID and object IDs in the archive. It stops if it cannot preserve the hierarchy, component identifiers or required script data. Use Unity's **Force Text** serialization. Test your output in a clean project, including inactive objects, animation bindings and variant overrides.
 
+## Make prefabs active by default
+
+Choose **Rule View > + Add Rule > Force Active**. Drop individual prefabs or folders into the rule. A folder matches included prefabs in all its subfolders. Check **Tree View** for the **Force Active** label. Dropping a folder here never adds files to the export.
+
+The rule enables the root GameObject in each exported copy. Child objects retain their own active settings. A variant stays linked to its parent unless Force Repack makes it standalone. Target the variant alone if its parent should remain inactive. The rule uses the original project paths and works with path rewrites. The source prefabs and scenes stay unchanged. Use **Force Text** serialization.
+
 ## Change where files import
 
 Use **Rule View > + Rewrite folder** to keep your working layout private and give customers a tidy import folder.

@@ -91,18 +91,18 @@ namespace Rycia.PackageExporter
         public static bool Valid(string path) => !string.IsNullOrEmpty(path) &&
             (IsPrefab(path) || AssetPaths.Under(path, "Assets") && AssetDatabase.IsValidFolder(path));
 
-        public static string[] Targets(PackageConfiguration config, ExportLayout layout)
+        public static string[] Targets(bool enabled, List<AssetReference> targets, string label, ExportLayout layout)
         {
-            if (!config.showRepack || !config.forceRepack) return Array.Empty<string>();
+            if (!enabled) return Array.Empty<string>();
             var paths = new List<string>();
-            foreach (var reference in config.repackTargets)
+            foreach (var reference in targets)
             {
                 var path = reference.Resolve();
                 if (!Valid(path) || string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(path, AssetPathToGUIDOptions.OnlyExistingAssets)))
-                    layout.errors.Add("Force Repack - missing prefab or folder: " + reference.path);
+                    layout.errors.Add(label + " - missing prefab or folder: " + reference.path);
                 else paths.Add(path);
             }
-            if (paths.Count == 0) layout.errors.Add("Force Repack - drag a prefab or folder into the rule, or disable it.");
+            if (paths.Count == 0) layout.errors.Add(label + " - drag a prefab or folder into the rule, or disable it.");
             return paths.Distinct().ToArray();
         }
 
@@ -190,36 +190,49 @@ namespace Rycia.PackageExporter
 
     public sealed partial class ryPackageExporter
     {
-        private void DrawForceRepack(PackageConfiguration config)
+        private void DrawPrefabRule(PackageConfiguration config, bool activation)
         {
+            var targets = activation ? config.activeTargets : config.repackTargets;
+            var label = activation ? "Force Active" : "Force Repack";
+            var hint = activation ? PrefabActivation.Hint : PrefabRepack.Hint;
+            var current = activation ? config.forceActive : config.forceRepack;
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    var enabled = EditorGUILayout.ToggleLeft(new GUIContent("Force Repack", PrefabRepack.Hint), config.forceRepack, EditorStyles.boldLabel);
-                    if (enabled != config.forceRepack) Change(() => config.forceRepack = enabled);
+                    var enabled = EditorGUILayout.ToggleLeft(new GUIContent(label, hint), current, EditorStyles.boldLabel);
+                    if (enabled != current) Change(() =>
+                    {
+                        if (activation) config.forceActive = enabled;
+                        else config.forceRepack = enabled;
+                    });
                     if (GUILayout.Button("Remove rule", GUILayout.Width(100)))
-                        Later(() => { config.repackTargets.Clear(); config.showRepack = config.forceRepack = false; });
+                        Later(() =>
+                        {
+                            targets.Clear();
+                            if (activation) config.showForceActive = config.forceActive = false;
+                            else config.showRepack = config.forceRepack = false;
+                        });
                 }
-                using (new EditorGUI.DisabledScope(!config.forceRepack))
+                using (new EditorGUI.DisabledScope(!current))
                 {
-                    foreach (var reference in config.repackTargets.ToArray())
+                    foreach (var reference in targets.ToArray())
                     {
                         using (new EditorGUILayout.HorizontalScope())
                         {
                             var path = reference.Resolve();
                             var item = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadMainAssetAtPath(path);
                             var next = EditorGUILayout.ObjectField(item, typeof(Object), false);
-                            FieldTooltip(PrefabRepack.Hint);
+                            FieldTooltip(hint);
                             if (next != item && next && PrefabRepack.Valid(AssetDatabase.GetAssetPath(next)))
-                                Change(() => config.repackTargets[config.repackTargets.IndexOf(reference)] = AssetReference.FromPath(AssetDatabase.GetAssetPath(next)));
-                            if (GUILayout.Button("−", GUILayout.Width(24))) Later(() => config.repackTargets.Remove(reference));
+                                Change(() => targets[targets.IndexOf(reference)] = AssetReference.FromPath(AssetDatabase.GetAssetPath(next)));
+                            if (GUILayout.Button("−", GUILayout.Width(24))) Later(() => targets.Remove(reference));
                         }
                     }
                     var drop = GUILayoutUtility.GetRect(1, 42, GUILayout.ExpandWidth(true));
-                    GUI.Box(drop, new GUIContent("Drop prefabs or folders here\nOnly affects included prefabs", PrefabRepack.Hint));
+                    GUI.Box(drop, new GUIContent("Drop prefabs or folders here\nOnly affects included prefabs", hint));
                     var evt = Event.current;
-                    if (config.forceRepack && drop.Contains(evt.mousePosition) && (evt.type == EventType.DragUpdated || evt.type == EventType.DragPerform))
+                    if (current && drop.Contains(evt.mousePosition) && (evt.type == EventType.DragUpdated || evt.type == EventType.DragPerform))
                     {
                         var paths = DragAndDrop.objectReferences.Select(o => AssetDatabase.GetAssetPath(o)).Where(PrefabRepack.Valid).Distinct().ToArray();
                         if (paths.Length > 0)
@@ -231,7 +244,7 @@ namespace Rycia.PackageExporter
                                 Later(() =>
                                 {
                                     foreach (var p in paths)
-                                        if (!config.repackTargets.Any(r => r.Resolve() == p)) config.repackTargets.Add(AssetReference.FromPath(p));
+                                        if (!targets.Any(r => r.Resolve() == p)) targets.Add(AssetReference.FromPath(p));
                                 });
                             }
                             evt.Use();

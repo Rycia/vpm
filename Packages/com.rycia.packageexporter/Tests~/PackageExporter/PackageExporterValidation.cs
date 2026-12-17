@@ -241,8 +241,88 @@ namespace Rycia.PackageExporter
                 "Batch approval resets, single exports hide the batch action and cancellation stops export");
         }
 
+        private static void CheckActivation()
+        {
+            var folder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets", "Active" + Guid.NewGuid().ToString("N")));
+            var sub = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder(folder, "Nested"));
+            var off = sub + "/Off.prefab";
+            var on = sub + "/On.prefab";
+            var inherit = sub + "/Inherited.prefab";
+            var explicitlyOff = sub + "/Override.prefab";
+            var source = new GameObject("Root");
+            var child = new GameObject("Inactive child");
+            child.transform.SetParent(source.transform);
+            child.SetActive(false);
+            var enabledParent = PrefabUtility.SaveAsPrefabAsset(source, on);
+            source.SetActive(false);
+            var disabledParent = PrefabUtility.SaveAsPrefabAsset(source, off);
+            Object.DestroyImmediate(source);
+            void SaveVariant(GameObject parent, string path)
+            {
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(parent);
+                instance.name = Path.GetFileNameWithoutExtension(path);
+                instance.SetActive(false);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(instance);
+                PrefabUtility.SaveAsPrefabAsset(instance, path);
+                Object.DestroyImmediate(instance);
+            }
+            SaveVariant(disabledParent, inherit);
+            SaveVariant(enabledParent, explicitlyOff);
+            var original = new[] { off, on, inherit, explicitlyOff }.ToDictionary(p => p, File.ReadAllText);
+            var dir = Path.Combine(Output, "Active-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var config = new PackageConfiguration { filename = "Forced <version>", directory = dir,
+                showForceActive = true, forceActive = true };
+            config.rules.Add(Explicit(RuleType.IncludeFiles, inherit, explicitlyOff));
+            config.activeTargets.Add(AssetReference.FromPath(inherit));
+            config.rewrites.Add(new ExportRewrite { source = AssetReference.FromPath(sub), destination = "Assets/Delivery" });
+            resolver.Invalidate();
+            Evaluation Stage() => RuleEvaluator.Evaluate(config, resolver, stageRepack: true);
+            var preview = Eval(config);
+            Check(preview.assets[inherit].forceActive && !preview.assets[explicitlyOff].forceActive &&
+                preview.layout.prefabCopies[inherit] == null, "Force Active previews only the chosen variant");
+            config.forceActive = false;
+            var unchanged = Stage();
+            Check(unchanged.layout.prefabCopies.Count == 0, "Disabled activation leaves output untouched");
+            config.forceActive = true;
+            var selected = Stage();
+            Check(selected.layout.prefabCopies.Count == 1 && selected.ExportPaths.SequenceEqual(unchanged.ExportPaths),
+                "Force Active never changes which files are included");
+            var single = PackageExport.Export(config, selected, allowWarnings: true);
+            config.activeTargets[0] = AssetReference.FromPath(folder);
+            var recursive = Stage();
+            Check(recursive.layout.prefabCopies.ContainsKey(off) && recursive.layout.prefabCopies.ContainsKey(explicitlyOff) &&
+                !recursive.layout.prefabCopies.ContainsKey(on) && recursive.assets[on].forceActive, "Folder activation recurses and preserves active files");
+            PackageExport.Export(config, recursive, allowWarnings: true);
+            config.showRepack = config.forceRepack = true;
+            config.repackTargets.Add(AssetReference.FromPath(inherit));
+            var both = Stage();
+            Check(both.assets[inherit].repacked && both.assets[inherit].forceActive && !both.ExportPaths.Contains(off),
+                "Repack and activation combine without bringing back the original parent");
+            PackageExport.Export(config, both, allowWarnings: true);
+            Check(original.All(pair => File.ReadAllText(pair.Key) == pair.Value), "Export leaves every source prefab byte-for-byte unchanged");
+            // Reimport the exact staged bytes in this disposable fixture to check Unity semantics.
+            GameObject ImportCopy(Evaluation evaluation, string path)
+            {
+                File.WriteAllText(path, evaluation.layout.prefabCopies[path]);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                Check(go.activeSelf && !go.transform.GetChild(0).gameObject.activeSelf, "Enabled only root of " + path);
+                return go;
+            }
+            var actual = ImportCopy(selected, inherit);
+            Check(PrefabUtility.GetCorrespondingObjectFromSource(actual) == disabledParent && !disabledParent.activeSelf,
+                "Inherited inactive variant stays linked to its inactive base");
+            Check(PrefabUtility.GetCorrespondingObjectFromSource(ImportCopy(recursive, explicitlyOff)) == enabledParent,
+                "Explicit inactive override updated without breaking parent link");
+            Check(PrefabUtility.GetPrefabAssetType(ImportCopy(both, inherit)) == PrefabAssetType.Regular,
+                "Force Active preserves repacked standalone prefab");
+            ImportCopy(recursive, off);
+        }
+
         private static void CheckRepack()
         {
+            CheckActivation();
             var directory = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets", "Repack" + Guid.NewGuid().ToString("N")));
             var originalPath = directory + "/Source.prefab";
             var pcPath = directory + "/PC.prefab";
@@ -291,17 +371,17 @@ namespace Rycia.PackageExporter
             var menu = directory + "/Hoodie Menu.asset";
             AssetDatabase.CreateAsset(new AnimationClip(), menu);
             var extra = "\n  menu: {fileID: 7400000, guid: " + AssetDatabase.AssetPathToGUID(menu) + ", type: 2}";
-            var saved = eval.layout.repacked[pcPath];
+            var saved = eval.layout.prefabCopies[pcPath];
             var staged = DependencyResolver.RepackedPrefab(pcPath, eval.layout, saved + extra + extra);
             Check(staged.paths.Count(p => p == menu) == 1 && staged.warnings.Any(w => w.Contains(menu)) &&
                 !staged.paths.Contains(originalPath) && !staged.paths.Contains(directory + "/Private.controller"),
                 "Serialized-only menu is discovered once before export without pulling the base or overridden controller");
-            Check(Eval(config).layout.repacked[pcPath] == null, "Preview does not create an unpacked prefab");
+            Check(Eval(config).layout.prefabCopies[pcPath] == null, "Preview does not create an unpacked prefab");
             var output = PackageExport.Export(config, eval, allowWarnings: true);
             Check(before == File.ReadAllText(pcPath), "Repack leaves source variant intact");
             config.repackTargets[0] = AssetReference.FromPath(directory);
             var folderEval = Eval(config);
-            Check(folderEval.layout.repacked.Keys.SequenceEqual(new[] { pcPath }) && folderEval.ExportPaths.Length == 2,
+            Check(folderEval.layout.prefabCopies.Keys.SequenceEqual(new[] { pcPath }) && folderEval.ExportPaths.Length == 2,
                 "Folder target preserves mobile link and excludes nested source and overridden controller");
             config.subrelease = true;
             Check(PackageFilename.Resolve(config, DateTime.Now).filename.EndsWith("v1.1.unitypackage"), "Subrelease starts after v1");
@@ -319,7 +399,7 @@ namespace Rycia.PackageExporter
             Check(PackageFilename.ResolveName("Avatar <version>", versionDir, DateTime.Now, true) == "Avatar v3.11.unitypackage" &&
                 PackageFilename.ResolveName("Avatar <version>", versionDir, DateTime.Now) == "Avatar v4.unitypackage", "Numeric subrelease ordering and major reset");
             // Only the disposable fixture substitutes the saved bytes into its synthetic PC asset.
-            File.WriteAllText(pcPath, eval.layout.repacked[pcPath]);
+            File.WriteAllText(pcPath, eval.layout.prefabCopies[pcPath]);
             AssetDatabase.ImportAsset(pcPath, ImportAssetOptions.ForceSynchronousImport);
             AssetDatabase.ImportAsset(mobilePath, ImportAssetOptions.ForceSynchronousImport);
             pc = AssetDatabase.LoadAssetAtPath<GameObject>(pcPath);

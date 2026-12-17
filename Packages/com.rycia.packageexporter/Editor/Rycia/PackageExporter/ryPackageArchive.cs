@@ -24,7 +24,7 @@ namespace Rycia.PackageExporter
                 expected.Add(guid, path);
             }
             removed = paths.Length == 0 ? 0 : Scan(archive, expected, null);
-            if (removed == 0 && (layout == null || (!layout.Rewritten && layout.empty.Count == 0 && layout.repacked.Count == 0))) return archive;
+            if (removed == 0 && (layout == null || (!layout.Rewritten && layout.empty.Count == 0 && layout.prefabCopies.Count == 0))) return archive;
             var filtered = archive + ".verified";
             using (var file = new FileStream(filtered, FileMode.CreateNew, FileAccess.Write))
             using (var output = new GZipStream(file, CompressionLevel.Optimal))
@@ -99,12 +99,12 @@ namespace Rycia.PackageExporter
                     if (allowed && !seen.Add(name)) throw new IOException("Duplicate entry in Unity's package: " + name);
                     if (!allowed) removed++;
                     var rewrite = allowed && output != null && leaf == "pathname" && layout != null && layout.Output(expectedPath) != expectedPath;
-                    var repack = allowed && output != null && layout != null && layout.repacked.ContainsKey(expectedPath) &&
+                    var repack = allowed && output != null && layout != null && layout.prefabCopies.ContainsKey(expectedPath) &&
                         (leaf == "asset" || leaf == "preview.png");
                     if (repack && leaf == "asset")
                     {
-                        var replacement = layout.repacked[expectedPath];
-                        if (string.IsNullOrEmpty(replacement)) throw new IOException("Missing repacked prefab: " + expectedPath);
+                        var replacement = layout.prefabCopies[expectedPath];
+                        if (string.IsNullOrEmpty(replacement)) throw new IOException("Missing export copy of prefab: " + expectedPath);
                         Entry(output, name, replacement);
                     }
                     var copy = allowed && output != null && !rewrite && !repack;
