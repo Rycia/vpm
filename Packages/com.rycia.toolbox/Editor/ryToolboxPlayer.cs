@@ -72,7 +72,7 @@ namespace Rycia.Toolbox
                 catch { problem="Browser synchronization unavailable. Use Open on YouTube."; }
                 return;
             }
-            if (!Words.Local(source.url) || !Media.Video(source.url) || !File.Exists(source.url))
+            if (!Media.Remote(source.url) && (!Words.Local(source.url) || !Media.Video(source.url) || !File.Exists(source.url)))
             { problem="Video is missing or unsupported."; return; }
             try
             {
@@ -393,6 +393,7 @@ namespace Rycia.Toolbox
                         if (transcript==null) transcript=CreateInstance<ToolboxTranscript>();
                         transcript.Attach(this);
                     }
+                if (Media.Remote(source.url) && GUILayout.Button("Open in browser")) Application.OpenURL(source.url);
                 if (id==null && Media.Video(source.url) && Words.Local(source.url) && File.Exists(source.url) && GUILayout.Button("System player"))
                     EditorUtility.OpenWithDefaultApp(source.url);
             }

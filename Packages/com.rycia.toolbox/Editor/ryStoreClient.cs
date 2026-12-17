@@ -17,7 +17,7 @@ namespace Rycia.Toolbox
     {
         public string platform,url,slug,shop,id;
         public bool ReferenceOnly=>platform is "Furality" or "Discord" or "VRCArena" or "GitHub";
-        public bool Directory=>platform is "Nexyy" or "AllVRC";
+        public bool Directory=>platform is "Nexyy" or "AllVRC" or "shader.gay";
         public string[] titles=Array.Empty<string>();
         static bool Segment(string s)=>Regex.IsMatch(s,@"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,159}$");
         public static string Web(string input)
@@ -75,6 +75,7 @@ namespace Rycia.Toolbox
                 case "Gumroad" when source.shop!="": return "https://"+source.shop+".gumroad.com";
                 case "itch.io": return "https://"+source.shop+".itch.io";
                 case RyciaShop.Platform: return RyciaShop.Catalog;
+                case "shader.gay": return "https://shader.gay/";
                 case "Neffertity": return "https://www.artbyneffertity.com/store";
                 default: return "";
             }
@@ -98,6 +99,7 @@ namespace Rycia.Toolbox
             { source.platform="Furality"; source.url=RyciaShop.FuralityPortal; }
             else if (host=="discord.com" && Regex.IsMatch(uri.AbsolutePath.TrimEnd('/'),@"^/channels/\d{15,22}/\d{15,22}(/\d{15,22})?$"))
             { source.platform="Discord"; source.url="https://discord.com/"+string.Join("/",parts); }
+            else if (host=="shader.gay" && parts.Length==2 && parts[0]=="products") source.platform="shader.gay";
             else if (host=="allvrc.com" && parts.Length==2 && parts[0]=="products") source.platform="AllVRC";
             else if (host=="nexyy.com" && parts.Length==2 && !Regex.IsMatch(parts[0],@"(?i)^(api|auth|cdn-cgi|image-proxy|browse|login|sitemaps)$"))
             { source.platform="Nexyy"; source.shop=parts[0]; }
@@ -267,7 +269,7 @@ namespace Rycia.Toolbox
                 fields[key]=RyciaShop.Attribute(tag.Value,"content");
             }
             string Get(string name)=>fields.TryGetValue(name,out var value)?value.Trim():"";
-            if (Get("og:title")=="" || (Get("og:url")!="" && Get("og:url").TrimEnd('/')!=link.url))
+            if (Get("og:title")=="" || (Get("og:url")!="" && Get("og:url").TrimEnd('/')!=link.url && !(link.platform=="shader.gay" && Get("og:url").TrimEnd('/')=="https://shader.gay")))
                 throw new InvalidDataException();
             var result=new StoreResult();
             result.Add("Name",Regex.Replace(Get("og:title"),@"\s*(\| AllVRC|- Nexyy)$",""));
@@ -278,7 +280,56 @@ namespace Rycia.Toolbox
             if (Uri.TryCreate(image,UriKind.Absolute,out var u) && u.Scheme=="https" && u.UserInfo=="" &&
                 u.Query=="" && u.Fragment=="" && u.IsDefaultPort && !Images.Icon(image) &&
                 !u.AbsolutePath.StartsWith("/image-proxy/") && !u.AbsolutePath.StartsWith("/api/")) result.Add("Thumbnail",image);
+            if (link.platform=="shader.gay")
+            {
+                var timeout=TimeSpan.FromMilliseconds(400);
+                var options=RegexOptions.IgnoreCase|RegexOptions.Singleline;
+                var prices=new List<string>();
+                var pictures=new List<string>();
+                var docs=new List<string>();
+                var shops=new List<string>();
+                foreach (Match img in Regex.Matches(html,@"<img\b[^>]*>",options,timeout))
+                {
+                    var path=RyciaShop.Attribute(img.Value,"src");
+                    if (Regex.IsMatch(path,@"^/assets/products/[\w./-]+\.(webp|gif|png|jpg|jpeg)$",RegexOptions.IgnoreCase) && !path.Contains(".."))
+                        pictures.Add("https://shader.gay"+path);
+                }
+                foreach (Match a in Regex.Matches(html,@"<a\b([^>]*)>(.*?)</a>",options,timeout))
+                {
+                    var url=RyciaShop.Attribute(a.Groups[1].Value,"href");
+                    var label=Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(a.Groups[2].Value,"<[^>]*>"," ")) ,@"\s+"," ").Trim();
+                    if (url=="/" && label.EndsWith(" (shader.gay)")) result.Add("Creator",label.Split('(')[0].Trim());
+                    if (url.StartsWith("https://docs.shader.gay/",StringComparison.Ordinal)) docs.Add(url);
+                    if (Media.YouTube(url)!=null) { result.Add("Videos",url); result.Add("Showcase",label); }
+                    if (!Regex.IsMatch(url,@"^https://[a-z0-9-]+\.shader\.gay/(gumroad|lemonsqueezy)/?$")) continue;
+                    string shop=url.Contains("/gumroad")?"Gumroad":"Lemon Squeezy";
+                    shops.Add(url);
+                    var price=Regex.Match(label,@"[€$£¥]\s*\d+(?:[.,]\d+)?");
+                    if (price.Success) prices.Add(shop+" "+price.Value);
+                }
+                result.Add("Price",string.Join("\n",prices.Distinct()));
+                result.Add("Purchase pages",string.Join("\n",shops.Distinct()));
+                result.Add("Documentation",string.Join("\n",docs.Distinct()));
+                result.Add("Images",string.Join("\n",pictures.Distinct()));
+            }
             return result;
+        }
+
+        public static void ApplyShaderLinks(Product draft,StoreResult result,bool mediaOnly)
+        {
+            string[] Lines(string field)=>result.values.TryGetValue(field,out var value)?value.Split('\n'):Array.Empty<string>();
+            foreach (string url in Lines("Videos"))
+                if (Media.YouTube(url)!=null && !draft.tutorials.Any(t=>Media.YouTube(t.url)==Media.YouTube(url)))
+                    draft.tutorials.Add(new Tutorial{url=url,title=result.values.TryGetValue("Showcase",out var title)?title:"Showcase"});
+            if (mediaOnly) return;
+            foreach (string field in new[]{"Documentation","Purchase pages"})
+                foreach (string url in Lines(field))
+                {
+                    if (draft.links.Any(l=>Words.CI.Equals(l.url,url))) continue;
+                    bool doc=field=="Documentation";
+                    draft.links.Add(new Link{url=url,type=doc?"Documentation":"Product",
+                        platform=doc?"shader.gay":url.Contains("/gumroad")?"Gumroad":"Lemon Squeezy"});
+                }
         }
 
         public static StoreResult Neffertity(StoreLink link,string html)
@@ -409,6 +460,39 @@ namespace Rycia.Toolbox
             }
             finally { gate.ReleaseMutex(); }
         }
+        // Abstain for ambiguous descriptions and let the provider detect those.
+        static readonly (string code,string[] words)[] vocabulary={
+            ("en","the this is are in for with and or of a an to your you can use it includes included requires only not do on my from has these please avatar avatars outfit texture textures files package model compatible product download made free version support hello world custom clothing accessories rigged wings hair shoes animation animations shader shaders materials purchase required unitypackage works available more information here add one terms sale file before install how setup read performance optimized features contains designed comes color colors licence license".Split(' ')),
+            ("de","der die das ein eine einer einem einen ist sind diese dieser dieses für mit und oder von zu du dein den dem auf aus im wird nicht nur bitte kann enthält dateien benötigt unterstützt".Split(' ')),
+            ("fr","le la les un une des du de est sont cette ce ces pour avec et ou vous votre vos dans sur pas peut contient comprend inclus fichiers merci ne nécessite modèle".Split(' ')),
+            ("es","el la las los una un de del es son este esta estos para con y o en que se tu tus puedes usar incluye archivos solo por no necesitas modelo gracias".Split(' ')),
+            ("pt","o os as um uma de da do das dos é são este esta estes para com e ou em que se você seu sua pode inclui arquivos apenas por não precisa modelo obrigado".Split(' '))
+        };
+        internal static string Detect(string input)
+        {
+            string text=Regex.Replace(input,@"https?://\S+|\x60[^\x60]*\x60"," ",RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(200));
+            int kana=0,han=0,korean=0,latin=0;
+            foreach (char c in text)
+            {
+                if (!char.IsLetter(c)) continue;
+                if (c>='\u3041' && c<='\u30ff') kana++;
+                else if (c>='\u3400' && c<='\u9fff') han++;
+                else if (c>='\uac00' && c<='\ud7af') korean++;
+                else if (c<='\u024f') latin++;
+                else return "";
+            }
+            if (kana+korean+han>0)
+            {
+                if (latin>Math.Max(10,(kana+korean+han)*2) || (kana>0 && korean>0)) return "";
+                if (kana>0) return "ja";
+                if (korean>0) return "ko";
+                return han>=4?"zh":"";
+            }
+            var words=new HashSet<string>(Regex.Split(text.ToLowerInvariant(),@"[^\p{L}]+"),StringComparer.Ordinal);
+            words.Remove("");
+            var scores=vocabulary.Select(v=>(v.code,n:v.words.Count(words.Contains))).OrderByDescending(v=>v.n).ToArray();
+            return scores[0].n>=2 && scores[0].n>=scores[1].n+2 && scores[0].n*8>=words.Count?scores[0].code:"";
+        }
         static readonly object queue=new();
         static Result Paused()=>new Result{error="MyMemory daily limit · original shown",retry=DateTime.UtcNow.Date.AddDays(1)};
         // Run on a worker. Serialize requests so another window can reuse completed segments.
@@ -420,6 +504,7 @@ namespace Rycia.Toolbox
                 lock (queue)
                 {
                     token.ThrowIfCancellationRequested();
+                    if (Detect(text)==language) return new Result{text=text};
                     Directory.CreateDirectory(folder);
                     bool identified=!string.IsNullOrEmpty(protectedEmail);
                     string email=identified?StoreCredentials.Open(protectedEmail):"";
@@ -432,7 +517,7 @@ namespace Rycia.Toolbox
                     {
                         token.ThrowIfCancellationRequested();
                         string q=segment.Trim();
-                        if (!q.Any(char.IsLetter)) { output.Append(segment); continue; }
+                        if (!q.Any(char.IsLetter) || Detect(q)==language) { output.Append(segment); continue; }
                         string path=Path.Combine(folder,Store.Hash("v1\n"+language+"\n"+q)+".rycache");
                         string translated=File.Exists(path)?Store.Read(path,128*1024):null;
                         if (string.IsNullOrWhiteSpace(translated))
@@ -510,7 +595,7 @@ namespace Rycia.Toolbox
             string host=request.RequestUri.Host;
             if (throttle) await Pace(host,cancel).ConfigureAwait(false);
             request.Headers.UserAgent.ParseAdd("RyciaToolbox/1.0");
-            request.Headers.Accept.ParseAdd((host==RyciaShop.Host || host=="www.artbyneffertity.com" || host=="allvrc.com" || host=="nexyy.com")?"text/html":"application/json");
+            request.Headers.Accept.ParseAdd((host==RyciaShop.Host || host=="www.artbyneffertity.com" || host=="allvrc.com" || host=="nexyy.com" || host=="shader.gay")?"text/html":"application/json");
             string key="";
             if (host=="api.creators.jinxxy.com" || host=="api.gumroad.com" || host=="api.itch.io")
             {
@@ -521,7 +606,7 @@ namespace Rycia.Toolbox
                 if (j) request.Headers.Add("x-api-key",key);
                 else request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",key);
             }
-            else if (host!="booth.pm" && host!=RyciaShop.Host && host!="www.artbyneffertity.com" && host!="allvrc.com" && host!="nexyy.com") throw new InvalidDataException();
+            else if (host!="booth.pm" && host!=RyciaShop.Host && host!="www.artbyneffertity.com" && host!="allvrc.com" && host!="nexyy.com" && host!="shader.gay") throw new InvalidDataException();
 
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(TimeSpan.FromSeconds(18));

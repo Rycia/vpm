@@ -22,7 +22,7 @@ namespace Rycia.Toolbox
         public static bool Candidate(string path) => path.EndsWith(".gif",StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith(".webp",StringComparison.OrdinalIgnoreCase);
         private static void Require(bool ok) { if (!ok) throw new InvalidDataException(); }
-        public static Motion Read(string path,int edge,Limits limits,CancellationToken stop,bool still=false)
+        public static Motion Read(string path,int edge,Limits limits,CancellationToken stop,bool still=false,Action<Motion> progress=null)
         {
             bool web=WebP(path);
             if (!web && !path.EndsWith(".gif",StringComparison.OrdinalIgnoreCase)) return null;
@@ -134,6 +134,14 @@ namespace Rycia.Toolbox
                 clip.frames.Add((byte[])canvas.Clone());
                 clip.ends.Add(clip.Duration+Math.Clamp(delay,20,60000));
                 if (still) break;
+                // Share completed frame arrays only. Never expose the growing lists to the renderer.
+                if (progress!=null && (clip.frames.Count==2 || clip.frames.Count%12==0))
+                {
+                    var snapshot=new Motion();
+                    snapshot.frames.AddRange(clip.frames);
+                    snapshot.ends.AddRange(clip.ends);
+                    progress(snapshot);
+                }
                 if (before!=null) canvas=before;
                 if (disposal==2)
                     for (int j=top;j<bottom;j++) Array.Clear(canvas,8+4*((h-j-1)*w+left),(right-left)*4);

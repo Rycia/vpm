@@ -66,6 +66,7 @@ namespace Rycia.Toolbox
         {
             bool Trusted(string host)=>platform switch {
                 RyciaShop.Platform=>host==RyciaShop.Host,
+                "shader.gay"=>host=="shader.gay",
                 "AllVRC"=>host=="allvrc.com" || host.EndsWith(".allvrc.com"),
                 "Nexyy"=>host=="nexyy.com" || host.EndsWith(".nexyy.com"),
                 "Neffertity"=>NefferHost(host),

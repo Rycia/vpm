@@ -100,7 +100,7 @@ namespace Rycia.Toolbox
                 if (primary)
                     foreach (var file in listing.gallery) yield return owner.Rel(file);
                 foreach (var file in draft.hidden)
-                    if (!Media.Video(file) && Media.YouTube(file)==null) yield return file;
+                    if (!Media.Video(file) && !Media.Linked(file)) yield return file;
             }
             IEnumerable<string> Videos()
             {
@@ -121,7 +121,7 @@ namespace Rycia.Toolbox
             string Relative(string path)=>Words.Local(path)?owner.Rel(path):path;
             images=Pictures().Where(p=>!string.IsNullOrWhiteSpace(p) && !Images.Icon(p))
                 .Select(Relative).Except(draft.removedImages.Select(Relative),ci).ToList();
-            videos=Videos().Where(p=>Media.Video(p) || Media.YouTube(p)!=null).Select(Relative).Distinct(ci).ToList();
+            videos=Videos().Where(p=>Media.Video(p) || Media.Linked(p)).Select(Relative).Distinct(ci).ToList();
             var suppressed=new HashSet<string>(draft.hidden.Select(Relative),ci);
             foreach (string path in images.Concat(videos))
                 (suppressed.Contains(path)?hidden:shown).Add(path);
@@ -131,7 +131,11 @@ namespace Rycia.Toolbox
     internal static class Media
     {
         public static bool Video(string file)=>!string.IsNullOrEmpty(file) && !file.Contains("://") &&
-            Regex.IsMatch(file,@"(?i)\.(mp4|m4v|mov|mkv|webm|avi|wmv|ogv|mpg|mpeg)$");
+            Regex.IsMatch(file,@"(?i)\.(mp4|m4v|mov|mkv|webm|avi|wmv|ogv|mpg|mpeg|av1|m2ts|ogm)$");
+        public static bool Remote(string url)=>Uri.TryCreate(url,UriKind.Absolute,out var u) && u.Scheme=="https" &&
+            u.UserInfo=="" && u.IsDefaultPort && !u.IsLoopback && Uri.CheckHostName(u.IdnHost)==UriHostNameType.Dns &&
+            Video(u.AbsolutePath);
+        public static bool Linked(string url)=>YouTube(url)!=null || Remote(url);
         public static string YouTube(string url)
         {
             if (!Uri.TryCreate(url,UriKind.Absolute,out var u) || (u.Scheme!="https" && u.Scheme!="http") || !u.IsDefaultPort || u.UserInfo!="") return null;
@@ -149,6 +153,7 @@ namespace Rycia.Toolbox
         {
             string id=YouTube(url);
             if (id!=null) return "youtube:"+id;
+            if (Remote(url)) return "web:"+new Uri(url).AbsoluteUri;
             if (!Words.Local(url) || !Video(url)) return "";
             try { return "file:"+Words.Full(url).ToUpperInvariant(); }
             catch { return ""; }

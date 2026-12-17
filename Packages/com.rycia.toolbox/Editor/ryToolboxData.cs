@@ -352,6 +352,7 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
         public List<Purchase> purchases = new();
         public List<Key> keys = new();
         public List<Relation> relations = new();
+        public Dictionary<string,long> removedRelated=new();
         public List<Dependency> dependencies = new();
         public List<VersionRules> versionRules = new();
         public List<Variant> packages = new();
@@ -451,7 +452,11 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
         }
     }
     internal sealed class Key { public string value = "", association = "", source = ""; }
-    internal sealed class Relation { public string kind = "Compatible With", id = ""; }
+    internal sealed class Relation
+    {
+        public string kind = "Compatible With", id = "";
+        [JsonProperty(DefaultValueHandling=DefaultValueHandling.Ignore)] public long relatedAt;
+    }
     internal sealed class Dependency
     {
         public string name = "", id = "", package = "", range = "", alternatives = "", variants = "", url = "", notes = "";

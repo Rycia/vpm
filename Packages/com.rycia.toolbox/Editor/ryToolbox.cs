@@ -30,7 +30,7 @@ namespace Rycia.Toolbox
         bool blocked, dirty, refreshProject, forceInspect;
         double nextScan, nextPrefs;
         Vector2 scroll, browserScroll, sideScroll;
-        int photo,tab;
+        int photo;
         Task<Action> task;
         CancellationTokenSource stop;
         volatile string activity;
@@ -237,7 +237,7 @@ namespace Rycia.Toolbox
             if (waitingTranslations.Any(t=>t.IsCompleted)) Repaint();
             if (iconWarning) { iconWarning=false; Warn("Product saved. Could not set the Windows folder icon. Check the image and folder permissions."); }
             if (pageWheel.Active || gridWheel.Active || sideWheel.Active) Repaint();
-            if (images.Tick() || images.MotionTick()) Repaint();
+            if (images.Tick() | images.MotionTick()) Repaint();
             if (sidebarAnimating && page==null && !Editing && !blocked && settings.roots.Count!=0) Repaint();
             var now=EditorApplication.timeSinceStartup;
             CompleteCardClick(now);
@@ -337,11 +337,14 @@ namespace Rycia.Toolbox
             {
                 if (Editing)
                 {
-                    GUILayout.Label(Tr(edit==null ? "Library Settings" : "Edit Product"),EditorStyles.boldLabel);
+                    string heading=edit==null?Tr("Library Settings"):"Editing "+Words.First(edit.name,"Untitled")+
+                        (edit.MainCreator==""?"":" By "+edit.MainCreator);
+                    GUILayout.Label(new GUIContent(FitLabel(heading,EditorStyles.boldLabel,Mathf.Max(10,position.width-200)),heading),
+                        EditorStyles.boldLabel,GUILayout.MinWidth(1));
                     GUILayout.FlexibleSpace();
-                    if (Button("Cancel","Discard changes",82)) { if (Discard()) { if (Busy) CancelTasks(); GUIUtility.ExitGUI(); } }
+                    if (Button(edit!=null && !dirty?"Done":"Cancel",edit!=null && !dirty?"Return to the product":"Discard changes",82)) { if (Discard()) { if (Busy) CancelTasks(); GUIUtility.ExitGUI(); } }
                     using (new EditorGUI.DisabledScope(Busy))
-                        if (Button("Save","Save to disk",82)) { Commit(); GUIUtility.ExitGUI(); }
+                        if (Button("Save","Save to disk",82)) { Commit(stayOpen:true); GUIUtility.ExitGUI(); }
                 }
                 else
                 {
@@ -449,7 +452,7 @@ namespace Rycia.Toolbox
             if (destination!=null && !filter.Allowed(destination)) return;
             famSession=null; famListing=null; famFiles=Array.Empty<object>();
             pendingCard=null; pageWheel.Stop();
-            viewer.Dispose(); previewMessage=""; tree=null; branches=null; revealed.Clear(); documents.Clear(); versionFilter="All versions"; tagsExpanded=false; mediaStart=photo=tab=0; scroll=Vector2.zero;
+            viewer.Dispose(); previewMessage=""; tree=null; branches=null; revealed.Clear(); documents.Clear(); versionFilter="All versions"; tagsExpanded=false; mediaStart=photo=0; galleryAlpha=0; galleryHover=false; scroll=Vector2.zero;
             reading.Clear(); selectedId=destination?.Data.id; page=destination;
             if (page!=null)
             {

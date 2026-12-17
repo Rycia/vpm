@@ -431,6 +431,74 @@ namespace Rycia.Toolbox
             Expect(Options()["Custom"].SequenceEqual(new[]{"Stitched"}),"Sidebar restores allowed product tags");
         }
 
+        static void CheckStorePage(string dir)
+        {
+            var samples=new Dictionary<string,string>{
+                ["en"]="This outfit is compatible with your avatar.",
+                ["de"]="Dieses Modell ist nur für den Avatar.",
+                ["es"]="Este modelo es para tu avatar.",
+                ["fr"]="Ce modèle est pour votre avatar.",
+                ["pt"]="Este modelo é para o seu avatar.",
+                ["ja"]="これはアバター用の衣装です。",
+                ["ko"]="아바타를 위한 의상입니다.",
+                ["zh"]="这是你的虚拟形象服装。"
+            };
+            var local=Path.Combine(dir,"local-only");
+            foreach (var sample in samples)
+                Expect(MyMemory.Translate(local,"",sample.Value,sample.Key,default,new StoreStub{send=_=>throw new Exception()}).text==sample.Value &&
+                    !Directory.Exists(local),"Local detection skips quota "+sample.Key);
+            Expect(MyMemory.Detect("VRChat")=="" && MyMemory.Detect("アバター向けの衣装です。")!="en","Uncertain and foreign descriptions remain eligible");
+            var scan=new Scan();
+            Part PartFor(string name)
+            {
+                var target=new Part{data=new Product{name=name,file=Path.Combine(dir,name+".assetinfo")}};
+                scan.parts.Add(target);
+                return target;
+            }
+            var a=PartFor("one"); var b=PartFor("two"); var c=PartFor("three");
+            a.data.relations.Add(new Relation{kind="Related To",id=b.data.id});
+            b.data.relations.Add(new Relation{kind="Related To",id=c.data.id});
+            var catalog=new Catalog();
+            catalog.Build(scan);
+            Listing Find(Part p)=>catalog.Find(p.data.id);
+            Expect(Find(b).relations.Count==2 && Find(c).relations.Single().id==b.data.id,"Related To is bidirectional across multiple neighbors");
+            catalog.EditRelated(Find(b),b.data);
+            b.data.relations.RemoveAll(r=>r.id==a.data.id);
+            catalog.SaveRelated(Find(b),b.data);
+            b.data=Store.Copy(b.data);
+            catalog.Build(scan);
+            Expect(Find(a).relations.Count==0 && Find(b).relations.Single().id==c.data.id,"Reverse removal survives reload without affecting another link");
+            catalog.EditRelated(Find(a),a.data);
+            a.data.relations.Add(new Relation{kind="Related To",id=b.data.id});
+            catalog.SaveRelated(Find(a),a.data); catalog.Build(scan);
+            Expect(Find(a).relations.Count==1 && Find(b).relations.Count==2,"Related To can be restored");
+            const string movie="https://cdn.example.org/clip.mp4?v=5";
+            c.data.tutorials.Add(new Tutorial {url=movie}); catalog.Build(scan);
+            Expect(Find(c).videos.Single().url==movie && Media.VideoIdentity(movie)!="" && Media.Remote("https://cdn.example.org/test.av1") &&
+                !Media.Remote("https://name:pass@cdn.example.org/test.mp4") && !Media.Remote("http://localhost/test.mp4"),"HTTPS videos keep URLs and reject credentials");
+            var source=StoreLink.Read(new Link{url="https://shader.gay/products/vrchat-ground-shadow-ultra"});
+            string html=@"<meta property='og:url' content='https://shader.gay'><meta property='og:title' content='Ground'>
+                <meta property='og:description' content='Shadow'><meta property='og:image' content='https://shader.gay/assets/products/ground/landing.png'>
+                <img src='/assets/products/ground/thumbnail.webp'>
+                <a href='https://ground.shader.gay/lemonsqueezy'><span>€6.99</span></a>
+                <a href='https://ground.shader.gay/gumroad'>€8.99</a>
+                <a href='https://docs.shader.gay/ground/'>Documentation</a>
+                <a href='https://www.youtube.com/watch?v=tPCeFLmnb54'>Showcase</a>";
+            var result=StoreFields.DirectoryPage(source,html);
+            var product=new Product();
+            StoreFields.ApplyShaderLinks(product,result,false);
+            StoreFields.ApplyShaderLinks(product,result,false);
+            Expect(product.links.Count==3 && product.tutorials.Single().title=="Showcase" &&
+                GalleryIndex.MediaUrls(source.platform,result).Count()==2 && result.values["Price"].Contains("Lemon Squeezy €6.99") &&
+                result.values["Price"].Contains("Gumroad €8.99"),"Shader catalog offers, documentation and media");
+            if (Environment.GetEnvironmentVariable("TOOLBOX_SHADER_SMOKE")=="1")
+            {
+                using var client=new StoreClient(new Settings());
+                var live=client.Fetch(source,default).Result;
+                Expect(live.values.ContainsKey("Price") && live.values.ContainsKey("Videos") && live.values.ContainsKey("Documentation") &&
+                    GalleryIndex.MediaUrls(source.platform,live).Any(),"Live shader.gay page through Toolbox client");
+            }
+        }
         static void CheckVisibilityAndTitles(string dir)
         {
             var s=new Settings {capitalizeTitles=true};
@@ -1173,6 +1241,7 @@ namespace Rycia.Toolbox
             CheckTagRules(dir);
             CheckStoreLinks(dir);
             CheckVisibilityAndTitles(dir);
+            CheckStorePage(dir);
             Expect(new Settings().capitalizeTitles && new Settings().ampersandTitles &&
                 !Store.Parse<Settings>("{\"capitalizeTitles\":false}").capitalizeTitles,"New title defaults preserve explicit settings");
             Expect(ToolboxLanguage.Translate("Save",ToolboxLanguage.Resolve("Auto","ja"))=="保存" &&
@@ -1474,7 +1543,9 @@ namespace Rycia.Toolbox
             Expect(Images.Valid(Images.Load(single,128,limits,false),128),"static WebP frame");
             foreach (string file in new[]{gif,webp})
             {
-                var motion=Motion.Read(file,128,limits,default);
+                Motion playing=null;
+                var motion=Motion.Read(file,128,limits,default,progress:clip=>playing=clip);
+                Expect(playing!=null && playing.frames.Count==2 && playing.Duration==300 && playing!=motion,"Animated preview publishes playable frames "+Path.GetExtension(file));
                 Expect(motion.frames.Count==2 && motion.Duration==300 && motion.frames[0][8]>200 &&
                     motion.frames[1][10]>200,"timed frames "+Path.GetExtension(file));
                 Expect(Images.Load(file,128,limits,false)[8]>200,"stable first frame "+Path.GetExtension(file));

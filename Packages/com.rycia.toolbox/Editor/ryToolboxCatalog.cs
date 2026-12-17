@@ -106,11 +106,11 @@ namespace Rycia.Toolbox
             {
                 foreach (var t in part.data.tutorials)
                 {
-                    string url=Media.YouTube(t.url)!=null?t.url:part.Resolve(t.url);
-                    if (Media.YouTube(url)==null && !Media.Video(url)) continue;
+                    string url=Media.Linked(t.url)?t.url:part.Resolve(t.url);
+                    if (!Media.Linked(url) && !Media.Video(url)) continue;
                     if (part.data.hidden.Contains(t.url,CI) || Data.hidden.Contains(t.url,CI) ||
                         (Media.Video(url) && (hidden.Contains(url) || part.data.hidden.Contains(part.Rel(url),CI)))) continue;
-                    videos.Add(new Tutorial { title=First(t.title,Media.YouTube(url)!=null?"YouTube tutorial":Path.GetFileNameWithoutExtension(url)),
+                    videos.Add(new Tutorial { title=First(t.title,Media.YouTube(url)!=null?"YouTube tutorial":Path.GetFileNameWithoutExtension(Media.Remote(url)?new Uri(url).AbsolutePath:url)),
                         url=url,subtitle=part.Resolve(t.subtitle) });
                 }
                 foreach (var f in part.videos.Where(f=>!part.data.hidden.Contains(part.Rel(f),CI) && !hidden.Contains(f) && !videos.Any(t=>CI.Equals(t.url,f))))
@@ -388,12 +388,58 @@ namespace Rycia.Toolbox
                 }
                 foreach (var pkg in item.packages) Map(pkg,item);
             }
+            // Resolve a shared edge from either side without modifying another product's sidecar.
+            var pairs=new Dictionary<(Listing,Listing),long>();
+            foreach (var item in items)
+            {
+                foreach (var r in item.relations.Where(r=>r.kind=="Related To"))
+                {
+                    var other=Find(r.id);
+                    if (other==null || other==item) continue;
+                    var pair=string.CompareOrdinal(item.Data.id,other.Data.id)<0?(item,other):(other,item);
+                    if (!pairs.TryGetValue(pair,out long old) || old<r.relatedAt) pairs[pair]=r.relatedAt;
+                }
+                item.relations.RemoveAll(r=>r.kind=="Related To" && Find(r.id)!=null);
+            }
+            foreach (var pair in pairs)
+            {
+                var (a,b)=pair.Key;
+                if (Removed(a,b)>=pair.Value || Removed(b,a)>=pair.Value) continue;
+                a.relations.Add(new Relation{kind="Related To",id=b.Data.id,relatedAt=pair.Value});
+                b.relations.Add(new Relation{kind="Related To",id=a.Data.id,relatedAt=pair.Value});
+            }
             foreach (var item in items)
             {
                 var seen=new HashSet<(Listing,string)>();
                 item.relations.RemoveAll(r=>Find(r.id) is Listing to && (to==item || !seen.Add((to,r.kind))));
                 foreach (var r in item.relations) Find(r.id)?.incoming.AddIfMissing(item);
                 item.Index(this);
+            }
+        }
+        long Removed(Listing from,Listing to)=>from.parts.SelectMany(p=>p.data.removedRelated)
+            .Where(v=>Find(v.Key)==to).Select(v=>v.Value).DefaultIfEmpty(-1).Max();
+        public void EditRelated(Listing item,Product draft)
+        {
+            draft.relations.RemoveAll(r=>r.kind=="Related To" && Find(r.id)!=null);
+            foreach (var edge in item.relations.Where(r=>r.kind=="Related To" && Find(r.id)!=null))
+                draft.relations.Add(new Relation{kind=edge.kind,id=edge.id,relatedAt=edge.relatedAt});
+        }
+        public void SaveRelated(Listing item,Product draft)
+        {
+            var links=draft.relations.Where(r=>r.kind=="Related To").ToList();
+            foreach (var old in item.relations.Where(r=>r.kind=="Related To"))
+            {
+                var other=Find(old.id);
+                if (other!=null && !links.Any(r=>Find(r.id)==other))
+                    draft.removedRelated[other.Data.id]=Math.Max(DateTime.UtcNow.Ticks,old.relatedAt+1);
+            }
+            foreach (var link in links)
+            {
+                var other=Find(link.id);
+                if (other==null) continue;
+                var existing=item.relations.FirstOrDefault(r=>r.kind=="Related To" && Find(r.id)==other);
+                link.relatedAt=existing?.relatedAt??Math.Max(DateTime.UtcNow.Ticks,1+Math.Max(Removed(item,other),Removed(other,item)));
+                draft.removedRelated.Remove(other.Data.id);
             }
         }
         public void Map(Package pkg,Listing item)
@@ -483,7 +529,7 @@ namespace Rycia.Toolbox
         public static readonly string[] Ranks={"Excellent","Good","Medium","Poor","Very Poor","Unknown"};
         public static readonly string[] Compatibility={"Avatars only","Worlds only","Universal","Unknown"};
         public static readonly string[] Licenses={"Licensed","License Missing","License Not Required","License Status Unknown"};
-        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,AllVRC,Nexyy,Discord,Furality,Patreon,GitHub,Unity Asset Store,Other";
+        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,AllVRC,Nexyy,shader.gay,Lemon Squeezy,Discord,Furality,Patreon,GitHub,Unity Asset Store,Other";
         public static readonly string[] Targets={"PC","Android","iOS"};
         static readonly string[] Thresholds=Ranks.Select((r,i)=>i<4 ? r+" or better" : r).ToArray();
         static readonly Dictionary<string,(string target,string threshold)> Performance=Targets

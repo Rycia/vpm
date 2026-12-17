@@ -137,14 +137,14 @@ namespace Rycia.Toolbox
         double started;
         int last=-1;
         Texture2D moving;
-        Task<Motion> animation;
+        sealed class Playback { public volatile Motion available; }
+        Playback animation;
         System.Threading.CancellationTokenSource cancel;
         public void BeginFrame() { touched=false; zoomTarget=null; revealTarget=null; }
         public void EndFrame() { if (!touched && hovered!=null) Stop(); }
         public bool MotionTick()
         {
-            if (animation==null || !animation.IsCompleted) return false;
-            var clip=animation.Result;
+            var clip=animation?.available;
             if (clip==null || clip.frames.Count<2) return false;
             if (last<0) started=EditorApplication.timeSinceStartup;
             int ms=(int)(((EditorApplication.timeSinceStartup-started)*1000)%clip.Duration);
@@ -166,9 +166,15 @@ namespace Rycia.Toolbox
                 Stop(); hovered=path;
                 cancel=new System.Threading.CancellationTokenSource();
                 var token=cancel.Token;
-                animation=Task.Run(async ()=>{
-                    try { await Task.Delay(130,token); return Motion.Read(path,Math.Min(edge,512),limits,token); }
-                    catch { return null; }
+                var playback=animation=new Playback();
+                _=Task.Run(async ()=>{
+                    try
+                    {
+                        await Task.Delay(65,token).ConfigureAwait(false);
+                        playback.available=Motion.Read(path,Math.Min(edge,384),limits,token,
+                            progress:frames=>playback.available=frames);
+                    }
+                    catch { /* Keep the still preview for unsupported or cancelled images. */ }
                 });
             }
             touched=true;
@@ -593,7 +599,7 @@ namespace Rycia.Toolbox
         }
         void Picture(Listing item,Rect rect,string path,int size,bool fit=false,string motion=null,bool? cardHover=null,ImageCrop previewCrop=null,bool original=false,Texture2D pending=null)
         {
-            if (!cardHover.HasValue && pending==null && previewCrop==null)
+            if (!cardHover.HasValue && pending==null && previewCrop==null && !blockExpand)
                 ExpandImage(rect,path??item.Placeholder(catalog),gray:string.IsNullOrEmpty(path));
             if (Event.current.type!=EventType.Repaint) return;
             bool over=cardHover ?? (mouseOverWindow==this && rect.Contains(Event.current.mousePosition));
@@ -613,7 +619,7 @@ namespace Rycia.Toolbox
             float reveal=blur?(sharp==null?0:images.Reveal(key,over)):1;
             var crop=original || fit || gray?null:previewCrop??item.Crop(path);
             if (over && !gray && !item.Flashing && reveal>=1 && pending==null && previewCrop==null && !original)
-                sharp=images.Hover(crop!=null?path:motion??path,size,settings.limits)??sharp;
+                sharp=images.Hover(path.EndsWith(".gif",StringComparison.OrdinalIgnoreCase) || crop!=null?path:motion??path,size,settings.limits)??sharp;
 
             void Draw(Texture2D image,float alpha)
             {

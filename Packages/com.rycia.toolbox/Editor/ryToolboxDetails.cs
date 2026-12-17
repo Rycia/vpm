@@ -15,14 +15,44 @@ namespace Rycia.Toolbox
         string treeSearch="", versionFilter="All versions";
         Dictionary<string,List<Member>> branches;
         readonly Dictionary<string,string> documents=new(CI);
-        bool fitPhoto;
+        bool fitPhoto,blockExpand,galleryHover;
+        float galleryAlpha;
+        double hoverSince,fadeTick;
+        float galleryBottom,flowWidth;
+        string overflowText;
+        bool focusDescription;
+        void GalleryToggle(Rect rect)
+        {
+            if (page.gallery.Count==0) return;
+            var e=Event.current;
+            var hotspot=new Rect(rect.xMax-66,rect.yMax-27,60,21);
+            if (e.type==EventType.Repaint)
+            {
+                double now=EditorApplication.timeSinceStartup;
+                bool hover=mouseOverWindow==this && rect.Contains(e.mousePosition);
+                if (hover!=galleryHover) { galleryHover=hover; hoverSince=now; }
+                float goal=hover?1:0;
+                if (now-hoverSince>=.5) galleryAlpha=Mathf.MoveTowards(galleryAlpha,goal,Mathf.Min(.1f,(float)(now-fadeTick))*5);
+                fadeTick=now;
+                if (galleryAlpha!=goal) Repaint();
+            }
+            blockExpand=galleryAlpha>0 && hotspot.Contains(e.mousePosition);
+        }
         int mediaStart;
         void Gallery(float width)
         {
             if (photo>=page.gallery.Count) photo=0;
             var rect=GUILayoutUtility.GetRect(width,Mathf.Clamp(width*.66f,190,620),W(width));
-            Picture(page,rect,page.gallery.ElementAtOrDefault(photo),1024,fitPhoto);
-            if (page.gallery.Count>0 && GUI.Button(new Rect(rect.xMax-66,rect.yMax-27,60,21),fitPhoto?"Fill":"Fit",EditorStyles.miniButton)) fitPhoto=!fitPhoto;
+            GalleryToggle(rect);
+            try { Picture(page,rect,page.gallery.ElementAtOrDefault(photo),1024,fitPhoto); }
+            finally { blockExpand=false; }
+            if (galleryAlpha>0 && page.gallery.Count>0)
+            {
+                var color=GUI.color;
+                GUI.color=new Color(color.r,color.g,color.b,color.a*galleryAlpha);
+                if (GUI.Button(new Rect(rect.xMax-66,rect.yMax-27,60,21),fitPhoto?"Fill":"Fit",EditorStyles.miniButton)) fitPhoto=!fitPhoto;
+                GUI.color=color;
+            }
             int count=page.gallery.Count+page.videos.Count;
             if (count<2 && page.videos.Count==0) return;
             int slots=Math.Max(1,(int)((width-68)/82));
@@ -70,6 +100,8 @@ namespace Rycia.Toolbox
             bool media=page.gallery.Count+page.videos.Count>0 || page.Placeholder(catalog)!=null;
             bool wide=position.width>=760;
             float width=wide?Mathf.Clamp(position.width*.32f,254,470):position.width-36;
+            overflowText=null;
+            flowWidth=0;
             if (wide) EditorGUILayout.BeginHorizontal();
             if (media)
             {
@@ -80,6 +112,7 @@ namespace Rycia.Toolbox
                         if (Button("▶   "+video.title,Media.YouTube(video.url)!=null?"Play on YouTube":"Open video player")) ToolboxPlayer.Open(video);
             }
             else if (wide) Picture(page,GUILayoutUtility.GetRect(86,86,W(86)),null,128);
+            if (wide && media && Event.current.type==EventType.Repaint) galleryBottom=GUILayoutUtility.GetLastRect().yMax;
             if (wide) GUILayout.Space(8);
             using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
             {
@@ -113,34 +146,52 @@ namespace Rycia.Toolbox
                 }
                 InstallationControls();
                 FuralityPanel();
-                if (media && wide) TagChips(position.width-width-64);
+                if (media && wide)
+                {
+                    TagChips(position.width-width-64);
+                    flowWidth=position.width-width-64;
+                    ProductDescription(d);
+                    flowWidth=0;
+                }
             }
             if (wide) EditorGUILayout.EndHorizontal();
-            if (!media || !wide) TagChips(position.width-40);
+            if (!media || !wide) { TagChips(position.width-40); ProductDescription(d); }
+            if (!string.IsNullOrEmpty(overflowText)) Markdown(overflowText);
             if (page.HasRestricted && !filter.ShowAdult)
                 EditorGUILayout.HelpBox("An NSFW package is available. Set NSFW to neutral or positive under Content Warnings to show it.",MessageType.Info);
-            if (!string.IsNullOrWhiteSpace(d.description) && Fold("description"+d.id,"Description",d.description.Length<=550))
-            {
-                var description=Metadata.Preferred(d,Metadata.Description);
-                if (description!=null && d.description==description.value) Compare(d,Metadata.Description,false);
-                else DescriptionView(d.description,d.id);
-            }
-            GUILayout.Space(5);
-            int next=GUILayout.Toolbar(tab,new[]{"Packages","Dependencies","Information","3D"}.Select(Tr).ToArray());
-            if (tab!=next)
-            {
-                tab=next; viewer.Dispose(); previewMessage="";
-                if (tab==1 && !Busy) Queue(page.packages.Where(p=>p.inspection==null && p.problem==null),false);
-            }
-            switch (tab)
-            {
-                case 0: Packages(); break;
-                case 1: Dependencies(); break;
-                case 2: Information(); break;
-                case 3: PreviewGUI(); break;
-            }
+            Heading("Dependencies");
+            Dependencies();
+            Heading("Packages");
+            Packages();
+            Heading("3D Preview");
+            PreviewGUI();
+            Heading("Information");
+            Information();
             RelatedCards();
             EndPane(scroll,pageWheel,ref pageView);
+        }
+        void ProductDescription(Product d)
+        {
+            productDescription=true;
+            try { DrawDescription(d); }
+            finally { productDescription=false; }
+        }
+        void DrawDescription(Product d)
+        {
+            Heading("Description");
+            var description=Metadata.Preferred(d,Metadata.Description);
+            if (description!=null && (string.IsNullOrWhiteSpace(d.description) || d.description==description.value))
+                Compare(d,Metadata.Description,false);
+            else if (!string.IsNullOrWhiteSpace(d.description)) DescriptionView(d.description,d.id);
+            else
+            {
+                using var row=new EditorGUILayout.HorizontalScope();
+                Text("This doesn't have a description yet!");
+                using var disabled=new EditorGUI.DisabledScope(Busy || page.main.unavailable);
+                if (GUILayout.Button("Add one?",EditorStyles.linkLabel,W(72)))
+                { Edit(page.main); focusDescription=true; GUIUtility.ExitGUI(); }
+                GUILayout.FlexibleSpace();
+            }
         }
 
         bool tagsExpanded;
@@ -148,7 +199,7 @@ namespace Rycia.Toolbox
         {
             var labels=page.tags.Select(catalog.tagMap.Display).Distinct(CI).OrderBy(s=>s,CI).ToArray();
             if (labels.Length==0) return;
-            var chip=new GUIStyle(EditorStyles.miniButton){alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip,fixedHeight=19};
+            var chip=new GUIStyle(EditorStyles.centeredGreyMiniLabel){alignment=TextAnchor.MiddleCenter,clipping=TextClipping.Clip,fixedHeight=19};
             var sizes=labels.Select(t=>Mathf.Ceil(chip.CalcSize(new GUIContent(t)).x)+12).ToArray();
             var positions=ProductLayout.Tags(sizes,width,tagsExpanded,out bool overflow);
             float height=22*(positions.Last().line+1);
@@ -158,6 +209,7 @@ namespace Rycia.Toolbox
             {
                 var p=positions[i];
                 var rect=new Rect(bounds.x+p.x,bounds.y+22*p.line,p.width,19);
+                EditorGUI.DrawRect(rect,EditorGUIUtility.isProSkin?new Color(.28f,.28f,.28f):new Color(.73f,.73f,.73f));
                 GUI.Label(rect,Tip(labels[i],labels[i]),chip);
             }
             if (overflow && GUI.Button(new Rect(bounds.x+width-95,bounds.y+22,95,19),
@@ -378,7 +430,8 @@ namespace Rycia.Toolbox
             if (page.packages.Count==0) { if (!page.HasRestricted && archives.Length==0) Text("No Unity packages found. See Information for local files."); return; }
             using (new EditorGUILayout.HorizontalScope())
             {
-                versionFilter=Choice(versionFilter,new[]{"All versions"}.Concat(page.packages.Select(p=>First(p.info.version,"Unknown"))));
+                GUILayout.Label("Showing "+versionFilter,EditorStyles.miniLabel);
+                GUILayout.FlexibleSpace();
                 using (new EditorGUI.DisabledScope(Busy))
                     if (Button("Inspect all","Read manifests and compare with this project",100)) Queue(page.packages,false);
             }
@@ -464,7 +517,7 @@ namespace Rycia.Toolbox
                         ".controller"=>"AnimatorController Icon",".anim"=>"AnimationClip Icon",".asset"=>"ScriptableObject Icon",
                         ".png" or ".jpg" or ".tga"=>"Texture Icon",_=>"TextAsset Icon"});
                     GUILayout.Label(new GUIContent(Path.GetFileName(f.path),icon.image,f.path),EditorStyles.miniLabel,H(19));
-                    if (f.Model && !Busy && Button("3D","Generate approximate geometry",35)) { tab=3; Generate(pkg,f); }
+                    if (f.Model && !Busy && Button("3D","Generate approximate geometry",35)) { Generate(pkg,f); }
                 }
             }
             if (treeSearch=="") foreach (var folder in branches[""]) Node(folder,0);
@@ -539,6 +592,29 @@ namespace Rycia.Toolbox
                     foreach (var id in p.inspection.suggestions.Take(100)) Text(First(AssetDatabase.GUIDToAssetPath(id),id+"  ·  Unresolved"));
             }
         }
+        void ReferenceButtons(Product d,string kind,string heading)
+        {
+            var links=d.links.Where(l=>l.type==kind).ToList();
+            if (kind=="Creator") links.AddRange(StoreLink.InferredStores(d).Select(u=>new Link{url=u,type=kind}));
+            var urls=links.Select(l=>(link:l,url:StoreLink.Web(l.url))).Where(x=>!string.IsNullOrEmpty(x.url))
+                .GroupBy(x=>x.url.TrimEnd('/'),CI).Select(g=>g.First()).ToList();
+            if (urls.Count==0) return;
+            GUILayout.Label(heading,EditorStyles.miniBoldLabel);
+            int columns=Math.Max(1,(int)((position.width-52)/175));
+            for (int i=0;i<urls.Count;i+=columns)
+            {
+                using var row=new EditorGUILayout.HorizontalScope();
+                foreach (var entry in urls.Skip(i).Take(columns))
+                {
+                    if (!Uri.TryCreate(entry.url,UriKind.Absolute,out var uri) || (uri.Scheme!="https" && uri.Scheme!="http")) continue;
+                    string label=First(entry.link.platform,StoreLink.Read(entry.link)?.platform,uri.Host);
+                    if (kind=="Documentation" && uri.Host=="docs.shader.gay") label=uri.AbsolutePath.Contains("public-avatars")?"Public avatars":"Documentation";
+                    float width=Mathf.Min(171,position.width-60);
+                    if (GUILayout.Button(new GUIContent(FitLabel(label,GUI.skin.button,width-4),entry.url),W(width))) Application.OpenURL(entry.url);
+                }
+                GUILayout.FlexibleSpace();
+            }
+        }
         void Information()
         {
             foreach (var part in page.parts)
@@ -554,10 +630,13 @@ namespace Rycia.Toolbox
                 Text(d.metrics);
                 if (part.Category=="Avatars") Text($"{catalog.tagMap.Display("PC")} {d.rankPC}  ·  {catalog.tagMap.Display("Android")} {d.rankAndroid}  ·  {catalog.tagMap.Display("iOS")} {d.rankIOS}");
                 Text(d.sources);
-                if (d.storeFacts.Count>0 && Fold("stores"+d.id,"Compare Store Information"))
-                    foreach (string field in Fields(d)) Compare(d,field,false);
-                foreach (var link in d.links) LinkButton((link.type=="Creator"?"Store":link.type)+"  ·  "+First(link.platform,link.url),First(StoreLink.Web(link.url),link.url));
-                foreach (string shop in StoreLink.InferredStores(d)) LinkButton("Store  ·  "+shop,shop);
+                ReferenceButtons(d,"Product","Available from");
+                ReferenceButtons(d,"Creator","Creators’ Stores");
+                ReferenceButtons(d,"Documentation","Documentation");
+                ReferenceButtons(d,"License","License");
+                ReferenceButtons(d,"Other","Other");
+                if (d.storeFacts.Count>0 && Fold("stores"+d.id,"Store"))
+                    foreach (string field in Fields(d).Where(f=>f!=Metadata.Description)) Compare(d,field,false);
                 if (d.purchases.Count>0 && Fold("purchase"+d.id,"Acquisition History"))
                     foreach (var p in d.purchases)
                     {

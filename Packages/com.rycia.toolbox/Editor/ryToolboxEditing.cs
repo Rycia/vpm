@@ -116,6 +116,7 @@ namespace Rycia.Toolbox
             foreach (var r in edit.relations)
                 if (catalog.Find(r.id) is Listing found && !found.main.unavailable && found.parts.All(p=>!CI.Equals(p.data.id,r.id)))
                     r.id=found.Data.id;
+            catalog.EditRelated(listing,edit);
             Titles.Unique(edit.relations); baseline=Snapshot();
             revealed.Clear();
         }
@@ -127,7 +128,7 @@ namespace Rycia.Toolbox
             foreach (var link in draft.links) StoreLink.Normalize(link);
             return true;
         }
-        bool Commit()
+        bool Commit(bool stayOpen=false)
         {
             if (preferences!=null)
             {
@@ -162,18 +163,37 @@ namespace Rycia.Toolbox
             edit.relations.RemoveAll(r=>r.id=="");
             Titles.Unique(edit.relations);
             if (!PrepareLinks(edit)) return false;
-            if (edit.tutorials.Any(t=>!Media.Video(t.url) && Media.YouTube(t.url)==null))
-            { Info("Enter a YouTube video URL or choose a local video for each tutorial."); return false; }
+            if (edit.tutorials.Any(t=>!Media.Video(t.url) && !Media.Linked(t.url)))
+            { Info("Enter a direct HTTPS video link, a YouTube URL or a local video file for each tutorial."); return false; }
             if (string.IsNullOrWhiteSpace(edit.name)) { Info("Enter a product name."); return false; }
             edit.contributors.RemoveAll(c=>string.IsNullOrWhiteSpace(c.name));
+            catalog.SaveRelated(page,edit);
             if (!SaveWithImages()) return false;
-            editingPart.data=edit;
+            // Leave controls bound to the same draft so expanded rows and scroll position survive.
+            // The catalog must own a separate snapshot or Cancel would leak later edits.
+            editingPart.data=stayOpen?Store.Copy(edit):edit;
             foreach (var path in pendingImages.Keys.Where(Motion.Candidate)) editingPart.moving.Add(editingPart.Resolve(path));
             foreach (var pkg in editingPart.packages)
-                pkg.info=edit.packages.FirstOrDefault(v=>CI.Equals(v.path,pkg.info.path)) ?? pkg.info;
+                pkg.info=editingPart.data.packages.FirstOrDefault(v=>CI.Equals(v.path,pkg.info.path)) ?? pkg.info;
             if (edit.merged.Contains(selectedId)) selectedId=edit.id;
             editingPart.missingPackages=edit.inventory.Any(v=>!editingPart.packages.Any(p=>CI.Equals(p.info.path,v.path)));
-            photo=mediaStart=0; EndEdit(); Rebuild(); Info("Product saved.");
+            photo=mediaStart=0;
+            if (stayOpen)
+            {
+                ClearDownloads();
+                primarySelected=false;
+                DropFocus();
+                Rebuild();
+                var current=catalog.Find(edit.id);
+                if (current==null || current.warnings.Any(t=>filter.WarningState(t)<0)) EndEdit();
+                else
+                {
+                    page=current; selectedId=edit.id;
+                    baseline=Snapshot(); hasUnsavedChanges=dirty=false;
+                }
+            }
+            else { EndEdit(); Rebuild(); }
+            Info("Product saved.");
             return true;
         }
         double nextUsage=-1;

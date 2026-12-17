@@ -198,7 +198,7 @@ namespace Rycia.Toolbox
             if (source==null)
             {
                 Field(l.type=="Product"?"Platform":"Label",ref l.platform,"Optional display name for this link.");
-                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad, Rycia, itch.io, Neffertity, AllVRC and Nexyy. Paste a Discord channel, thread or message URL here as a private reference.");
+                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad, Rycia, itch.io, Neffertity, AllVRC, Nexyy and shader.gay. Paste a Discord channel, thread or message URL here as a private reference.");
                 return;
             }
             fetchReports.TryGetValue(source.url,out var report);
@@ -327,7 +327,18 @@ namespace Rycia.Toolbox
                 if (Button("Copy Markdown","Copy the complete description with its original formatting.",110)) EditorGUIUtility.systemCopyBuffer=value;
             }
             if (preview) Markdown(value);
-            else value=ryToolbox.Hint(EditorGUILayout.TextArea(value??"",new GUIStyle(EditorStyles.textArea){wordWrap=true,richText=false},GUILayout.MinHeight(68)));
+            else
+            {
+                GUI.SetNextControlName("description."+id);
+                value=ryToolbox.Hint(EditorGUILayout.TextArea(value??"",new GUIStyle(EditorStyles.textArea){wordWrap=true,richText=false},GUILayout.MinHeight(68)));
+                if (focusDescription && id=="local" && Event.current.type==EventType.Repaint)
+                {
+                    focusDescription=false;
+                    EditorGUI.FocusTextInControl("description.local");
+                    scroll.y=Mathf.Max(0,GUILayoutUtility.GetLastRect().y-75);
+                    Repaint();
+                }
+            }
         }
         readonly Dictionary<string,Task<MyMemory.Result>> translations=new();
         readonly HashSet<string> originals=new();
@@ -385,6 +396,31 @@ namespace Rycia.Toolbox
             }
             return failed || original?value:result.text;
         }
+        bool productDescription;
+        float flowHeight,pendingFlowHeight;
+        string flowKey;
+        int flowBreak;
+        int FlowBreak(string value,float width,float height)
+        {
+            string key=width+"|"+height+"|"+value;
+            if (key==flowKey) return flowBreak;
+            flowKey=key;
+            var style=new GUIStyle(EditorStyles.wordWrappedLabel){richText=true};
+            bool Fits(int length)=>style.CalcHeight(new GUIContent(StoreMarkdown.Preview(value.Substring(0,length))),width)<=height;
+            if (height<18) return flowBreak=0;
+            if (Fits(value.Length)) return flowBreak=value.Length;
+            int low=0,high=value.Length;
+            while (high-low>1)
+            {
+                int mid=(low+high)/2;
+                if (Fits(mid)) low=mid; else high=mid;
+            }
+            int end=low;
+            while (end>0 && !char.IsWhiteSpace(value[end-1]) && !"。！？".Contains(value[end-1])) end--;
+            if (end==0 && low>0 && value[low-1]>255) end=low;
+            if (end>0 && char.IsHighSurrogate(value[end-1])) end--;
+            return flowBreak=end;
+        }
         void DescriptionView(string value,string id)
         {
             if (string.IsNullOrWhiteSpace(value)) return;
@@ -393,7 +429,7 @@ namespace Rycia.Toolbox
             bool full=value.Length<=550 || folds.Contains("full"+id);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (value.Length>550 && Button(full?"Show less…":"Full description…","Toggle the full description.",122))
+                if (!productDescription && value.Length>550 && Button(full?"Show less…":"Full description…","Toggle the full description.",122))
                 {
                     if (full) folds.Remove("full"+id); else folds.Add("full"+id);
                     GUIUtility.ExitGUI();
@@ -401,7 +437,21 @@ namespace Rycia.Toolbox
                 GUILayout.FlexibleSpace();
                 if (Button("Copy Markdown","Copy the full source, including links and formatting.",110)) EditorGUIUtility.systemCopyBuffer=source;
             }
-            Markdown(full?value:value.Substring(0,550)+"…");
+            if (flowWidth>0)
+            {
+                // Measure after layout, reuse the split for a complete IMGUI event cycle.
+                var anchor=GUILayoutUtility.GetRect(0,0);
+                if (Event.current.type==EventType.Repaint)
+                {
+                    float available=Mathf.Max(0,galleryBottom-anchor.yMax-8);
+                    if (Math.Abs(available-flowHeight)>1) { pendingFlowHeight=available; Repaint(); }
+                }
+                if (Event.current.type==EventType.Layout) flowHeight=pendingFlowHeight;
+                int split=FlowBreak(value,flowWidth,flowHeight);
+                overflowText=value.Substring(split).TrimStart();
+                Markdown(value.Substring(0,split));
+            }
+            else Markdown(productDescription || full?value:value.Substring(0,550)+"…");
         }
 
         StoreFact Compare(Product d,string field,bool editing)
@@ -431,7 +481,7 @@ namespace Rycia.Toolbox
                 else Text(selected.value);
                 if (editing && Button("Copy value","Copy the selected store value as plain text.",90)) EditorGUIUtility.systemCopyBuffer=selected.value;
             }
-            if (editing || field!=Metadata.Description || selected.origins.Any(o=>!string.IsNullOrEmpty(o.markdown)))
+            if (!productDescription && (editing || field!=Metadata.Description || selected.origins.Any(o=>!string.IsNullOrEmpty(o.markdown))))
                 foreach (var src in selected.origins)
                 {
                     using var row=new EditorGUILayout.HorizontalScope();
@@ -494,6 +544,7 @@ namespace Rycia.Toolbox
                         }
                         try
                         {
+                            if (source.platform=="shader.gay") StoreFields.ApplyShaderLinks(draft,result,mediaOnly);
                             if (mediaOnly)
                             {
                                 if (result.values.TryGetValue("Videos",out string videos) && !string.IsNullOrWhiteSpace(videos))

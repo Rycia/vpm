@@ -11,6 +11,9 @@ namespace Rycia.Toolbox
     {
         readonly MediaView view=new();
         Texture2D image;
+        readonly Thumbnails motion=new();
+        string animationFile;
+        Limits animationLimits;
         Task<byte[]> pending;
         CancellationTokenSource cancel;
         static readonly SemaphoreSlim decoder=new(1,1);
@@ -24,6 +27,10 @@ namespace Rycia.Toolbox
             window.Clear();
             window.titleContent=new GUIContent("Image · "+Path.GetFileName(file));
             window.view.Reset();
+            window.wantsMouseMove=true;
+            window.wantsMouseEnterLeaveWindow=true;
+            window.animationFile=!gray && draft==null && Motion.Candidate(file)?file:null;
+            window.animationLimits=limits;
             window.message="Opening image…";
             window.cancel=new CancellationTokenSource();
             var token=window.cancel.Token;
@@ -48,6 +55,7 @@ namespace Rycia.Toolbox
 
         void Clear()
         {
+            animationFile=null; motion.Dispose();
             cancel?.Cancel();
             cancel?.Dispose();
             cancel=null;
@@ -59,6 +67,7 @@ namespace Rycia.Toolbox
 
         void Update()
         {
+            if (motion.MotionTick()) Repaint();
             if (pending==null || !pending.IsCompleted) return;
             var bytes=pending.Result;
             pending=null;
@@ -79,6 +88,7 @@ namespace Rycia.Toolbox
 
         void OnGUI()
         {
+            if (Event.current.type==EventType.MouseMove || Event.current.type==EventType.MouseLeaveWindow) Repaint();
             if (image==null)
             {
                 GUI.Label(new Rect(0,0,position.width,position.height),message,EditorStyles.centeredGreyMiniLabel);
@@ -127,7 +137,11 @@ namespace Rycia.Toolbox
             if (e.type!=EventType.Repaint) return;
             EditorGUI.DrawRect(area,new Color(.15f,.15f,.15f));
             var frame=new Rect(area.center.x-view.Width*.5f,area.center.y-view.Height*.5f,view.Width,view.Height);
-            GUI.DrawTextureWithTexCoords(frame,image,new Rect(view.X-view.U*.5f,1-view.Y-view.V*.5f,view.U,view.V),true);
+            motion.BeginFrame();
+            var current=animationFile!=null && mouseOverWindow==this && frame.Contains(e.mousePosition)
+                ?motion.Hover(animationFile,512,animationLimits)??image:image;
+            motion.EndFrame();
+            GUI.DrawTextureWithTexCoords(frame,current,new Rect(view.X-view.U*.5f,1-view.Y-view.V*.5f,view.U,view.V),true);
         }
     }
 }

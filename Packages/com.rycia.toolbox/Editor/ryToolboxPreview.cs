@@ -167,7 +167,7 @@ namespace Rycia.Toolbox
                     var geometry=Geometry.Parse(bytes,path,limits,token);
                     return ()=>
                     {
-                        if (page!=product || tab!=3) return;
+                        if (page!=product) return;
                         try { viewer.FromGeometry(geometry); }
                         catch { viewer.Dispose(); previewMessage=Unsupported; }
                     };

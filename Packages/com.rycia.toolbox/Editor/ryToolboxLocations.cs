@@ -180,12 +180,12 @@ namespace Rycia.Toolbox
                     }
                 }
             }
-            Rows(d.tutorials,"Manual Videos & YouTube Tutorials",t=>{
+            Rows(d.tutorials,"Videos & Tutorials",t=>{
                 Field("Title",ref t.title);
-                Field("Video",ref t.url,"YouTube watch, shorts or youtu.be URL, or a local video file");
+                Field("Video",ref t.url,"YouTube, direct HTTPS video URL (MP4, WebM, AV1, etc.) or local file. Playback depends on installed codecs.");
                 if (Button("Choose video…"))
                 {
-                    var file=EditorUtility.OpenFilePanelWithFilters("Video",editingPart.Folder,new[]{"Videos","mp4,m4v,mov,mkv,webm,avi,wmv,ogv,mpg,mpeg"});
+                    var file=EditorUtility.OpenFilePanelWithFilters("Video",editingPart.Folder,new[]{"Videos","mp4,m4v,mov,mkv,webm,avi,wmv,ogv,mpg,mpeg,av1,m2ts,ogm"});
                     if (file!="") { t.url=editingPart.Rel(Full(file)); Changed(); }
                 }
                 Field("Subtitle file",ref t.subtitle,"Optional SRT or WebVTT file for subtitles and the pop-out transcript");
