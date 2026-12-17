@@ -60,13 +60,66 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     private static bool busy;
     private static readonly Dictionary<string, JObject> Installed = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
 
-    static RyciaPackageImporter___SHORT__() { EditorApplication.delayCall += Resume; }
+    // Unity's Windows directory monitor can deadlock during a Packages refresh.
+    // The install spans domain reloads, so a local try/finally alone is insufficient.
+    private const string MonitorPreference = "DirectoryMonitoring";
+    private const string MonitorOwner = "Rycia.PackageImporter.MonitorOwner";
+    private static string MonitorBackup => Key + ".monitorBackup";
+
+    private static void PauseMonitoring()
+    {
+#if UNITY_EDITOR_WIN
+        var owner = SessionState.GetString(MonitorOwner, "");
+        if (owner != "" && owner != Token)
+            throw new IOException("Wait for the other Rycia package installation to finish, then retry.");
+        if (!AssetDatabase.IsDirectoryMonitoringEnabled())
+        {
+            if (EditorPrefs.HasKey(MonitorBackup)) SessionState.SetString(MonitorOwner, Token);
+            return;
+        }
+        if (!EditorPrefs.HasKey(MonitorBackup))
+            EditorPrefs.SetInt(MonitorBackup, !EditorPrefs.HasKey(MonitorPreference) ? -1 :
+                EditorPrefs.GetBool(MonitorPreference) ? 1 : 0);
+        SessionState.SetString(MonitorOwner, Token);
+        EditorPrefs.SetBool(MonitorPreference, false);
+        if (AssetDatabase.IsDirectoryMonitoringEnabled())
+            throw new IOException("Unity could not pause Directory Monitoring. Restart Unity with -DisableDirectoryMonitor and retry.");
+#endif
+    }
+
+    private static void RestoreMonitoring()
+    {
+#if UNITY_EDITOR_WIN
+        if (!EditorPrefs.HasKey(MonitorBackup)) return;
+        var previous = EditorPrefs.GetInt(MonitorBackup);
+        if (previous == -1) EditorPrefs.DeleteKey(MonitorPreference);
+        else EditorPrefs.SetBool(MonitorPreference, previous == 1);
+        EditorPrefs.DeleteKey(MonitorBackup);
+        if (SessionState.GetString(MonitorOwner, "") == Token) SessionState.EraseString(MonitorOwner);
+#endif
+    }
+
+    static RyciaPackageImporter___SHORT__()
+    {
+        if (AssetDatabase.IsAssetImportWorkerProcess()) return;
+        EditorApplication.quitting += RestoreMonitoring;
+        ScheduleResume();
+    }
+
+    private static void ScheduleResume()
+    {
+        EditorApplication.update -= Resume;
+        EditorApplication.update += Resume;
+    }
 
     private static void Resume()
     {
-        if (busy || EditorApplication.isPlayingOrWillChangePlaymode) return;
-        if (EditorApplication.isCompiling || EditorApplication.isUpdating) { EditorApplication.delayCall += Resume; return; }
-        if (Stage == "paused" || !ReadRecipe()) return;
+        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+        EditorApplication.update -= Resume;
+        if (busy) return;
+        if (Stage != "resolve" && Stage != "import") RestoreMonitoring();
+        if (Stage == "paused" || Stage == "done") return;
+        if (!ReadRecipe()) { RestoreMonitoring(); return; }
         if (Stage == "new") Run();
         else if (Stage == "resolve") Resolve();
         else if (Stage == "import") Finish();
@@ -75,7 +128,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     [MenuItem(Menu)]
     private static async void Run()
     {
-        if (busy || EditorApplication.isPlayingOrWillChangePlaymode || !ReadRecipe()) return;
+        if (busy || Stage == "resolve" || Stage == "import" || EditorApplication.isPlayingOrWillChangePlaymode || !ReadRecipe()) return;
         busy = true;
         Stage = "paused";
         try
@@ -115,13 +168,14 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
                     EditorUtility.ClearProgressBar();
                     if (!Review(plan, true)) return;
                 }
+                PauseMonitoring();
                 plan.Commit(roots);
             }
             SessionState.EraseBool(Key);
             Stage = "resolve";
-            EditorApplication.delayCall += Resume;
+            ScheduleResume();
         }
-        catch (OperationCanceledException) { Stage = "paused"; }
+        catch (OperationCanceledException) { RestoreMonitoring(); Stage = "paused"; }
         catch (Exception ex) { Error(ex.Message); }
         finally { busy = false; EditorUtility.ClearProgressBar(); }
     }
@@ -160,6 +214,10 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     {
         var rows = plan.Rows();
         var notes = plan.Notes();
+#if UNITY_EDITOR_WIN
+        if (AssetDatabase.IsDirectoryMonitoringEnabled())
+            notes += "\n\nTo avoid a Unity freeze, the importer will pause Directory Monitoring during installation and restore your setting afterward.";
+#endif
         if (rows.Length == 0)
             return ShowQuestion(new Question { message = "No packages will be installed. Import the content now?" + notes,
                 rows = rows, buttons = new[] { "Import Content", "Later" } }) == 0;
@@ -257,6 +315,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
 
     private static void Error(string reason)
     {
+        RestoreMonitoring();
         Stage = "paused";
         if (Ask(reason + "\n\n" + Restart, "Retry", "Close") == 0) EditorApplication.delayCall += Run;
     }
@@ -727,13 +786,14 @@ internal static class RyciaPackageSigningPolicy
     {
         try
         {
+            PauseMonitoring();
             busy = true;
             if (!SessionState.GetBool(Key, false))
             {
                 SessionState.SetBool(Key, true);
                 UnityEditor.PackageManager.Client.Resolve();
                 busy = false;
-                EditorApplication.delayCall += Resume;
+                ScheduleResume();
                 return;
             }
             var request = UnityEditor.PackageManager.Client.List(true, true);
@@ -750,9 +810,13 @@ internal static class RyciaPackageSigningPolicy
                     foreach (var pair in JObject.Parse(EditorPrefs.GetString(Key + ".versions", "{}")).Properties())
                         if (!registered.TryGetValue(pair.Name, out var installed) || installed.version != (string)pair.Value || installed.errors?.Length > 0)
                             throw new IOException("Unity could not register " + pair.Name + ". Check Package Manager.");
-                    Stage = "paused";
                     if (registered.ContainsKey(Pro) && Recipe["roots"].Values<string>().Any(IsPoi) &&
-                        Ask("Poiyomi Pro requires you to sign in with an active subscription. Sign into Poiyomi Pro in its window to download the latest version before importing your content. You may close it after it's fully installed.\n\n" + Restart, "Poiyomi Pro is Installed", "Later") != 0) return;
+                        Ask("Poiyomi Pro requires you to sign in with an active subscription. Sign into Poiyomi Pro in its window to download the latest version before importing your content. You may close it after it's fully installed.\n\n" + Restart, "Poiyomi Pro is Installed", "Later") != 0)
+                    {
+                        RestoreMonitoring();
+                        Stage = "paused";
+                        return;
+                    }
                     Import();
                 }
                 catch (Exception e) { Error(e.Message); }
@@ -792,12 +856,13 @@ internal static class RyciaPackageSigningPolicy
     {
         if (!Ours(name)) return;
         Detach();
-        EditorApplication.delayCall += Resume;
+        ScheduleResume();
     }
     private static void Cancelled(string name)
     {
         if (!Ours(name)) return;
         Detach();
+        RestoreMonitoring();
         Stage = "paused";
         File.Delete(Archive);
     }
@@ -809,6 +874,7 @@ internal static class RyciaPackageSigningPolicy
     }
     private static void Finish()
     {
+        RestoreMonitoring();
         Stage = "done";
         EditorPrefs.DeleteKey(Key + ".versions");
         if (((JObject)Recipe["assets"]).Properties().Any(p => string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(p.Name))))

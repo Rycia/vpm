@@ -142,6 +142,8 @@ The guide includes a SHA-256 checksum of the finished .unitypackage, including s
 4. If a request fails, use **Retry** for that package. Unsigned setups can also **Proceed anyways** to skip it. Missing dependencies can break the imported content. To try again, go to the top bar under **Rycia > Package Importer > Run (package name)**.
 5. Review the contents in Unity. **Remove setup** removes the importer and its packed copy. **Keep setup** retains the menu entry. Both choices leave installed packages and imported content in place.
 
+On Windows, newly exported installers temporarily pause Unity's Directory Monitoring after approval to reduce the risk of a freeze during package resolution. The importer restores the previous setting after content import, cancellation or an error. If monitoring is already off, it stays off. If Unity is forcibly closed, reopen the project with the importer still present so it can resume and restore the setting. Re-export older packages to include this safeguard.
+
 ### Sign an embedded installation
 
 Signing is recommended for shared packages. It is optional and off by default. Recipients need no keys, extra software or accounts for verification. Unsigned installers display a caution in the setup window.
