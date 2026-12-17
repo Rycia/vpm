@@ -65,7 +65,7 @@ namespace Rycia.PackageExporter
                 if (url == null) throw new IOException("Set a public listing for " + id + " in Dependency View before signing.");
                 if (!catalogs.TryGetValue(url, out var data)) catalogs[url] = data = catalog(url);
                 var versions = data["packages"]?[id]?["versions"] as JObject;
-                if (versions == null) throw new IOException("No listing entry for " + id + " at " + url);
+                if (versions == null) throw new IOException("No listing entry for " + id + " at " + new Uri(url).Host);
                 var sourceVersion = (string)pin["version"];
                 var minimum = RyciaPackageSigningPolicy.Minimum(sourceVersion);
                 if (RyciaPackageSigningPolicy.Compare(floor, minimum) > 0) minimum = floor;
@@ -75,8 +75,11 @@ namespace Rycia.PackageExporter
                 if (version == null) throw new IOException("No eligible download for " + id + " at or above " + minimum);
                 var entry = versions[version];
                 var address = PackageSources.PublicUrl((string)entry["url"]);
-                if (address == null || (string)entry["name"] != id || (string)entry["version"] != version)
-                    throw new IOException("Cannot sign the download for " + id + ". Check its package ID, version and public HTTPS URL.");
+                if ((string)entry["name"] != id || (string)entry["version"] != version)
+                    throw new IOException("Cannot sign " + id + " " + version + ". The listing's package ID or version does not match its entry.");
+                if (address == null)
+                    throw new IOException("Cannot sign " + id + " " + version + ". The listing at " + new Uri(url).Host +
+                        " must provide an HTTPS download URL without credentials, query parameters or a fragment.");
                 var hash = (string)entry["zipSHA256"];
                 if (string.IsNullOrWhiteSpace(hash)) hash = digest(address);
                 if (!Regex.IsMatch(hash, @"\A[0-9a-fA-F]{64}\z")) throw new IOException("Invalid SHA-256 for " + id);

@@ -72,8 +72,11 @@ namespace Rycia.PackageExporter
                 !Uri.TryCreate(text.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
                 uri.HostNameType != UriHostNameType.Dns || uri.IsLoopback || !uri.Host.Contains(".") ||
                 uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase) ||
-                uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0) return null;
-            return uri.AbsoluteUri;
+                uri.UserInfo.Length > 0 || uri.Fragment.Length > 0) return null;
+            // Some VPM listings (including LTCGI) end ZIP URLs with an empty query.
+            // Never discard a populated query: it could contain a credential or select another file.
+            if (uri.Query == "?") return uri.GetLeftPart(UriPartial.Path);
+            return uri.Query.Length == 0 ? uri.AbsoluteUri : null;
         }
 
         [Serializable]

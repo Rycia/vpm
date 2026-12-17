@@ -118,7 +118,14 @@ namespace Rycia.PackageExporter
                 listing["packages"][id] = new JObject { ["versions"] = new JObject { ["1.0.0"] = new JObject {
                     ["name"] = id, ["version"] = "1.0.0", ["url"] = "https://example.org/" + id + ".zip",
                     ["vpmDependencies"] = JObject.Parse(@"{'org.test.a':'1.x.x','org.test.b':'1.0.0','org.test.c':'*'}") } } };
+            // A publisher can leave a bare '?' on an indirect dependency's ZIP.
+            listing["packages"]["org.test.b"]["versions"]["1.0.0"]["url"] = "https://example.org/b.zip?";
             SignedDownloads.Pin(plan, _ => listing, _ => new string('a', 64));
+            Check((string)plan["pins"]["org.test.b"]["download"]["url"] == "https://example.org/b.zip",
+                "Empty query marker removed from the signed ZIP URL");
+            foreach (var suffix in new[] { "?token=private", "?file=other?", "??", "#fragment", "?#fragment" })
+                Check(PackageSources.PublicUrl("https://example.org/b.zip" + suffix) == null,
+                    "Populated query or fragment remains blocked");
             Check(plan["pins"].Count() == 2 && (string)plan["pins"]["org.test.b"]["download"]["zipSHA256"] == new string('a', 64),
                 "Signed snapshot follows indirect requirements, handles cycles, skips optional packages and hashes missing checksums");
             var dir = Path.Combine(Output, Guid.NewGuid().ToString("N"));
