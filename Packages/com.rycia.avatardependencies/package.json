@@ -1,0 +1,61 @@
+{
+  "name": "com.rycia.avatardependencies",
+  "displayName": "Rycia's Common Avatar Dependencies",
+  "version": "2026.1218.1",
+  "ryciaBuild": "2026.12.18.1",
+  "unity": "2022.3",
+  "description": "Install a collection of VRChat avatar tools through VPM. Enable the third-party repositories in the guide before installing.",
+  "author": {
+    "name": "Rycia"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Rycia/vpm.git",
+    "directory": "Packages/com.rycia.avatardependencies"
+  },
+  "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.avatardependencies/Documentation~/Setup.md",
+  "vpmDependencies": {
+    "com.vrchat.avatars": "*",
+    "com.vrchat.core.vpm-resolver": "*",
+    "io.github.rurre.pumkinsavatartools": "*",
+    "de.thryrallo.vrc.avatar-performance-tools": "*",
+    "com.hfcred.animationrepathing": "*",
+    "com.github.kurotu.material-replacer": "*",
+    "adjerry91.vrcft.templates": "*",
+    "dev.foxscore.easy-login": "*",
+    "com.awavr.core": "*",
+    "com.awavr.vrcsdkplus": "*",
+    "com.awavr.noautogame": "*",
+    "com.awavr.hierarchyplus": "*"
+  },
+  "vpmRepositories": [
+    {
+      "id": "io.github.rurre.vpm",
+      "url": "https://rurre.github.io/vpm/index.json"
+    },
+    {
+      "id": "dev.thry.vpm",
+      "url": "https://vpm.thry.dev/index.json"
+    },
+    {
+      "id": "com.hfcred.vpm-listing",
+      "url": "https://hfcRed.github.io/VPM-Listing/index.json"
+    },
+    {
+      "id": "com.github.kurotu.vpm",
+      "url": "https://kurotu.github.io/vpm-repos/vpm.json"
+    },
+    {
+      "id": "adjerry91.vrcft.templates.listing",
+      "url": "https://Adjerry91.github.io/VRCFaceTracking-Templates/index.json"
+    },
+    {
+      "id": "dev.foxscore",
+      "url": "https://foxscore.dev/vpm/index.json"
+    },
+    {
+      "id": "com.awavr.vpm",
+      "url": "https://awa-vr.github.io/vrc-tools-vpm/index.json"
+    }
+  ]
+}

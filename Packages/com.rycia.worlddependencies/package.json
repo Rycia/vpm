@@ -1,0 +1,73 @@
+{
+  "name": "com.rycia.worlddependencies",
+  "displayName": "Rycia's Common World Dependencies",
+  "version": "2026.1218.1",
+  "ryciaBuild": "2026.12.18.1",
+  "unity": "2022.3",
+  "description": "Install a collection of VRChat world tools through VPM. Enable the third-party repositories in the guide before installing.",
+  "author": {
+    "name": "Rycia"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Rycia/vpm.git",
+    "directory": "Packages/com.rycia.worlddependencies"
+  },
+  "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.worlddependencies/Documentation~/Setup.md",
+  "vpmDependencies": {
+    "com.vrchat.worlds": "*",
+    "com.vrchat.core.vpm-resolver": "*",
+    "com.llealloo.audiolink": "*",
+    "vrchat.jordo.easyquestswitch": "*",
+    "com.vrcfury.vrcfury": "*",
+    "dev.architech.umbrella": "*",
+    "dev.architech.sdk": "*",
+    "dev.architech.videoplayershim": "*",
+    "com.cyan.cyantrigger": "*",
+    "net.markcreator.sizeprofiler": "*",
+    "xyz.drblackrat.simplestringloader": "*",
+    "com.hfcred.animationrepathing": "*",
+    "com.github.kurotu.material-replacer": "*",
+    "dev.foxscore.easy-login": "*",
+    "bobystarvrc.opennid": "*",
+    "dev.architech.protv": "*"
+  },
+  "vpmRepositories": [
+    {
+      "id": "com.vrcfury.vcc",
+      "url": "https://vcc.vrcfury.com"
+    },
+    {
+      "id": "dev.architech.listing",
+      "url": "https://vpm.techanon.dev/index.json"
+    },
+    {
+      "id": "com.cyan.cyantrigger.vcc-listing",
+      "url": "https://CyanLaser.github.io/CyanTrigger/index.json"
+    },
+    {
+      "id": "net.markcreator.sizeprofiler.listing",
+      "url": "https://Markcreator.github.io/SizeProfiler/index.json"
+    },
+    {
+      "id": "com.rozenix.vpm",
+      "url": "https://vpm.rozenix.com/index.json"
+    },
+    {
+      "id": "com.hfcred.vpm-listing",
+      "url": "https://hfcRed.github.io/VPM-Listing/index.json"
+    },
+    {
+      "id": "com.github.kurotu.vpm",
+      "url": "https://kurotu.github.io/vpm-repos/vpm.json"
+    },
+    {
+      "id": "dev.foxscore",
+      "url": "https://foxscore.dev/vpm/index.json"
+    },
+    {
+      "id": "bobystarvrc.opennid.listing",
+      "url": "https://BobyStar.github.io/OpenNID/index.json"
+    }
+  ]
+}

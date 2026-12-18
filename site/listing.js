@@ -7,6 +7,14 @@ const details = $("#package");
 const versions = $("#versions");
 const cards = [];
 const info = {
+  "com.rycia.avatardependencies": {
+    platform: "Avatars",
+    summary: "Install avatar editing, performance and face tracking tools. Enable the repositories in the guide first."
+  },
+  "com.rycia.worlddependencies": {
+    platform: "Worlds",
+    summary: "Install world building tools including AudioLink, CyanTrigger and ProTV. Enable the repositories in the guide first."
+  },
   "com.rycia.minitools": {
     icon: "minitools", platform: "Avatars or Worlds",
     summary: "Copy armature transforms and blendshape values in either SDK. Bulk optimize textures in avatar projects.",

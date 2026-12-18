@@ -4,6 +4,8 @@
 *.rycache
 *.unitypackage
 *.zip
+!site/downloads/com.rycia.avatardependencies-*.zip
+!site/downloads/com.rycia.worlddependencies-*.zip
 !site/downloads/com.rycia.packageexporter-*.zip
 !site/downloads/com.rycia.minitools-*.zip
 !site/downloads/com.rycia.toolbox-*.zip

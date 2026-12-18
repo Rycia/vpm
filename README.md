@@ -8,6 +8,13 @@
 
 Add this URL once in ALCOM or VRChat Creator Companion. Manage a project, enable the **Rycia** source and select the package you want to install.
 
+## Common dependencies
+
+Enable the sources in the matching guide before installing a bundle. VPM downloads the tools from their authors.
+
+- [Rycia's Common Avatar Dependencies](Packages/com.rycia.avatardependencies/Documentation~/Setup.md)
+- [Rycia's Common World Dependencies](Packages/com.rycia.worlddependencies/Documentation~/Setup.md)
+
 ## Rycia's Minitools
 
 A collection of useful tools too small to warrant their own package.
