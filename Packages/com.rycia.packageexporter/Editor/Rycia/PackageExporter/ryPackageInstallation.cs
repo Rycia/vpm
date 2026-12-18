@@ -125,6 +125,45 @@ namespace Rycia.PackageExporter
 
     public sealed partial class ryPackageExporter
     {
+        [NonSerialized] private string discordChallenge, discordResult;
+        [NonSerialized] private bool discordOpen, discordError;
+
+        private void DrawDiscordRegistration(PackageConfiguration config, bool wrongAccount)
+        {
+            discordOpen = EditorGUILayout.Foldout(discordOpen, "Link Discord", true);
+            if (!discordOpen) return;
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField("Register the current signing key. Each Windows or VRChat signing profile uses a separate key. You can use a device key without VRChat.", EditorStyles.wordWrappedLabel);
+                if (GUILayout.Button("Get my signing key")) Application.OpenURL("https://vpm.rycia-soulblight.net/creators/");
+                var code = EditorGUILayout.TextField(new GUIContent("One-time code", "Paste the rycia1 code from your own My keys page. It expires after 15 minutes."), discordChallenge ?? "");
+                if (code != discordChallenge) { discordChallenge = code; discordResult = null; }
+                var match = System.Text.RegularExpressions.Regex.Match(code.Trim(), @"\Arycia1:([0-9]{17,20}):([a-f0-9]{64})\z");
+                if (match.Success)
+                    EditorGUILayout.HelpBox("Confirm this is your Discord ID: " + match.Groups[1].Value + ". Only paste the signed proof into your own My keys page.", MessageType.Warning);
+                else if (!string.IsNullOrWhiteSpace(code))
+                    EditorGUILayout.HelpBox("Paste the complete rycia1 code from My keys.", MessageType.Info);
+                using (new EditorGUI.DisabledScope(!match.Success || wrongAccount))
+                    if (GUILayout.Button("Copy signed proof"))
+                    {
+                        try
+                        {
+                            var proof = PackageSigning.Sign(new Newtonsoft.Json.Linq.JObject
+                            {
+                                ["purpose"] = "rycia-vpm-register-v1", ["discordId"] = match.Groups[1].Value,
+                                ["challenge"] = match.Groups[2].Value
+                            }, config.signingAccount);
+                            EditorGUIUtility.systemCopyBuffer = proof.ToString(Newtonsoft.Json.Formatting.None);
+                            discordError = false;
+                            discordChallenge = "";
+                            discordResult = "Proof copied. Paste it into My keys and confirm registration. Your private key stays on this device.";
+                        }
+                        catch (Exception ex) { discordError = true; discordResult = ex.GetBaseException().Message; }
+                    }
+                if (discordResult != null) EditorGUILayout.HelpBox(discordResult, discordError ? MessageType.Error : MessageType.Info);
+            }
+        }
+
         private bool verifying;
         private string verificationError;
         private async void BindAccount(PackageConfiguration config, SigningAccount user)
@@ -151,7 +190,7 @@ namespace Rycia.PackageExporter
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 GUILayout.Label("Signing   •   Recommended", EditorStyles.boldLabel);
-                EditorGUILayout.HelpBox("Signing creates an on-device key which helps recipients detect tampering and impersonation, andprovides a method to verify package integrity. You have the option to sign the package with the key on export, with your logged-in VRChat account, so the end-user can have more confidence that the package comes from you.", MessageType.Info);
+                EditorGUILayout.HelpBox("Signing creates a key on this device. Recipients can check the content and installation plan against its signature. Link Discord to let them look up who registered the key.", MessageType.Info);
                 if (!config.signInstaller)
                     EditorGUILayout.HelpBox("Recipients will see an \"Unsigned Package\" warning if the package isn't signed, and will be given the option to import anyway.", MessageType.Warning);
                 if (Application.platform != RuntimePlatform.WindowsEditor || !CosignTool.Available || CosignTool.Busy)
@@ -177,6 +216,7 @@ namespace Rycia.PackageExporter
                 EditorGUILayout.LabelField("New downloads use exact versions and SHA-256 hashes approved at export. Compatible installed versions stay in place. Signing runs locally and never reaches the internet.", EditorStyles.wordWrappedLabel);
                 var user = SigningAccount.Current();
                 var bound = !string.IsNullOrEmpty(config.signingAccount);
+                DrawDiscordRegistration(config, bound && user?.Id != config.signingAccount);
                 if (user != null)
                 {
                     EditorGUILayout.LabelField("Active VRChat Account", user.Name);
@@ -190,7 +230,7 @@ namespace Rycia.PackageExporter
                     EditorGUILayout.HelpBox("Your VRChat account session is no longer valid! Package exporting is blocked until you are logged into a valid session through the VRChat SDK, or choose device-only signing to sign a package without your VRChat account name.", MessageType.Error);
                 if (bound && GUILayout.Button("Sign Without a VRChat Account")) Change(() => config.signingAccount = "", false);
                 if (verificationError != null) EditorGUILayout.HelpBox(verificationError, MessageType.Error);
-                EditorGUILayout.LabelField("Your VRChat username will be public in the signed package. VRChat does not certify the signing key.", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("If enabled, your VRChat display name appears in the package. VRChat does not certify the signing key.", EditorStyles.wordWrappedMiniLabel);
             }
         }
     }

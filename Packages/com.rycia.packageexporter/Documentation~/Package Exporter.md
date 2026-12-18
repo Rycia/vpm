@@ -157,6 +157,16 @@ Signed setups keep compatible installed versions. New downloads must match the s
 
 **Always get the original .unitypackage from the creator.** The embedded checks start after Unity loads the importer. Someone replacing the entire package could replace the importer and key too. The displayed fingerprint identifies the included key. It cannot independently authenticate the creator or guarantee safe code.
 
+### Link a signing key to Discord
+
+1. In **Installation**, enable embedded installation and signing. Choose the same signing profile you will use when exporting.
+2. Open [Creator signing](https://vpm.rycia-soulblight.net/creators/), select **Get my signing key**, and sign in with Discord. Copy the one-time code within 15 minutes.
+3. In **Link Discord**, paste the code and choose **Copy signed proof**. Return to **My keys**, paste the proof and confirm publication. Your private key stays on your device.
+
+Anyone with the full fingerprint can look up your Discord username and ID. Only the Creator role in House of the Wolf adds an endorsement. Sign in again to refresh it after 24 hours. You can also permanently revoke a key from **My keys**.
+
+Recipients can select **Check Discord identity** in the importer and compare the full fingerprint. This check is optional. A revoked key is a reason to stop. A matching identity alone cannot guarantee a safe package. Always get the file directly from a trusted creator.
+
 ### Versions and optional packages
 
 The importer follows required VPM packages through their own dependencies, even when a parent is already installed. The review grid shows **Required by** for indirect dependencies. Shared packages download once. If a downloaded manifest reveals another requirement, the importer asks for approval before downloading that addition. Unity Package Manager handles normal Unity registry dependencies. An unavailable source can still require manual installation.

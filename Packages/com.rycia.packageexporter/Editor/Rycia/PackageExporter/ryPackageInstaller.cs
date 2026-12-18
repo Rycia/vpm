@@ -27,7 +27,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     private static readonly bool Signed = /*SIGNED*/false;
     private static JObject Recipe;
     private static JObject Pins => (JObject)Recipe["pins"];
-    private static string SignatureStatus;
+    private static string SignatureStatus, KeyFingerprint;
 
     private static bool ReadRecipe()
     {
@@ -35,7 +35,14 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         try
         {
             var data = JObject.Parse(@"__RECIPE__");
-            if (Signed) Recipe = VerifyEnvelope(data, out SignatureStatus);
+            if (Signed)
+            {
+                var verified = VerifyEnvelope(data, out SignatureStatus);
+                if (verified["roots"] == null || verified["purpose"] != null) throw new InvalidDataException();
+                using (var sha = SHA256.Create())
+                    KeyFingerprint = Hex(sha.ComputeHash(Convert.FromBase64String((string)data["modulus"])));
+                Recipe = verified;
+            }
             else
             {
                 if (data["roots"] == null || data["signature"] != null) throw new InvalidDataException();
@@ -307,7 +314,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         if (question.choices != null) height += 50f * question.choices.Count;
         if (rows != null)
         {
-            height += 158f;
+            height += Signed ? 192f : 158f;
             if (rows.Length > 0) height += 50f + rows.Length * 40f;
         }
         var limit = Mathf.Max(minSize.y, Mathf.Min(600f, main.height - 90f));
@@ -327,6 +334,15 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             GUILayout.Label(Title, heading);
             if (question.rows != null || Stage == "paused")
                 EditorGUILayout.HelpBox(SignatureStatus, Signed ? MessageType.Info : MessageType.Warning);
+            if (Signed && question.rows != null && KeyFingerprint != null)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(new GUIContent("Check Discord identity", "Open the registry with this key fingerprint. No package data is sent.")))
+                        Application.OpenURL("https://rycia-creators.ryciasoulblight.workers.dev/keys/" + KeyFingerprint);
+                    if (GUILayout.Button("Copy key fingerprint")) EditorGUIUtility.systemCopyBuffer = KeyFingerprint;
+                }
+            }
             GUILayout.Space(5);
             GUILayout.Label(question.message, paragraph);
             GUILayout.Space(8);
@@ -473,7 +489,7 @@ internal static class RyciaPackageSigningPolicy
             recipe = JObject.Load(reader);
         using (var sha = SHA256.Create())
             status = "Signed package matches the included key " + BitConverter.ToString(sha.ComputeHash(modulus), 0, 8) + "." +
-                (recipe["creator"] == null ? "" : "\nThis package was exported by': " + (string)recipe["creator"] + " (Reported by the VRChat SDK when the package was exported, not certified by VRChat).") +
+                (recipe["creator"] == null ? "" : "\nVRChat display name: " + (string)recipe["creator"] + " (Reported by the VRChat SDK when the package was exported, not certified by VRChat).") +
                 "\nOnly install files you received from a trusted source!";
         return recipe;
     }

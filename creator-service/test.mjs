@@ -1,0 +1,71 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
+import { generateKeyPairSync, sign, createHash } from 'node:crypto'
+import worker, { verifyProof } from './worker.mjs'
+
+const base = 'https://rycia-creators.ryciasoulblight.workers.dev'
+const id='123456789012345678', challenge='a'.repeat(64)
+const {publicKey,privateKey} = generateKeyPairSync('rsa',{modulusLength:3072})
+const modulus=Buffer.from(publicKey.export({format:'jwk'}).n,'base64url')
+const fp=createHash('sha256').update(modulus).digest('hex')
+function proof(code, discordId=id) {
+  const data=Buffer.from(JSON.stringify({purpose:'rycia-vpm-register-v1',discordId,challenge:code,createdUtc:new Date().toISOString()}))
+  return JSON.stringify({manifest:data.toString('base64'),modulus:modulus.toString('base64'),signature:sign('sha256',data,privateKey).toString('base64')})
+}
+test('proof binds the RSA key, Discord ID, purpose and challenge', async()=>{
+  const valid=proof(challenge)
+  assert.equal(await verifyProof(valid,id,challenge),fp)
+  for (const args of [[valid,'555',challenge],[valid,id,'0'.repeat(64)],['{}',id,challenge],[valid.replace(/"signature":"..?/,'"signature":"//'),id,challenge]])
+    assert.equal(await verifyProof(...args),null)
+})
+test('OAuth state, consent, role checks, registration and revocation',async t=>{
+  const db=new DatabaseSync(':memory:')
+  db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'))
+  const env={DISCORD_CLIENT_SECRET:'mock',DB:{
+    prepare:sql=>({bind:(...values)=>{const q=db.prepare(sql);return {
+      first:()=>q.get(...values),all:()=>({results:q.all(...values)}),run:()=>({meta:q.run(...values)})
+    }}}),batch:rows=>rows.map(row=>row.run())
+  }}
+  let roles=['809675050390781952']
+  t.mock.method(globalThis,'fetch',async (url,opts)=>{
+    assert.equal(opts.redirect,'error')
+    if(url.endsWith('/oauth2/token'))return Response.json({access_token:'mock'})
+    if(url.endsWith('/@me'))return Response.json({id,username:'test_user'})
+    assert.ok(url.endsWith('/@me/guilds/809674432901152779/member'))
+    return Response.json({roles})
+  })
+  let cookie=''
+  const get=path=>worker.fetch(new Request(base+path,{headers:{cookie}}),env)
+  const post=(path,form,origin=base)=>{
+    const body=new URLSearchParams(form)
+    return worker.fetch(new Request(base+path,{method:'POST',headers:{origin,cookie,'Content-Length':String(body.toString().length)},body}),env)
+  }
+  async function login(){
+    const start=await get('/login')
+    const state=new URL(start.headers.get('Location')).searchParams.get('state')
+    cookie=start.headers.get('Set-Cookie').split(';')[0]
+    assert.equal((await get('/callback?code=mock&state=bad')).status,400)
+    const done=await get('/callback?code=mock&state='+state)
+    assert.equal(done.status,303)
+    cookie=done.headers.get('Set-Cookie').split(';')[0]
+    return (await (await get('/account')).text()).match(/rycia1:\d+:([a-f0-9]{64})/)[1]
+  }
+  const code=await login()
+  const data={proof:proof(code),consent:'yes'}
+  assert.equal((await post('/register',data,'https://example.org')).status,403)
+  assert.equal((await post('/register',{proof:data.proof})).status,400)
+  assert.equal((await post('/register',data)).status,303)
+  assert.equal((await post('/register',data)).status,400)
+  const lookup=async()=> (await get('/keys/'+fp)).text()
+  assert.match(await lookup(),/Creator · House of the Wolf/)
+  roles=['12345678901234567']
+  await login()
+  assert.doesNotMatch(await lookup(),/Creator · House of the Wolf/)
+  assert.equal((await post('/revoke',{key:fp})).status,303)
+  assert.match(await lookup(),/Revoked key/)
+  assert.doesNotMatch(await lookup(),/test_user/)
+  assert.equal((await post('/register',{proof:proof(await login()),consent:'yes'})).status,400)
+  db.close()
+})

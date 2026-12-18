@@ -141,3 +141,10 @@ dialog .links { margin:8px 0 0; padding-bottom:0; color:var(--cyan) }
   .links svg { display:none }
   .button { padding:0 8px }
 }
+
+.creator-invite { display:flex; gap:14px; margin-top:16px; padding:15px 20px; border:1px solid #37516b; border-radius:14px; background:linear-gradient(110deg,#16283b,#1d1c33); font-size:16px }
+.creator-invite svg,.creator-invite strong { color:var(--cyan) }
+.creator-invite strong { margin-left:.4em; font-weight:600 }
+.creator-invite svg:last-child { margin-left:auto }
+.creator-invite:hover { border-color:var(--cyan) }
+@media(max-width:490px){ .creator-invite strong { display:block; margin:0 } }

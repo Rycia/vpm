@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Creator signing · Rycia’s VPM</title>
+<meta name="description" content="Create a signing key in Rycia’s Package Exporter, link it to Discord and check a publisher’s fingerprint.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../listing.css">
+<link rel="stylesheet" href="creator.css">
+<script defer src="creator.js"></script>
+</head>
+<body>
+<header><nav><a href="/">← Rycia’s VPM</a><a href="#check">Check a key</a><a href="https://rycia-creators.ryciasoulblight.workers.dev/account">My keys</a></nav></header>
+<main>
+<section class="hero">
+<img src="../cyber-running.webp" alt="Rycia in a neon city, illustrated by Arankay" width="3000" height="1000">
+<div class="intro"><div class="eyebrow">Creator signing</div>
+<h1>Sign your packages</h1>
+<p>Link your Discord identity to the key you use in Rycia’s Package Exporter. Recipients can check who registered it and spot changes to your signed content.</p>
+<div class="actions"><a class="button accent" href="https://rycia-creators.ryciasoulblight.workers.dev/login">Get my signing key <span aria-hidden="true">→</span></a></div>
+<small>Continue with Discord · Windows x64 for signing</small>
+</div></section>
+<section><h2>Set up once on your device</h2>
+<div class="steps">
+<div><b>01</b><h3>Sign in with Discord</h3><p>Authorize your profile and server membership check. Copy the one-time code from My keys. You have 15 minutes to use it.</p></div>
+<div><b>02</b><h3>Create your key in Unity</h3><p>Open <strong>Rycia → Package Exporter → Installation</strong>. Enable installation, install Sigstore Cosign and turn on signing. Choose <strong>Link Discord</strong>, paste your code and copy the signed proof.</p></div>
+<div><b>03</b><h3>Register the proof</h3><p>Paste the proof into My keys and confirm publication. Your private key stays on your PC. Sign in again to manage keys or refresh your badge.</p></div>
+</div>
+<p class="guide">Need the exporter? <a href="/">Add the repository</a> and install Rycia’s Package Exporter in VCC or ALCOM.</p></section>
+<section id="check"><div class="eyebrow">For recipients</div>
+<h2>Check a signing key</h2>
+<p>Paste the full SHA-256 key fingerprint from the importer. Compare it with the creator’s record. A match identifies the registered key. Only import files you trust.</p>
+<form><label for="fp">Signing key fingerprint</label><div class="entry"><input id="fp" maxlength="100" placeholder="64 hexadecimal characters" required autocomplete="off" spellcheck="false"><button class="button accent">Check key →</button></div></form>
+</section>
+<section class="faq"><h2>About creator verification</h2>
+<details open><summary>What does the Creator badge mean?</summary><p>Rycia recognizes holders of the Creator role in <a href="https://discord.gg/GzGddHbQev">House of the Wolf</a>. The badge reflects a Discord role check in the last 24 hours. You can register without joining. A badge does not certify the contents or safety of a package.</p></details>
+<details><summary>What information becomes public?</summary><p>Anyone with the fingerprint can see the registered Discord username, user ID and endorsement status. Registration uses Discord only. The registry never needs a package, private key or VRChat login. Sign in to revoke a key and remove the public identity from its record.</p></details>
+<details><summary>What does a signature protect?</summary><p>With the original importer, signing checks the installation plan, packed content and pinned dependency downloads. Someone replacing the entire Unity package could replace its verifier too. Get the original file directly from the creator.</p></details>
+</section>
+</main><footer><span>Banner art by Arankay</span><a href="https://github.com/Rycia/vpm/issues">Report an issue ↗</a></footer>
+</body></html>

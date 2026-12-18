@@ -1,0 +1,14 @@
+header nav{width:100%}nav a:first-child{margin-right:auto}
+h1{font-size:clamp(38px,4.3vw,56px)}
+.intro{padding-block:34px}.intro small{display:block;margin-top:12px;color:#c5cde1}
+section+section{margin-top:38px}h2{margin-bottom:18px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.steps>div,#check{padding:24px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.steps b{display:inline-block;font:600 15px monospace;letter-spacing:.12em;color:var(--cyan);margin-bottom:18px}
+h3{font-size:20px;letter-spacing:-.025em;margin-bottom:9px}p{color:#bcc6dc}p strong{color:#f4f6ff;font-weight:600}p a{color:var(--cyan);font-size:inherit}
+.guide{margin-top:16px}#check{background:linear-gradient(110deg,#121f30,#191a2e);padding:clamp(20px,4vw,38px);scroll-margin-top:14px}
+#check h2{margin:8px 0}#check p{max-width:710px}.entry{display:flex;gap:10px}.entry input{flex:1;font:15px monospace}
+form{margin-top:20px}label{font-size:14px;margin-bottom:7px}
+details{padding:18px 0;border-top:1px solid var(--line)}summary{font-weight:600}details p{margin-top:10px;max-width:790px}
+@media(max-width:800px){.steps{grid-template-columns:1fr}.steps b{margin-bottom:8px}}
+@media(max-width:700px){.intro{padding-top:clamp(174px,42vw,286px)}.entry{flex-direction:column}nav{gap:12px}}
+@media(max-width:390px){nav a{font-size:12px}}

@@ -1,0 +1,10 @@
+{
+  "name": "rycia-creators",
+  "main": "index.mjs",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "rules": [{"type":"Text","globs":["**/*.sql"],"fallthrough":true}],
+  "durable_objects": {"bindings":[{"name":"REGISTRY","class_name":"CreatorRegistry"}]},
+  "migrations": [{"tag":"v1","new_sqlite_classes":["CreatorRegistry"]}]
+}

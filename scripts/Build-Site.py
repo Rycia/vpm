@@ -121,7 +121,7 @@ def write_listing(destination):
             or listing["id"] != "com.rycia.vpm" or listing["name"] != "Rycia"
             or set(listing["packages"]) != {"com.rycia.toolbox", "com.rycia.packageexporter", "com.rycia.minitools", "com.rycia.avatardependencies", "com.rycia.worlddependencies"}):
         raise ValueError("Unexpected listing, domain or package")
-    files = ["index.html", "index.json", "listing.css", "listing.js", "cyber-running.webp"]
+    files = ["index.html", "index.json", "listing.css", "listing.js", "cyber-running.webp", "creators/index.html", "creators/creator.css", "creators/creator.js"]
     for package, entry in listing["packages"].items():
         versions = entry["versions"]
         if not versions:
