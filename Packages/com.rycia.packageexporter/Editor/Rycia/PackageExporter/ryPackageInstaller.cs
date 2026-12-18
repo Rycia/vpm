@@ -103,38 +103,85 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     {
         if (AssetDatabase.IsAssetImportWorkerProcess()) return;
         EditorApplication.quitting += RestoreMonitoring;
+        if (Stage == "paused" || Stage == "done") { SetWizardActive(false); RestoreMonitoring(); return; }
+        SetWizardActive(true);
+        if (Stage == "import") Attach();
         ScheduleResume();
+    }
+
+    private const string ActiveWizards = "Rycia.PackageImporter.Active";
+    private static double readyAt, recoverAt;
+    private static string importError;
+    private static void SetWizardActive(bool active)
+    {
+        // Session-only coordination. No package reference or repository configuration is needed.
+        var ids = SessionState.GetString(ActiveWizards, "").Split(',').Where(id => id.Length > 0 && id != Token).ToList();
+        if (active) ids.Add(Token);
+        SessionState.SetString(ActiveWizards, string.Join(",", ids));
+    }
+
+    private static bool Idle()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
+        {
+            readyAt = EditorApplication.timeSinceStartup + 0.75;
+            return false;
+        }
+        return EditorApplication.timeSinceStartup >= readyAt;
+    }
+
+    private static async Task WaitForIdle()
+    {
+        while (!Idle()) await Task.Yield();
     }
 
     private static void ScheduleResume()
     {
+        readyAt = EditorApplication.timeSinceStartup + 0.75;
         EditorApplication.update -= Resume;
         EditorApplication.update += Resume;
     }
 
     private static void Resume()
     {
-        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+        if (!Idle()) return;
         EditorApplication.update -= Resume;
         if (busy) return;
-        if (Stage != "resolve" && Stage != "import" && Stage != "poi") RestoreMonitoring();
-        if (Stage == "paused" || Stage == "done") return;
-        if (!ReadRecipe()) { RestoreMonitoring(); return; }
+        if (Stage == "paused" || Stage == "done") { RestoreMonitoring(); SetWizardActive(false); return; }
+        if (!ReadRecipe()) { RestoreMonitoring(); SetWizardActive(false); return; }
         if (Stage == "new") Run();
         else if (Stage == "resolve") Resolve();
         else if (Stage == "poi") WaitForPro();
-        else if (Stage == "import") Finish();
+        else if (Stage == "failed") Error(importError ?? "Unity could not finish importing the content.");
+        else if (Stage == "import")
+        {
+            // A script reload can discard the completion callback. Never assume a reload means success.
+            if (recoverAt == 0) recoverAt = EditorApplication.timeSinceStartup + 5;
+            if (EditorApplication.timeSinceStartup < recoverAt) { ScheduleResume(); return; }
+            Detach();
+            if (!ContentPresent()) { Error("Unity interrupted the import. Check the Console and retry."); return; }
+            CompletedStage();
+        }
+        else if (Stage == "finish")
+        {
+            try { Finish(); }
+            catch (Exception e) { Error(e.Message); }
+            finally { SetWizardActive(false); }
+        }
     }
 
     [MenuItem(Menu)]
     private static async void Run()
     {
         if (Stage == "poi") { ScheduleResume(); return; }
-        if (busy || Stage == "resolve" || Stage == "import" || EditorApplication.isPlayingOrWillChangePlaymode || !ReadRecipe()) return;
+        if (busy || Stage == "resolve" || Stage == "import" || Stage == "finish" || EditorApplication.isPlayingOrWillChangePlaymode) return;
         busy = true;
+        SetWizardActive(true);
         Stage = "paused";
         try
         {
+            await WaitForIdle();
+            if (!ReadRecipe()) return;
             if (AssetDatabase.GUIDToAssetPath((string)Recipe["content"]) != PackedFile || !File.Exists(PackedFile))
                 throw new IOException("Import the package with all of its contents, then retry.");
             EditorUtility.DisplayProgressBar(Title, "Checking Content", 0.05f);
@@ -173,11 +220,13 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
                     if (!IsPoi(id) && !(id == "com.poiyomi.thryeditor" && roots.Contains(Pro)))
                         await plan.Require(id, null, null);
                 EditorUtility.ClearProgressBar();
+                await WaitForIdle();
                 if (!Review(plan, false)) return;
                 while (await plan.FetchApproved())
                 {
                     // A downloaded manifest can declare dependencies missing from its listing.
                     EditorUtility.ClearProgressBar();
+                    await WaitForIdle();
                     if (!Review(plan, true)) return;
                 }
                 PauseMonitoring();
@@ -189,7 +238,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         }
         catch (OperationCanceledException) { RestoreMonitoring(); Stage = "paused"; }
         catch (Exception ex) { Error(ex.Message); }
-        finally { busy = false; EditorUtility.ClearProgressBar(); }
+        finally { busy = false; EditorUtility.ClearProgressBar(); if (Stage == "paused") SetWizardActive(false); }
     }
 
     private sealed class Question
@@ -341,6 +390,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         RestoreMonitoring();
         Stage = "paused";
         if (Ask(reason + "\n\n" + Restart, "Retry", "Close") == 0) EditorApplication.update += RetrySetup;
+        else SetWizardActive(false);
     }
 
     private static void RetrySetup()
@@ -495,6 +545,26 @@ internal static class RyciaPackageSigningPolicy
         private readonly Dictionary<string, string> checkedVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, HashSet<string>> parents = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         private readonly JObject locked;
+        private readonly Dictionary<string, string> sdkUpdates = new Dictionary<string, string>();
+        private static bool IsSdk(string id) => id == "com.vrchat.base" || id == "com.vrchat.avatars";
+
+        private static void CheckSdkTarget(string id, string unity)
+        {
+            if (IsSdk(id) && !string.IsNullOrEmpty(unity) &&
+                Compare(Regex.Match(Application.unityVersion, @"^[0-9.]+").Value, unity) < 0)
+                throw new IOException(id + " requires Unity " + unity + " or newer. Open a compatible VRChat project first.");
+        }
+
+        private static void CheckSdkFolder(string id, string version, JObject current)
+        {
+            var dir = "Packages/" + id;
+            if (!IsSdk(id) || (string)current?[id]?["version"] != version || !Directory.Exists(dir) ||
+                (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Cannot safely update " + id + ". Update it in VCC or ALCOM first. Enable prereleases if needed.");
+            var disk = JObject.Parse(File.ReadAllText(Path.Combine(dir, "package.json")));
+            if ((string)disk["name"] != id || (string)disk["version"] != version)
+                throw new IOException(id + " changed during setup. Retry installation.");
+        }
         private readonly bool finalIK;
         private readonly HashSet<string> omitted = new HashSet<string>(Recipe["omitted"].Values<string>(), StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> skipped = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -572,6 +642,7 @@ internal static class RyciaPackageSigningPolicy
                 catch (OperationCanceledException ex) when (!(ex is TaskCanceledException)) { throw; }
                 catch (Exception ex)
                 {
+                    await WaitForIdle();
                     if (!Retry(id, ex)) return;
                     if (url != null) catalogs.Remove(url);
                 }
@@ -626,7 +697,14 @@ internal static class RyciaPackageSigningPolicy
                 if (Compare(chosen, floor) < 0) throw new IOException(id + " needs at least " + floor + ". Selected: " + chosen);
                 return;
             }
-            if (Installed.TryGetValue(id, out var existing))
+            if (Installed.TryGetValue(id, out var existing) && IsSdk(id) && Compare((string)existing["version"], floor) < 0)
+            {
+                string previous = (string)existing["version"];
+                CheckSdkFolder(id, previous, locked);
+                sdkUpdates[id] = previous;
+                warnings.Add("This updates " + id + " from " + previous + ". The old SDK files and VPM manifest will be backed up under Library/Rycia-SDK-backups.");
+            }
+            else if (existing != null)
             {
                 chosen = (string)existing["version"];
                 if (Compare(chosen, floor) < 0 && id != Pro)
@@ -637,7 +715,7 @@ internal static class RyciaPackageSigningPolicy
                 await Follow(id, children, url);
                 return;
             }
-            if (Directory.Exists("Packages/" + id)) throw new IOException("Unity has not registered Packages/" + id + ". Check it before retrying.");
+            if (!sdkUpdates.ContainsKey(id) && Directory.Exists("Packages/" + id)) throw new IOException("Unity has not registered Packages/" + id + ". Check it before retrying.");
             if (checkedVersions.Count >= 128) throw new IOException("Too many packages dependencies! Remove some and try again.");
             if (url == null) throw new IOException("Missing VPM listing for " + id);
             if (Signed)
@@ -647,8 +725,9 @@ internal static class RyciaPackageSigningPolicy
                 if (approved == null || (string)approved["name"] != id || string.IsNullOrEmpty(exact) ||
                     Compare(exact, floor) < 0 || !Regex.IsMatch((string)approved["zipSHA256"] ?? "", "^[a-fA-F0-9]{64}$"))
                     throw new IOException("No approved download for " + id + ". Ask the creator for an updated package.");
-                checkedVersions.Add(id, exact);
                 var targetUnity = (string)approved["unity"];
+                CheckSdkTarget(id, targetUnity);
+                checkedVersions.Add(id, exact);
                 if (!string.IsNullOrEmpty(targetUnity) && Compare(Regex.Match(Application.unityVersion, @"^[0-9.]+").Value, targetUnity) < 0)
                     warnings.Add(id + " " + exact + " targets Unity " + targetUnity + ", newer than this editor.");
                 planned.Add(id, (approved, url));
@@ -668,6 +747,7 @@ internal static class RyciaPackageSigningPolicy
             var entry = versions[chosen];
             if ((string)entry["name"] != id || (string)entry["version"] != chosen) throw new IOException("Wrong VPM entry for " + id);
             var unity = (string)entry["unity"];
+            CheckSdkTarget(id, unity);
             if (!string.IsNullOrEmpty(unity) && Compare(Regex.Match(Application.unityVersion, @"^[0-9.]+").Value, unity) < 0)
                 warnings.Add(id + " " + chosen + " targets Unity " + unity + ", newer than this editor. It may not work.");
             if (string.IsNullOrWhiteSpace((string)entry["zipSHA256"]))
@@ -702,6 +782,7 @@ internal static class RyciaPackageSigningPolicy
                     {
                         var dir = Path.Combine(temp, pair.Key);
                         if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                        await WaitForIdle();
                         if (!Retry(pair.Key, ex)) break;
                     }
                 }
@@ -723,6 +804,7 @@ internal static class RyciaPackageSigningPolicy
             if ((string)manifest["name"] != id || (string)manifest["version"] != chosen)
                 throw new IOException("Downloaded package identity mismatch: " + id);
             if (finalIK && Stub(id + " " + manifest["displayName"])) throw new IOException("FinalIK is already installed. Skipped " + id);
+            CheckSdkTarget(id, (string)manifest["unity"]);
             var dependencies = Requirements(id, manifest, entry);
             additions.Add(id, new JObject { ["version"] = chosen, ["dependencies"] = dependencies });
             await Follow(id, dependencies, url);
@@ -787,12 +869,13 @@ internal static class RyciaPackageSigningPolicy
                 expected.Remove(Pro);
                 backup = Path.Combine("Library", "Rycia-Pro-backup-" + Guid.NewGuid().ToString("N"));
             }
+            foreach (var pair in sdkUpdates) CheckSdkFolder(pair.Key, pair.Value, (JObject)json["locked"]);
             foreach (var pair in additions)
             {
-                if (json["locked"][pair.Key] != null && (string)json["locked"][pair.Key]["version"] != (string)pair.Value["version"])
+                if (!sdkUpdates.ContainsKey(pair.Key) && json["locked"][pair.Key] != null && (string)json["locked"][pair.Key]["version"] != (string)pair.Value["version"])
                     throw new IOException("Repair the existing VPM lock for " + pair.Key + " first.");
                 json["locked"][pair.Key] = pair.Value;
-                if (roots.Contains(pair.Key)) json["dependencies"][pair.Key] = new JObject { ["version"] = pair.Value["version"] };
+                if (roots.Contains(pair.Key) || (sdkUpdates.ContainsKey(pair.Key) && json["dependencies"][pair.Key] != null)) json["dependencies"][pair.Key] = new JObject { ["version"] = pair.Value["version"] };
             }
             var update = Path.Combine(temp, "vpm-manifest.json");
             File.WriteAllText(update, json.ToString(), new UTF8Encoding(false));
@@ -809,9 +892,21 @@ internal static class RyciaPackageSigningPolicy
             }
             if (additions.Count == 0) { SavePlan(); return; }
             var moved = new List<string>();
+            var saved = new List<string>();
+            var sdkBackup = Path.Combine("Library", "Rycia-SDK-backups", Guid.NewGuid().ToString("N"));
+            if (sdkUpdates.Count != 0)
+            {
+                Directory.CreateDirectory(sdkBackup);
+                File.Copy(file, Path.Combine(sdkBackup, "vpm-manifest.json"));
+            }
             EditorApplication.LockReloadAssemblies();
             try
             {
+                foreach (var id in sdkUpdates.Keys)
+                {
+                    Directory.Move("Packages/" + id, Path.Combine(sdkBackup, id));
+                    saved.Add(id);
+                }
                 if (backup != null) Directory.Move(proPath, backup);
                 foreach (var id in additions.Keys)
                 {
@@ -825,6 +920,7 @@ internal static class RyciaPackageSigningPolicy
             {
                 if (backup != null && Directory.Exists(backup) && !Directory.Exists(proPath)) Directory.Move(backup, proPath);
                 foreach (var id in moved) Directory.Move("Packages/" + id, Path.Combine(temp, id));
+                foreach (var id in saved) Directory.Move(Path.Combine(sdkBackup, id), "Packages/" + id);
                 throw;
             }
             finally { EditorApplication.UnlockReloadAssemblies(); }
@@ -1001,7 +1097,7 @@ internal static class RyciaPackageSigningPolicy
 
     private void OnDestroy()
     {
-        if (waitingForPro && Stage == "poi") { Stage = "paused"; RestoreMonitoring(); }
+        if (waitingForPro && Stage == "poi") { Stage = "paused"; RestoreMonitoring(); SetWizardActive(false); }
     }
 
     private void DrawPro()
@@ -1065,6 +1161,7 @@ internal static class RyciaPackageSigningPolicy
                 do
                 {
                     EditorUtility.ClearProgressBar();
+                    await WaitForIdle();
                     if (!Review(plan, false)) return;
                 } while (await plan.FetchApproved());
                 plan.Commit(new List<string> { Toon }, true);
@@ -1079,7 +1176,7 @@ internal static class RyciaPackageSigningPolicy
         {
             busy = false;
             EditorUtility.ClearProgressBar();
-            if (Stage == "paused") RestoreMonitoring();
+            if (Stage == "paused") { RestoreMonitoring(); SetWizardActive(false); }
         }
     }
 
@@ -1100,7 +1197,8 @@ internal static class RyciaPackageSigningPolicy
             var request = UnityEditor.PackageManager.Client.List(true, true);
             void Wait()
             {
-                if (!request.IsCompleted || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+                if (!request.IsCompleted) { readyAt = EditorApplication.timeSinceStartup + 0.75; return; }
+                if (!Idle()) return;
                 EditorApplication.update -= Wait;
                 SessionState.EraseBool(Key);
                 busy = false;
@@ -1137,11 +1235,17 @@ internal static class RyciaPackageSigningPolicy
             !string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(p.Name)) ||
             File.Exists((string)p.Value) || Directory.Exists((string)p.Value) || File.Exists((string)p.Value + ".meta"));
         Stage = "import";
+        Attach();
+        try { AssetDatabase.ImportPackage(Archive, review); }
+        catch { Detach(); throw; }
+    }
+
+    private static void Attach()
+    {
+        Detach();
         AssetDatabase.importPackageCompleted += Completed;
         AssetDatabase.importPackageCancelled += Cancelled;
         AssetDatabase.importPackageFailed += Failed;
-        try { AssetDatabase.ImportPackage(Archive, review); }
-        catch { Detach(); throw; }
     }
 
     private static bool Ours(string name) => Path.GetFileNameWithoutExtension(name) == "Rycia_" + Token;
@@ -1155,6 +1259,11 @@ internal static class RyciaPackageSigningPolicy
     {
         if (!Ours(name)) return;
         Detach();
+        CompletedStage();
+    }
+    private static void CompletedStage()
+    {
+        Stage = "finish";
         ScheduleResume();
     }
     private static void Cancelled(string name)
@@ -1163,14 +1272,39 @@ internal static class RyciaPackageSigningPolicy
         Detach();
         RestoreMonitoring();
         Stage = "paused";
+        SetWizardActive(false);
         File.Delete(Archive);
     }
     private static void Failed(string name, string error)
     {
         if (!Ours(name)) return;
         Detach();
-        Error(error);
+        importError = error;
+        Stage = "failed";
+        ScheduleResume();
     }
+    private static bool ContentPresent() => ((JObject)Recipe["assets"]).Properties()
+        .All(p => !string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(p.Name)));
+
+    private static void ShaderReminder()
+    {
+        var packages = UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages();
+        bool pro = packages.Any(p => p.name == Pro);
+        if (!pro && !packages.Any(p => p.name == Toon)) return;
+        if (Ask("Before uploading, open the Material Lock Manager and clear any filters.\n\n" +
+            "1. Unlock all shaders (Unlock Shown). Wait for it to finish.\n2. Lock shaders (Lock Shown). Wait for Unity to finish importing.\n\n" +
+            "Do NOT mark materials or properties as animated. Avoid Mark and Mark All. This can break material animations on properties that were intentionally left unmarked.",
+            "Open Material Lock Manager", "Later") != 0) return;
+        var path = pro ? "Poi/Thry/Material Lock Manager" : "Thry/Material Lock Manager";
+        if (!EditorApplication.ExecuteMenuItem(path))
+        {
+            Ask("Could not open the Material Lock Manager. Its menu may have moved. Look under Tools, Thry, Poi or other Poiyomi menus for Material Lock Manager or Shader Lock Manager.", "Close");
+            return;
+        }
+        if (packages.Any(p => p.name == "com.rycia.avatarkit"))
+            SessionState.SetBool("Rycia.PackageImporter.LockManager", true);
+    }
+
     private static void Finish()
     {
         string verified;
@@ -1187,7 +1321,7 @@ internal static class RyciaPackageSigningPolicy
         Stage = "done";
         EditorPrefs.DeleteKey(Key + ".versions");
         EditorPrefs.DeleteKey(Key + ".addedPro");
-        if (((JObject)Recipe["assets"]).Properties().Any(p => string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(p.Name))))
+        if (!ContentPresent())
         {
             Error("Some content was skipped! Import all dependencies before removing setup, or verify your content uploads without first.");
             return;
@@ -1197,9 +1331,11 @@ internal static class RyciaPackageSigningPolicy
         var summary = skipped.Length == 0 ? "All dependencies for " + Title + " have been installed." :
             "Imported " + Title + ". Review the following dependencies before using this package.\n" + skipped;
         if (verified.Length > 0) summary += "\n\nVerified packages\n" + verified;
-        if (Ask(summary + "\n\nWould you like to remove the project setup installation script and the .packed copy? " +
+        var removeSetup = Ask(summary + "\n\nWould you like to remove the project setup installation script and the .packed copy? " +
             "This cannot be undone.\n\nThis dependency installation script was automatically generated by \"Rycia's Package Exporter\".",
-            "Remove Setup", "Keep Setup") != 0) return;
+            "Remove Setup", "Keep Setup") == 0;
+        ShaderReminder();
+        if (!removeSetup) return;
         EditorPrefs.DeleteKey(Key + ".skipped");
         var script = Folder + "RyciaPackageImporter___SHORT__.cs";
         if (AssetDatabase.GUIDToAssetPath((string)Recipe["content"]) == PackedFile) AssetDatabase.DeleteAsset(PackedFile);

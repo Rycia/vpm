@@ -161,7 +161,7 @@ Signed setups keep compatible installed versions. New downloads must match the s
 
 The importer follows required VPM packages through their own dependencies, even when a parent is already installed. The review grid shows **Required by** for indirect dependencies. Shared packages download once. If a downloaded manifest reveals another requirement, the importer asks for approval before downloading that addition. Unity Package Manager handles normal Unity registry dependencies. An unavailable source can still require manual installation.
 
-Setup requires internet access and a working VRChat SDK project. It keeps installed versions at or above the minimum. Update an older installed version first. For missing packages, unsigned setup prefers the newest stable version that meets the minimum. If the exported version is a beta and no stable version has caught up, it uses the latest eligible beta.
+Setup requires internet access and a working VRChat SDK project. It keeps installed versions at or above the minimum. If the export needs a newer VRChat Base or Avatars SDK, review the proposed version before accepting. This can include a beta. Setup checks Unity compatibility and only replaces an older SDK in a matching VPM-managed folder. It backs up the old folders and manifest in `Library/Rycia-SDK-backups`. If the project uses an incompatible Unity version, create a project with the required editor first. Update other outdated packages separately. For missing packages, unsigned setup prefers the newest stable version that meets the minimum. If the exported version is a beta and no stable version has caught up, it uses the latest eligible beta.
 
 The importer deliberately treats declared ranges as minimums. It can select AudioLink 3.1.2 for a `2.x.x` declaration. This may exceed the publisher's supported range. Check newer major versions and Unity compatibility warnings before distributing. Optional means the recipient can deselect a recommendation. If another selected package requires it, the review grid includes it as a dependency. Untick a package in Dependency View to omit it. If an omitted package is required and missing, setup stops and explains what to install.
 
@@ -170,6 +170,10 @@ Setup skips FinalIK Stub when it detects FinalIK. For Pro, sign in and download 
 If you change your mind, cancel the active download and choose **Nevermind, I'll download Poiyomi Toon**. Review Toon and its dependencies. The importer stages them before moving the unfinished Pro downloader to a backup in Library and updating the VPM manifest. This option only applies when setup added the downloader, the creator allows Toon and no other package requires Pro. Choosing Toon does not convert Pro materials.
 
 Before importing content and again before reporting success, setup checks the installation against Unity's registered packages and their package.json files. The final screen lists verified versions. Update the exporter and re-export to include these checks in existing distributions.
+
+### Before uploading an avatar
+
+After Unity finishes importing the content, setup checks the packages again. If Toon or Pro is installed, choose **Open Material Lock Manager** in the final reminder. Clear filters, unlock all shown materials, wait, then lock them again and wait for Unity to finish. **Do not use Mark or Mark All.** Marking properties as animated can break animations that rely on them being left unmarked. If the menu moved, look under Tools, Thry, Poi or Poiyomi. The importer never changes your material settings itself.
 
 ### Inspect the files before importing
 
