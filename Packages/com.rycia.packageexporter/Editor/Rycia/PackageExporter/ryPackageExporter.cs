@@ -18,7 +18,7 @@ namespace Rycia.PackageExporter
             public bool stale;
             public PackageTree tree;
             public FilenamePreview preview;
-            public Vector2 detailsScroll;
+            public Vector2 detailsScroll, warningScroll;
             public bool showWarnings, showShaders;
             public readonly HashSet<string> openPackages = new HashSet<string>();
             public DependencyReport report;
@@ -48,7 +48,7 @@ namespace Rycia.PackageExporter
         {
             var window = GetWindow<ryPackageExporter>();
             window.titleContent = new GUIContent("Rycia's Package Exporter");
-            window.minSize = new Vector2(440, 320);
+            window.minSize = new Vector2(350, 320);
             window.Show();
             PackageExport.ScheduleCleanup();
         }
@@ -56,7 +56,7 @@ namespace Rycia.PackageExporter
         {
             PackageExport.ScheduleCleanup();
             packageNameStyle = packageInfoStyle = null;
-            titleContent = new GUIContent("Rycia's Package Exporter"); minSize = new Vector2(440, 320);
+            titleContent = new GUIContent("Rycia's Package Exporter"); minSize = new Vector2(350, 320);
             search = new SearchField(); date = DateTime.Today; dirty = namesDirty = true;
             ExporterAssetChanges.Changed += AssetsChanged;
             EditorApplication.update += Tick;
@@ -185,7 +185,31 @@ namespace Rycia.PackageExporter
                     panel.estimates.Advance(deadline)) Repaint();
             }
         }
+        private static readonly string[] Tabs = { "Tree View", "Rule View", "Dependencies", "Installation" };
+        private static readonly string[] ShortTabs = { "Tree", "Rules", "Dependencies", "Install" };
+        private bool Compact => position.width < 500;
+        private bool Wide => position.width >= 720;
+
+        private static void SectionBreak()
+        {
+            GUILayout.Space(5);
+            var line = EditorGUILayout.GetControlRect(false, 1, GUILayout.ExpandWidth(true));
+            EditorGUI.DrawRect(line, EditorGUIUtility.isProSkin ? new Color(1, 1, 1, .13f) : new Color(0, 0, 0, .2f));
+            GUILayout.Space(4);
+        }
+
         private void OnGUI()
+        {
+            float oldWidth = EditorGUIUtility.labelWidth;
+            try
+            {
+                EditorGUIUtility.labelWidth = Mathf.Clamp(position.width * .24f, 108f, 154f);
+                DrawWindow();
+            }
+            finally { EditorGUIUtility.labelWidth = oldWidth; }
+        }
+
+        private void DrawWindow()
         {
             visible = true;
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
@@ -270,16 +294,20 @@ namespace Rycia.PackageExporter
                     if (GUILayout.Button("⋮", GUILayout.Width(24))) ConfigMenu(config);
                 }
                 if (!config.expanded) return;
+                GUILayout.Space(4);
                 Undo.RecordObject(Settings, "Edit package filename and location");
                 EditorGUI.BeginChangeCheck();
-                config.filename = EditorGUILayout.TextField(new GUIContent("Package Filename", "Combine <version> and date placeholders such as <yyyy/mm/dd>. Rename this field to rename the configuration."), config.filename);
-                if (config.filename.Contains("<version>"))
-                    config.subrelease = EditorGUILayout.ToggleLeft(new GUIContent("Subrelease",
-                        "Keep the highest major version and increment the suffix, e.g. v3 → v3.1 → v3.2. Starts at v1.1 in an empty folder. Turn off for v4 after v3.2."),
-                        config.subrelease);
+                using (new GUILayoutGroupScope(Wide))
+                {
+                    config.filename = EditorGUILayout.TextField(new GUIContent("Filename", "Combine <version> and date placeholders such as <yyyy/mm/dd>. Rename this field to rename the configuration."), config.filename);
+                    if (config.filename.Contains("<version>"))
+                        config.subrelease = EditorGUILayout.ToggleLeft(new GUIContent("Subrelease",
+                            "Keep the highest major version and increment the suffix, e.g. v3 → v3.1 → v3.2. Starts at v1.1 in an empty folder. Turn off for v4 after v3.2."),
+                            config.subrelease, GUILayout.Width(110));
+                }
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    config.directory = EditorGUILayout.TextField(new GUIContent("Export Location", "Empty or unavailable locations fall back to the \"Assets\" folder. Relative paths start at the project root."), config.directory);
+                    config.directory = EditorGUILayout.TextField(new GUIContent("Export folder", "Empty or unavailable locations fall back to the \"Assets\" folder. Relative paths start at the project root."), config.directory);
                     if (GUILayout.Button("Browse...", GUILayout.Width(74)))
                     {
                         var selected = EditorUtility.OpenFolderPanel("Package Export Location", display?.preview?.directory ?? Application.dataPath, "");
@@ -295,7 +323,11 @@ namespace Rycia.PackageExporter
                     display.estimates.Draw(position.height);
                     DrawShaderControls(config, display);
                 }
-                var view = GUILayout.Toolbar(config.view, new[] { "Tree View", "Rule View", "Dependencies", "Installation" });
+                GUILayout.Space(5);
+                int view = position.width < 400
+                    ? GUILayout.SelectionGrid(config.view, Tabs, 2, GUILayout.Height(46))
+                    : GUILayout.Toolbar(config.view, Compact ? ShortTabs : Tabs, GUILayout.Height(24));
+                GUILayout.Space(5);
                 if (view != config.view) Change(() => config.view = view, false);
                 if (config.view == 0) DrawTree(config, display);
                 else if (config.view == 1) DrawRules(config, display);
@@ -305,25 +337,54 @@ namespace Rycia.PackageExporter
                 {
                     var evaluation = display.evaluation;
                     foreach (var error in evaluation.layout.errors) EditorGUILayout.HelpBox(error, MessageType.Error);
-                    GUILayout.Label("Included: " + evaluation.ExportPaths.Length + "   Excluded: " + evaluation.ExcludedCount +
-                        "   Conflicts: " + evaluation.Conflicts, EditorStyles.miniLabel);
-                    if (evaluation.Invalid && config.view != 1)
-                        EditorGUILayout.HelpBox("Open \"Rule View\" to fix missing references or invalid rules before exporting.", MessageType.Error);
-                    if (evaluation.Conflicts > 0) EditorGUILayout.HelpBox("Excluded assets are still required. Select a flagged row to see what needs it, or check it to add an inclusion rule.", MessageType.Warning);
-                    if (evaluation.warnings.Count > 0)
-                    {
-                        EditorGUILayout.HelpBox(evaluation.warnings.Count + " dependency inspection warning(s). Runtime loads, reflection and generated references cannot always be discovered.", MessageType.Warning);
-                        display.showWarnings = EditorGUILayout.Foldout(display.showWarnings, "Review dependency warnings", true);
-                        if (display.showWarnings)
-                            foreach (var warning in evaluation.warnings) EditorGUILayout.LabelField(warning, EditorStyles.wordWrappedMiniLabel);
-                        if (GUILayout.Button("Copy Dependency Warnings")) EditorGUIUtility.systemCopyBuffer = string.Join("\n", evaluation.warnings);
-                    }
-                    if (config.view != 2)
-                        using (new EditorGUI.DisabledScope(evaluation.packages.Count == 0))
-                            if (GUILayout.Button(new GUIContent("Copy Detected Packages", "Copy file-based package references. Use the \"Dependencies\" tab for your customized package importer.")))
-                                EditorGUIUtility.systemCopyBuffer = string.Join("\n", evaluation.packages.Select(p => p.Label));
+                    DrawReview(config, display);
                 }
             }
+        }
+
+        private void DrawReview(PackageConfiguration config, Display display)
+        {
+            var evaluation = display.evaluation;
+            SectionBreak();
+            var summary = EditorGUILayout.GetControlRect(false, 20);
+            var cell = new Rect(summary.x, summary.y, summary.width / 3, summary.height);
+            GUI.Label(cell, evaluation.ExportPaths.Length + " included", EditorStyles.boldLabel);
+            cell.x += cell.width;
+            GUI.Label(cell, evaluation.ExcludedCount + " excluded", EditorStyles.centeredGreyMiniLabel);
+            cell.x += cell.width;
+            var conflicts = new GUIContent(evaluation.Conflicts + (evaluation.Conflicts == 1 ? " conflict" : " conflicts"));
+            var style = evaluation.Conflicts > 0 ? EditorStyles.boldLabel : EditorStyles.miniLabel;
+            cell.xMin = Mathf.Max(cell.x, cell.xMax - style.CalcSize(conflicts).x - 2);
+            GUI.Label(cell, conflicts, style);
+            if (evaluation.Invalid && config.view != 1)
+                EditorGUILayout.HelpBox("Fix missing references or invalid rules in Rule View before exporting.", MessageType.Error);
+            if (evaluation.Conflicts > 0)
+                EditorGUILayout.HelpBox("Excluded assets are still required. Review flagged rows in Tree View before exporting.", MessageType.Warning);
+
+            int count = evaluation.warnings.Count;
+            if (count > 0)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    var rect = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight, GUILayout.MinWidth(0), GUILayout.ExpandWidth(true));
+                    var label = count + (Compact ? " warnings" : " dependency warnings");
+                    display.showWarnings = EditorGUI.Foldout(rect, display.showWarnings,
+                        new GUIContent(label, "Review dependency inspection warnings. Runtime loads and generated references may be missing."), true);
+                    if (GUILayout.Button(new GUIContent("Copy warnings", "Copy all dependency inspection warnings."), EditorStyles.miniButton, GUILayout.Width(104)))
+                        EditorGUIUtility.systemCopyBuffer = string.Join("\n", evaluation.warnings);
+                }
+                if (display.showWarnings)
+                {
+                    EditorGUILayout.HelpBox("Runtime loads, reflection and generated references cannot always be discovered.", MessageType.Warning);
+                    display.warningScroll = EditorGUILayout.BeginScrollView(display.warningScroll, GUILayout.Height(Mathf.Min(count * 44f, Mathf.Clamp(position.height * .24f, 100f, 300f))));
+                    foreach (var warning in evaluation.warnings) EditorGUILayout.LabelField(warning, EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.EndScrollView();
+                }
+            }
+            if (config.view != 2)
+                using (new EditorGUI.DisabledScope(evaluation.packages.Count == 0))
+                    if (GUILayout.Button(new GUIContent("Copy detected packages", "Copy file-based package references. Use Dependencies to customize the installation plan."), EditorStyles.miniButton))
+                        EditorGUIUtility.systemCopyBuffer = string.Join("\n", evaluation.packages.Select(p => p.Label));
         }
         internal static GUIContent ShaderHeader(GUIStyle style, float width, int locked, int omitted)
         {
@@ -356,11 +417,17 @@ namespace Rycia.PackageExporter
                             QueueShaderChange(config, true);
                 }
             }
-            if (shaders.Risk) EditorGUILayout.HelpBox(shaders.Summary, MessageType.Warning);
+            if (shaders.Risk)
+            {
+                string risk = shaders.locked.Count > 0 ? "Unlock locked materials before sharing. " : "";
+                if (shaders.includedCaches.Count > 0) risk += "Remove generated shader folders before distribution. ";
+                EditorGUILayout.HelpBox(risk + "Poiyomi Pro prohibits distributing locked shaders.", MessageType.Warning);
+                FieldTooltip(shaders.Summary);
+            }
             else if (shaders.hidden.Count > 0)
                 EditorGUILayout.HelpBox("Locked and compiled shaders files are omitted. Check the material shader list for references that may break after import.", MessageType.Warning);
             if (!display.showShaders) return;
-            EditorGUILayout.HelpBox("\"Lock\" and \"Unlock\" affect included, non-variant .mat assets supported by the installed Thry optimizer. Use the shader's 'own tools for unsupported materials. Generated shader folders stay hidden unless you explicitly add that exact folder in \"Rule View\".", MessageType.Info);
+            EditorGUILayout.HelpBox("\"Lock\" and \"Unlock\" affect included, non-variant .mat assets supported by the installed Thry optimizer. Use the shader's own tools for unsupported materials. Generated shader folders stay hidden unless you explicitly add that exact folder in \"Rule View\".", MessageType.Info);
             foreach (var path in shaders.includedCaches) EditorGUILayout.LabelField("Cache Override   " + path, EditorStyles.wordWrappedMiniLabel);
             foreach (var path in shaders.locked) EditorGUILayout.LabelField("Locked   " + path, EditorStyles.wordWrappedMiniLabel);
             foreach (var path in shaders.hidden) EditorGUILayout.LabelField("Omitted   " + path, EditorStyles.wordWrappedMiniLabel);
@@ -436,18 +503,32 @@ namespace Rycia.PackageExporter
         private void DrawTree(PackageConfiguration config, Display display)
         {
             if (display?.tree == null) { GUILayout.Label("Preparing asset tree…", EditorStyles.miniLabel); return; }
-            using (new EditorGUILayout.HorizontalScope())
+            using (new GUILayoutGroupScope(!Compact))
             {
                 var value = search.OnGUI(config.search);
                 if (value != config.search) { config.search = value; Settings.Persist(); }
+                DrawSelectionActions(config, display);
+            }
+            DrawAssetTree(config, display);
+        }
+
+        private void DrawSelectionActions(PackageConfiguration config, Display display)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
                 var selected = display.tree.SelectedPaths;
                 GUILayout.Label(selected.Length + " selected", EditorStyles.miniLabel, GUILayout.Width(74));
+                if (Compact) GUILayout.FlexibleSpace();
                 using (new EditorGUI.DisabledScope(selected.Length == 0))
                 {
-                    if (GUILayout.Button("Add Selected", GUILayout.Width(95))) Later(() => TreeRuleEdits.Apply(config, selected, true));
-                    if (GUILayout.Button("Remove Selected", GUILayout.Width(115))) Later(() => TreeRuleEdits.Apply(config, selected, false));
+                    if (GUILayout.Button(Compact ? "Add" : "Add Selected", GUILayout.Width(Compact ? 62 : 95))) Later(() => TreeRuleEdits.Apply(config, selected, true));
+                    if (GUILayout.Button(Compact ? "Remove" : "Remove Selected", GUILayout.Width(Compact ? 76 : 115))) Later(() => TreeRuleEdits.Apply(config, selected, false));
                 }
             }
+        }
+
+        private void DrawAssetTree(PackageConfiguration config, Display display)
+        {
             if (display.evaluation.assets.Count == 0)
                 EditorGUILayout.HelpBox("No assets yet. Add a rule in \"Rule View\" or drag-&-drop files or folders from the \"Project\" window here.", MessageType.Info);
             // Share all spare height between open trees. On small docks the outer scroll view owns overflow.
@@ -542,6 +623,7 @@ namespace Rycia.PackageExporter
         {
             var index = config.rules.IndexOf(rule);
             var compiled = display?.evaluation?.rules.FirstOrDefault(r => r.index == index);
+            if (index > 0) GUILayout.Space(3);
             Undo.RecordObject(Settings, "Edit Rule");
             EditorGUI.BeginChangeCheck();
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -564,11 +646,13 @@ namespace Rycia.PackageExporter
                 }
                 if (rule.expanded)
                 {
+                    GUILayout.Space(3);
                     if (rule.IsExplicit)
                     {
                         for (var i = 0; i < rule.references.Count; i++)
                         {
                             var entry = i;
+                            if (i > 0 && !Wide) GUILayout.Space(3);
                             using (new EditorGUILayout.HorizontalScope())
                             {
                                 ReferenceField(rule.references[i], rule.IsFolder);
@@ -617,15 +701,34 @@ namespace Rycia.PackageExporter
             var area = GUILayoutUtility.GetLastRect();
             if (rule.IsExplicit) HandleRuleDrop(area, rule);
         }
+        // Stack related controls on narrow docks without changing their order.
+        private readonly struct GUILayoutGroupScope : IDisposable
+        {
+            private readonly bool horizontal;
+            public GUILayoutGroupScope(bool horizontal)
+            {
+                this.horizontal = horizontal;
+                if (horizontal) EditorGUILayout.BeginHorizontal();
+                else EditorGUILayout.BeginVertical();
+            }
+            public void Dispose()
+            {
+                if (horizontal) EditorGUILayout.EndHorizontal();
+                else EditorGUILayout.EndVertical();
+            }
+        }
+
         private void ReferenceField(AssetReference reference, bool folder, string tooltip = null)
         {
             tooltip = tooltip ?? (folder ? FolderHelp : FileHelp);
             var path = reference.Resolve();
             var asset = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadMainAssetAtPath(path);
-            using (new EditorGUILayout.VerticalScope())
+            using (new GUILayoutGroupScope(Wide))
             {
                 EditorGUI.BeginChangeCheck();
-                var replacement = EditorGUILayout.ObjectField(asset, typeof(Object), false);
+                var replacement = Wide
+                    ? EditorGUILayout.ObjectField(asset, typeof(Object), false, GUILayout.Width(Mathf.Clamp(position.width * .3f, 185, 340)))
+                    : EditorGUILayout.ObjectField(asset, typeof(Object), false);
                 FieldTooltip(tooltip);
                 if (EditorGUI.EndChangeCheck())
                 {

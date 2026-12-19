@@ -218,28 +218,33 @@ namespace Rycia.PackageExporter
             if (!status.busy && status.refreshAt > now)
                 discordRepaintAt = Math.Min(discordRepaintAt, status.refreshAt);
             if (status.HasBadge(now)) discordRepaintAt = Math.Min(discordRepaintAt, status.creatorUntil);
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            using (new GUILayoutGroupScope(!Compact))
             {
                 var text = status.busy ? "Checking Discord…" : status.username != null ? "Discord  @" + status.username : status.message;
                 GUILayout.Label(new GUIContent(text, text + "\nOnly the selected key's public fingerprint is sent to the registry."),
                     EditorStyles.boldLabel, GUILayout.MinWidth(50), GUILayout.ExpandWidth(true));
-                if (status.HasBadge(now))
+                using (new EditorGUILayout.HorizontalScope())
                 {
-                    var badge = GUILayoutUtility.GetRect(116, 18, GUILayout.ExpandWidth(false));
-                    EditorGUI.DrawRect(badge, new Color(.25f, .84f, .91f));
-                    GUI.Label(badge, new GUIContent("Verified Creator", "Creator role confirmed by House of the Wolf within the last 24 hours."),
-                        new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.black } });
+                    if (status.HasBadge(now))
+                    {
+                        var badge = GUILayoutUtility.GetRect(116, 18, GUILayout.ExpandWidth(false));
+                        EditorGUI.DrawRect(badge, new Color(.25f, .84f, .91f));
+                        GUI.Label(badge, new GUIContent("Verified Creator", "Creator role confirmed by House of the Wolf within the last 24 hours."),
+                            new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.black } });
+                    }
+                    using (new EditorGUI.DisabledScope(status.busy))
+                        if (GUILayout.Button(new GUIContent("Refresh", "Check this signing key's public fingerprint again."), GUILayout.Width(62)))
+                            CheckDiscord(account, status);
+                    if (status.username != null && GUILayout.Button("My keys", GUILayout.Width(68)))
+                        Application.OpenURL(DiscordRegistry + "/account");
                 }
-                using (new EditorGUI.DisabledScope(status.busy))
-                    if (GUILayout.Button(new GUIContent("Refresh", "Check this signing key's public fingerprint again."), GUILayout.Width(62)))
-                        CheckDiscord(account, status);
             }
             if (status.revoked)
                 EditorGUILayout.HelpBox(status.suspended
                     ? "This key is temporarily suspended. Refresh after the suspension ends to use Rycia Signed again."
                     : "This key was revoked. Rycia Signed exports and installations are blocked.", MessageType.Error);
             if (status.username != null && !status.HasBadge(now))
-                EditorGUILayout.LabelField("Registered key. A Creator role is optional. Sign in through My keys to refresh your badge.", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("Registered key. Open My keys to refresh your Creator badge.", EditorStyles.wordWrappedMiniLabel);
             return status;
         }
 
@@ -250,7 +255,6 @@ namespace Rycia.PackageExporter
             var open = discordPackage == config.id;
             if (identity.username != null)
             {
-                if (GUILayout.Button("My keys")) Application.OpenURL(DiscordRegistry + "/account");
                 if (open) discordPackage = null;
                 return;
             }
@@ -334,14 +338,18 @@ namespace Rycia.PackageExporter
                 "Puts the unity package content inside a \"*.packed\" file, inside another package. When imported, the user will be guided through dependency installation. This removes room for error on the end-user's side, but obfuscates the package's contents in the \".packed\" content file. Has potential security benefits when signing is enabled."),
                 config.embedInstaller, EditorStyles.boldLabel);
             if (embed != config.embedInstaller) Change(() => { config.embedInstaller = embed; if (display != null) display.report = null; }, false);
-            if (!embed) return;
-            EditorGUILayout.LabelField("Use the \"Dependencies\" tab to select dependent packages and VCC repositories. Requires the VRChat SDK.", EditorStyles.wordWrappedLabel);
+            if (!embed)
+            {
+                EditorGUILayout.LabelField("Standard Unity package. Enable this advanced option to include a guided dependency installer for VRChat SDK projects.", EditorStyles.wordWrappedLabel);
+                return;
+            }
+            EditorGUILayout.LabelField("Choose packages and VPM listings in Dependencies. Requires the VRChat SDK.", EditorStyles.wordWrappedLabel);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 GUILayout.Label("Signing   •   Recommended", EditorStyles.boldLabel);
-                EditorGUILayout.HelpBox("Signing protects the content and installation plan. Your private key stays on this device.", MessageType.Info);
+                EditorGUILayout.LabelField("Signing protects the content and installation plan. Your private key stays on this device.", EditorStyles.wordWrappedMiniLabel);
                 if (!config.signInstaller)
-                    EditorGUILayout.HelpBox("Recipients will see an \"Unsigned Package\" warning if the package isn't signed, and will be given the option to import anyway.", MessageType.Warning);
+                    EditorGUILayout.HelpBox("Recipients can still import after an unsigned package warning.", MessageType.Warning);
                 if (Application.platform != RuntimePlatform.WindowsEditor || !CosignTool.Available || CosignTool.Busy)
                 {
                     if (config.signInstaller && GUILayout.Button("Disable Signing for this Package"))
@@ -350,7 +358,7 @@ namespace Rycia.PackageExporter
                         EditorGUILayout.HelpBox("Creating signatures currently requires the Windows x64 editor.", MessageType.Warning);
                     else using (new EditorGUI.DisabledScope(CosignTool.Busy))
                     {
-                        if (GUILayout.Button(CosignTool.Busy ? "Installing SigstoreCosign…" : "Install Sigstore Cosign with Unity Package Manager"))
+                        if (GUILayout.Button(CosignTool.Busy ? "Installing SigstoreCosign…" : (Compact ? "Install Sigstore Cosign…" : "Install Sigstore Cosign with Unity Package Manager")))
                             CosignTool.Install();
                         if (CosignTool.Busy) Repaint();
                     }
@@ -358,25 +366,28 @@ namespace Rycia.PackageExporter
                     if (CosignTool.Error != null) EditorGUILayout.HelpBox(CosignTool.Error, MessageType.Error);
                     return;
                 }
-                GUILayout.Label("Sigstore Cosign " + CosignTool.Version + "   •   Windows device key", EditorStyles.miniLabel);
+                GUILayout.Space(4);
                 var sign = EditorGUILayout.ToggleLeft("Sign Content & Installation Plan", config.signInstaller, EditorStyles.boldLabel);
                 if (sign != config.signInstaller) Change(() => config.signInstaller = sign, false);
                 if (!sign) return;
+                EditorGUILayout.LabelField("Cosign " + CosignTool.Version + "   •   Windows device key", EditorStyles.miniLabel);
                 var method = EditorGUILayout.Popup(new GUIContent("Signing method",
                     "Rycia Signed checks a registered key online. Self Signed uses a separate local key without identity verification or revocation checks."),
                     config.selfSigned ? 1 : 0, SigningMethods);
                 if ((method == 1) != config.selfSigned) Change(() => config.selfSigned = method == 1, false);
-                EditorGUILayout.HelpBox(config.selfSigned
-                    ? "Self Signed uses a separate local key. Recipients see a warning because the registry cannot verify or revoke this key."
-                    : "Register your local key on Rycia’s site using Discord. Anyone can register. Only the House of the Wolf Creator role grants a Verified Creator badge. Export and import check the public fingerprint online.",
-                    config.selfSigned ? MessageType.Warning : MessageType.Info);
-                EditorGUILayout.LabelField("New downloads use exact versions and SHA-256 hashes approved at export. Compatible installed versions stay in place.", EditorStyles.wordWrappedLabel);
+                if (config.selfSigned)
+                    EditorGUILayout.HelpBox("This local key has no registry verification or revocation checks. Recipients see a warning.", MessageType.Warning);
+                else
+                    EditorGUILayout.LabelField("Register with Discord. Export and import check your key online. The Creator role is optional.", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("New downloads must match signed versions and SHA-256 hashes. Compatible installed versions stay in place.", EditorStyles.wordWrappedMiniLabel);
                 var user = SigningAccount.Current();
                 var bound = !string.IsNullOrEmpty(config.signingAccount);
                 if (!config.selfSigned) DrawDiscordRegistration(config, bound && user?.Id != config.signingAccount);
+                SectionBreak();
+                GUILayout.Label("VRChat identity   •   Optional", EditorStyles.boldLabel);
                 if (user != null)
                 {
-                    EditorGUILayout.LabelField("Active VRChat Account", user.Name);
+                    EditorGUILayout.LabelField("Active account", user.Name);
                     if (user.Id == config.signingAccount)
                         EditorGUILayout.HelpBox("You will be signing this package with the VRChat account “" + user.Name + "”. The login session will be verified at export.", MessageType.Info);
                     else using (new EditorGUI.DisabledScope(verifying))
@@ -388,7 +399,7 @@ namespace Rycia.PackageExporter
                 if (bound && GUILayout.Button("Sign Without a VRChat Account"))
                     Change(() => { config.signingAccount = ""; verificationError = null; }, false);
                 if (!string.IsNullOrWhiteSpace(verificationError)) EditorGUILayout.HelpBox(verificationError, MessageType.Error);
-                EditorGUILayout.HelpBox("If enabled, your VRChat display name appears in the package. VRChat does not certify the signing key.", MessageType.Info);
+                EditorGUILayout.LabelField("Choosing an account includes your display name. VRChat does not certify the key.", EditorStyles.wordWrappedMiniLabel);
             }
         }
     }

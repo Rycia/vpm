@@ -13,12 +13,16 @@ namespace Rycia.PackageExporter
 
         private void DrawDependencyView(PackageConfiguration config, Display display)
         {
-            bool save = EditorGUILayout.ToggleLeft(new GUIContent("Save Dependencies.txt",
-                "Writes an additional automatically-generated .txt file containing important information for the user to read next to the package's export location, including dependencies, reposities, export time, SHA256, and other information."), config.exportDependencies, EditorStyles.boldLabel);
-            if (save != config.exportDependencies) Change(() => config.exportDependencies = save, false);
+            using (new GUILayoutGroupScope(!Compact))
+            {
+                bool save = EditorGUILayout.ToggleLeft(new GUIContent("Save Dependencies.txt",
+                    "Save the dependency list, repositories, export time and SHA-256 next to the package."), config.exportDependencies, EditorStyles.boldLabel);
+                if (save != config.exportDependencies) Change(() => config.exportDependencies = save, false);
+                var method = !config.embedInstaller ? "Off" : config.signInstaller ? (config.selfSigned ? "Self Signed" : "Rycia Signed") : "Unsigned";
+                if (GUILayout.Button(new GUIContent("Installation   •   " + method, "Open installation and signing settings."), EditorStyles.miniButton, GUILayout.MaxWidth(214)))
+                    Change(() => config.view = 3, false);
+            }
             var embed = config.embedInstaller;
-            if (GUILayout.Button("Installation Settings   •   " + (!embed ? "Off" : config.signInstaller ? (config.selfSigned ? "Self Signed" : "Rycia Signed") : "Unsigned")))
-                Change(() => config.view = 3, false);
             if (display?.evaluation == null) return;
             var filename = display.preview?.error == null ? display.preview?.filename : null;
             if (display.report == null || display.reportName != filename)
@@ -29,10 +33,10 @@ namespace Rycia.PackageExporter
             var report = display.report;
             if (embed)
             {
-                EditorGUILayout.HelpBox("The importer checks required packages and offers checked optional packages. Recipients can deselect extras before reviewing the install. The recipient reviews missing packages before download. Paid packages may require sign-in.", MessageType.Info);
+                EditorGUILayout.LabelField("Recipients review missing packages before download. Paid packages may require sign-in.", EditorStyles.wordWrappedMiniLabel);
                 foreach (var issue in CommissionSetup.Problems(report)) EditorGUILayout.HelpBox(issue, MessageType.Warning);
             }
-            if (save && filename != null)
+            if (config.exportDependencies && filename != null)
                 EditorGUILayout.LabelField(report.GuideName + "\n" + report.RepositoriesName, EditorStyles.wordWrappedMiniLabel);
             if (report.hasPoiyomiPro)
             {
@@ -45,22 +49,25 @@ namespace Rycia.PackageExporter
             var omitted = report.rows.Count(r => r.used && !r.selected);
             if (omitted > 0) EditorGUILayout.HelpBox(omitted + " detected package(s) omitted from the guide. Assets or other packages may still require them.", MessageType.Warning);
             if (report.Invalid) EditorGUILayout.HelpBox("Check the highlighted dependencies. Each enabled manual entry needs a name, and VPM listings need a public HTTPS URL.", MessageType.Error);
+            SectionBreak();
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 display.dependencyFilter = EditorGUILayout.TextField(display.dependencyFilter, EditorStyles.toolbarSearchField);
-                if (GUILayout.Button("Clear", EditorStyles.toolbarButton)) display.dependencyFilter = "";
+                if (GUILayout.Button("Clear", EditorStyles.toolbarButton, GUILayout.Width(46))) display.dependencyFilter = "";
                 using (new EditorGUI.DisabledScope(config.dependencyOverrides.Count == 0))
-                    if (GUILayout.Button(new GUIContent("Reset overrides", "Restore automatic selections and links for this configuration. Undo is available."), EditorStyles.toolbarButton))
+                    if (GUILayout.Button(new GUIContent("Reset overrides", "Restore automatic selections and links for this configuration. Undo is available."), EditorStyles.toolbarButton, GUILayout.Width(108)))
                         Change(() => { config.dependencyOverrides.Clear(); display.report = null; }, false);
             }
-            EditorGUILayout.LabelField(embed ? "Expand a used package to check its listing or mark it optional. Checked optional packages are offered during installation." :
+            EditorGUILayout.LabelField(embed ? "Expand a package to edit its source. Checked optional packages appear in the installer." :
                 "Tick packages to list them in the guide. Expand a row to inspect or change its source.", EditorStyles.wordWrappedMiniLabel);
             DrawPackageGroup(config, display, report, true);
             DrawPackageGroup(config, display, report, false);
+            GUILayout.Space(4);
             DrawManualDependencies(config, display);
+            GUILayout.Space(4);
             using (new EditorGUILayout.HorizontalScope())
             {
-                display.previewGuide = EditorGUILayout.Foldout(display.previewGuide, "Guide preview   •   " + report.listings.Length + " additional VPM listings", true);
+                display.previewGuide = EditorGUILayout.Foldout(display.previewGuide, Compact ? "Guide preview" : "Guide preview   •   " + report.listings.Length + " VPM listings", true);
                 using (new EditorGUI.DisabledScope(report.Invalid))
                     if (GUILayout.Button("Copy Guide", GUILayout.Width(90))) EditorGUIUtility.systemCopyBuffer = report.Guide(DateTimeOffset.Now);
             }
@@ -136,7 +143,7 @@ namespace Rycia.PackageExporter
             var rows = report.rows.Where(r => r.used == used).ToList();
             var filter = display.dependencyFilter.Trim();
             bool expanded = used ? !config.collapseUsed : config.expandUnused;
-            var label = (used ? "Used packages" : "Unused packages  •  Optional") +
+            var label = (used ? "Used packages" : Compact ? "Unused packages" : "Unused packages  •  Optional") +
                 "   (" + rows.Count(r => r.selected) + " of " + rows.Count + ")";
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {

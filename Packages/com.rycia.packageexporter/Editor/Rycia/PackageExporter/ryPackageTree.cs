@@ -26,7 +26,7 @@ namespace Rycia.PackageExporter
         private readonly Action save;
         private readonly Action refresh;
         private readonly PackageEstimates estimates;
-        private GUIStyle cautionFolder, cautionFile, mappedFolder, mappedFile;
+        private GUIStyle cautionFolder, cautionFile, mappedFolder, mappedFile, statusStyle;
         private Evaluation evaluation;
         public PackageTree(PackageConfiguration configuration, Evaluation evaluation, Action<IEnumerable<string>, bool> edit, Action save,
             Action refresh = null, PackageEstimates estimates = null)
@@ -177,7 +177,12 @@ namespace Rycia.PackageExporter
             GUI.Label(new Rect(rect.x, rect.y + 3, 16, 16), new GUIContent(item.icon, item.tooltip));
             rect.x += 21; rect.width -= 21;
             var status = item.asset == null ? (item.external ? "External" : "") : item.asset.Status;
-            var statusWidth = Mathf.Min(210, rect.width * .45f);
+            if (statusStyle == null)
+                statusStyle = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip };
+            var detail = new GUIContent(status, item.tooltip);
+            float statusWidth = string.IsNullOrEmpty(status) ? 0 : statusStyle.CalcSize(detail).x + 6;
+            float available = Mathf.Max(0, rect.width - 6);
+            if (statusWidth > available * .44f) statusWidth = 0;
             var style = item.folder ? EditorStyles.boldLabel : EditorStyles.label;
             if (highlight)
             {
@@ -204,9 +209,10 @@ namespace Rycia.PackageExporter
             }
             else if (item.asset != null && (item.asset.Conflict || item.asset.missing || item.asset.brokenMotions.Count > 0)) GUI.color = new Color(1f, .65f, .25f);
             else if (item.asset != null && !item.asset.included && !item.external) GUI.color = new Color(previous.r, previous.g, previous.b, .58f);
-            GUI.Label(new Rect(rect.x, rect.y, rect.width - statusWidth, rect.height), new GUIContent(item.displayName, item.tooltip), style);
+            GUI.Label(new Rect(rect.x, rect.y, available - statusWidth, rect.height), new GUIContent(item.displayName, item.tooltip), style);
             GUI.color = previous;
-            GUI.Label(new Rect(rect.xMax - statusWidth, rect.y, statusWidth, rect.height), new GUIContent(status, item.tooltip), EditorStyles.miniLabel);
+            if (statusWidth > 0)
+                GUI.Label(new Rect(rect.xMax - 6 - statusWidth, rect.y, statusWidth, rect.height), detail, statusStyle);
         }
         protected override bool CanMultiSelect(TreeViewItem item) { return true; }
         protected override void ExpandedStateChanged() { save(); }
