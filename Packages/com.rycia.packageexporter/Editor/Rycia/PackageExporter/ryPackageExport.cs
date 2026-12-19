@@ -232,18 +232,22 @@ namespace Rycia.PackageExporter
         internal static void CleanupStaging()
         {
             if (running) return;
-            TryCleanup(SweepLegacyRepackFolders);
+            var cleaned = new List<string>();
+            TryCleanup(() => SweepLegacyRepackFolders(cleaned));
             var library = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(Application.dataPath), "Library"));
             var cache = new DirectoryInfo(Path.Combine(library.FullName, "RyciaPackageExporter"));
             TryCleanup(() =>
             {
                 if (!LocalFolder(library) || !LocalFolder(cache)) return;
-                TryCleanup(() => Sweep(new DirectoryInfo(ExportCache), false));
-                TryCleanup(() => Sweep(new DirectoryInfo(Path.Combine(cache.FullName, "Prefabs")), true));
+                TryCleanup(() => Sweep(new DirectoryInfo(ExportCache), false, cleaned));
+                TryCleanup(() => Sweep(new DirectoryInfo(Path.Combine(cache.FullName, "Prefabs")), true, cleaned));
             });
+            if (cleaned.Count > 0)
+                Debug.Log(Prefix + "Cleaned up " + cleaned.Count + (cleaned.Count == 1 ? " temporary item." : " temporary items.") +
+                    "\n" + string.Join("\n", cleaned));
         }
 
-        private static void SweepLegacyRepackFolders()
+        private static void SweepLegacyRepackFolders(List<string> cleaned)
         {
             // Old releases created one folder directly under Assets per prefab.
             var assets = new DirectoryInfo(Application.dataPath);
@@ -269,7 +273,9 @@ namespace Rycia.PackageExporter
                         prefab = name;
                     }
                     var path = "Assets/" + folder.Name;
-                    if (!AssetDatabase.MoveAssetToTrash(path))
+                    if (AssetDatabase.MoveAssetToTrash(path))
+                        cleaned.Add("Moved to trash: " + path);
+                    else
                         Debug.LogWarning(Prefix + "Could not move old staging folder to trash. Will retry on open: " + path);
                 });
             }
@@ -287,7 +293,7 @@ namespace Rycia.PackageExporter
             }
         }
 
-        private static void Sweep(DirectoryInfo folder, bool prefabs)
+        private static void Sweep(DirectoryInfo folder, bool prefabs, List<string> cleaned)
         {
             if (!LocalFolder(folder)) return;
             // Only these two flat publication patterns are disposable. A .bak may
@@ -296,7 +302,7 @@ namespace Rycia.PackageExporter
                 foreach (var file in folder.GetFiles(".rycia-*"))
                     if (System.Text.RegularExpressions.Regex.IsMatch(file.Name,
                         @"\A\.rycia-(?:export-[0-9a-f]{32}\.tmp|rebuild-[0-9a-f]{32})\z"))
-                        TryCleanup(() => DeleteScratch(file));
+                        TryCleanup(() => DeleteScratch(file, cleaned));
 
             foreach (var job in folder.GetDirectories())
             {
@@ -312,16 +318,19 @@ namespace Rycia.PackageExporter
                             name == "content.unitypackage.setup" ||
                             name.EndsWith(DependencyReport.TextSuffix, StringComparison.Ordinal) ||
                             name.EndsWith(DependencyReport.RepoSuffix, StringComparison.Ordinal))
-                            TryCleanup(() => DeleteScratch(file));
+                            TryCleanup(() => DeleteScratch(file, cleaned));
                     }
-                    if (!job.EnumerateFileSystemInfos().Any()) job.Delete();
+                    if (!job.EnumerateFileSystemInfos().Any()) DeleteScratch(job, cleaned);
                 });
             }
         }
 
-        private static void DeleteScratch(FileInfo file)
+        private static void DeleteScratch(FileSystemInfo item, List<string> cleaned)
         {
-            if ((file.Attributes & FileAttributes.ReparsePoint) == 0) file.Delete();
+            if ((item.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            var path = Path.GetRelativePath(Path.GetDirectoryName(Application.dataPath), item.FullName).Replace('\\', '/');
+            item.Delete();
+            cleaned.Add("Deleted: " + path + (item is DirectoryInfo ? "/" : ""));
         }
 
         private static bool InAssets(string directory)
