@@ -133,7 +133,7 @@ namespace Rycia.PackageExporter
         internal sealed class DiscordIdentity
         {
             internal string username, message;
-            internal bool busy, revoked;
+            internal bool busy, revoked, suspended;
             internal double refreshAt, creatorUntil;
             internal bool HasBadge(double now) => username != null && now < creatorUntil;
 
@@ -144,7 +144,11 @@ namespace Rycia.PackageExporter
                 switch ((string)record["status"])
                 {
                     case "unregistered": message = "Discord not linked"; return;
-                    case "revoked": revoked = true; message = "Signing key revoked"; return;
+                    case "revoked":
+                        revoked = true;
+                        suspended = (bool?)record["suspended"] == true;
+                        message = suspended ? "Signing key suspended" : "Signing key revoked";
+                        return;
                     case "linked":
                         var name = (string)record["username"];
                         var seconds = (int)record["creatorSeconds"];
@@ -177,7 +181,7 @@ namespace Rycia.PackageExporter
             status.busy = true;
             status.refreshAt = started + 300;
             status.username = status.message = null;
-            status.revoked = false;
+            status.suspended = status.revoked = false;
             try
             {
                 string fingerprint;
@@ -231,7 +235,9 @@ namespace Rycia.PackageExporter
                         CheckDiscord(account, status);
             }
             if (status.revoked)
-                EditorGUILayout.HelpBox("This key was revoked. Rycia Signed exports and installations are blocked.", MessageType.Error);
+                EditorGUILayout.HelpBox(status.suspended
+                    ? "This key is temporarily suspended. Refresh after the suspension ends to use Rycia Signed again."
+                    : "This key was revoked. Rycia Signed exports and installations are blocked.", MessageType.Error);
             if (status.username != null && !status.HasBadge(now))
                 EditorGUILayout.LabelField("Registered key. A Creator role is optional. Sign in through My keys to refresh your badge.", EditorStyles.wordWrappedMiniLabel);
             return status;

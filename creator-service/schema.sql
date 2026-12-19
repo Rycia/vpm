@@ -8,3 +8,7 @@ CREATE TABLE IF NOT EXISTS creator_keys (
  revoked INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS by_owner ON creator_keys(uid);
+
+CREATE TABLE IF NOT EXISTS holds (
+ fingerprint TEXT PRIMARY KEY, owner_only INTEGER NOT NULL
+);

@@ -177,7 +177,9 @@ Return to **Installation** to see your linked Discord username. The exporter che
 
 Anyone with the full fingerprint can look up your Discord username and ID. Anyone with Discord can register. Only the Creator role in House of the Wolf adds a **Verified Creator** badge. The badge expires 24 hours after the role check. Your username stays linked. Sign in again through **My keys** to refresh the role or permanently revoke a key.
 
-Recipients can select **Check Discord identity** to inspect the automatic lookup. The key owner or registry administrator can permanently revoke a fingerprint. Revocation blocks Rycia Signed exports and installation through new Rycia Signed importers using that key. Earlier importer versions and completed installations are unaffected. A matching identity alone cannot guarantee a safe package. Always get the file directly from a trusted creator.
+Recipients can select **Check Discord identity** to inspect the automatic lookup. The key owner or registry administrator can permanently revoke a fingerprint. Revocation blocks Rycia Signed exports and installation through new Rycia Signed importers using that key. Earlier importer versions and completed installations are unaffected.
+
+The registry checks House of the Wolf roles when it looks up a key. The Blacklisted role temporarily blocks all keys and new registrations for that account. Removing the role clears this restriction on the next check. Manual suspensions and permanent revocations remain in effect. Support can look up keys by Discord ID. Admins can browse keys and manage temporary suspensions. Only the registry owner can permanently revoke another person’s key. A matching identity alone cannot guarantee a safe package. Always get the file directly from a trusted creator.
 
 ### Versions and optional packages
 

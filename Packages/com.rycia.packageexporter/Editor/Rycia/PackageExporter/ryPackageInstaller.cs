@@ -519,6 +519,8 @@ internal static class RyciaPackageSigningPolicy
     internal static string RegistrationLabel(JObject record, string fingerprint)
     {
         if ((string)record["fingerprint"] != fingerprint) throw new InvalidDataException("Signing key fingerprint mismatch.");
+        if ((string)record["status"] == "revoked" && (bool?)record["suspended"] == true)
+            throw new IOException("SIGNING KEY SUSPENDED - Export and installation are blocked. Retry after the suspension ends.");
         if ((string)record["status"] == "revoked")
             throw new IOException("REVOKED KEY - Do not install or distribute this package. Request a new copy signed with a trusted key.");
         if ((string)record["status"] != "linked")

@@ -28,12 +28,23 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
       first:()=>q.get(...values),all:()=>({results:q.all(...values)}),run:()=>({meta:q.run(...values)})
     }}}),batch:rows=>rows.map(row=>row.run())
   }}
-  let roles=[], account=id
+  let roles=[], account=id, failure=0
+  env.DISCORD_BOT_TOKEN='mockbot'
   env.ADMIN_DISCORD_ID='987654321012345678'
   t.mock.method(globalThis,'fetch',async (url,opts)=>{
     assert.equal(opts.redirect,'manual')
     if(url.endsWith('/oauth2/token'))return Response.json({access_token:'mock'})
     if(url.endsWith('/@me'))return Response.json({id:account,username:'test_user'})
+    if(url.endsWith('/roles')) {
+      assert.equal(opts.headers.Authorization,'Bot mockbot')
+      return Response.json(['809675050390781952','1583727728862171176','1536667481878302800','809675160633868318'].map(id=>({id})))
+    }
+    if(url.includes('/members/')) {
+      assert.equal(opts.headers.Authorization,'Bot mockbot')
+      if(failure) return Response.json({code:failure},{status:failure===429?429:404})
+      const uid=url.split('/').pop()
+      return Response.json({user:{id:uid},roles:uid===id?roles:[]})
+    }
     assert.ok(url.endsWith('/@me/guilds/809674432901152779/member'))
     return Response.json({roles})
   })
@@ -99,12 +110,66 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   assert.equal((await post('/register',{proof:proof(await login()),consent:'yes'})).status,400)
   const other='a'.repeat(64)
   db.prepare('INSERT INTO creator_keys(fingerprint,uid,username,endorsed_until) VALUES(?,?,?,0)').run(other,id,'member')
+  const action={key:other,confirm:'yes'}
+  const read=async key=>(await get('/api/keys/'+key)).json()
+  const rootKey='b'.repeat(64)
+  db.prepare('INSERT INTO creator_keys(fingerprint,uid,username,endorsed_until) VALUES(?,?,?,0)').run(rootKey,env.ADMIN_DISCORD_ID,'owner')
+  const black='1583727728862171176', admin='809675160633868318', support='1536667481878302800'
+  roles=[black,admin,support]
+  assert.deepEqual(await read(other),{fingerprint:other,status:'revoked',suspended:true})
+  assert.deepEqual(await read(fp),{fingerprint:fp,status:'revoked'})
+  assert.equal((await get('/admin')).status,403)
+  assert.equal((await post('/register',data)).status,403)
+  assert.doesNotMatch(await (await get('/account')).text(),/Register a device/)
+  roles=[support]
+  assert.equal((await read(other)).status,'linked')
+  assert.doesNotMatch(await (await get('/admin')).text(),/member|owner/)
+  const found=await (await post('/admin/find',{uid:id})).text()
+  assert.match(found,/member/)
+  assert.doesNotMatch(found,/owner|Suspend key|Revoke permanently/)
+  assert.equal((await post('/admin/suspend',action)).status,403)
+  const third='c'.repeat(64)
+  db.prepare('INSERT INTO creator_keys(fingerprint,uid,username,endorsed_until) VALUES(?,?,?,0)').run(third,'123456789012345679','third')
+  roles=[admin]
+  assert.equal((await post('/admin/suspend',{...action,key:third})).status,303)
+  assert.equal((await read(third)).suspended,true)
+  assert.equal((await post('/admin/restore',{...action,key:third})).status,303)
+  assert.equal((await read(third)).status,'linked')
+  assert.match(await (await get('/admin')).text(),/Suspend key/)
+  assert.equal((await post('/admin/revoke',action)).status,403)
+  assert.equal((await post('/admin/suspend',{...action,key:rootKey})).status,403)
+  assert.equal((await post('/admin/suspend',action)).status,303)
+  assert.equal((await read(other)).suspended,true)
+  roles=[]
+  assert.equal((await post('/admin/restore',action)).status,403)
+  roles=[admin]
+  assert.equal((await post('/admin/restore',action)).status,303)
+  assert.equal((await read(other)).status,'linked')
+  failure=10007
+  assert.equal((await read(other)).status,'linked')
+  assert.equal((await get('/admin')).status,403)
+  for(failure of [10004,429]) assert.equal((await get('/api/keys/'+other)).status,503)
+  failure=0
   account=env.ADMIN_DISCORD_ID
   await login()
-  assert.match(await (await get('/admin')).text(),/member/)
+  assert.equal((await post('/admin/suspend',action)).status,303)
+  account=id
+  await login()
+  assert.equal((await post('/admin/restore',action)).status,400)
+  account=env.ADMIN_DISCORD_ID
+  roles=[black]
+  await login()
+  const ownerPanel=await (await get('/admin')).text()
+  assert.match(ownerPanel,/test_user/)
+  assert.match(ownerPanel,/All four roles found/)
+  failure=429
+  assert.match(await (await get('/admin')).text(),/Could not confirm the Discord bot/)
+  failure=0
   assert.equal((await post('/admin/revoke',{key:other})).status,400)
   assert.equal((await post('/admin/revoke',{key:other,confirm:'yes',csrf:'invalid'})).status,403)
   assert.equal((await post('/admin/revoke',{key:other,confirm:'yes'})).status,200)
   assert.equal((await (await get('/api/keys/'+other)).json()).status,'revoked')
+  roles=[]
+  assert.deepEqual(await read(other),{fingerprint:other,status:'revoked'})
   db.close()
 })

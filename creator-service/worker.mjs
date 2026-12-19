@@ -1,6 +1,10 @@
 const APP = '1583555585692016694'
 const GUILD = '809674432901152779'
 const ROLE = '809675050390781952'
+const BLACKLIST = '1583727728862171176'
+const SUPPORT = '1536667481878302800'
+const ADMIN = '809675160633868318'
+const snowflake = /^[0-9]{17,20}$/
 const HOME = 'https://vpm.rycia-soulblight.net/creators/'
 const BASE = 'https://rycia-creators.ryciasoulblight.workers.dev'
 const API = 'https://discord.com/api/v10'
@@ -26,6 +30,24 @@ const error = text => page('Couldn’t complete this step','<p>'+esc(text)+'</p>
 const login = () => page('Creator sign-in','<p>Use Discord to manage your signing keys. You can register without joining House of the Wolf.</p><a href="/login">Continue with Discord →</a>')
 const badge = row => row.endorsed_until > now() ? '<strong>Verified Creator · House of the Wolf</strong><p>Rycia recognizes this account as a creator. Role checked within the past 24 hours. This does not certify package contents.</p>' : '<p>Discord account confirmed. You can use Rycia Signed without the Creator role.</p>'
 const link = fp => '<a href="/keys/'+fp+'"><code>'+fp+'</code></a>'
+// Check current membership even when the key holder is signed out.
+async function access(env,uid) {
+  if(!snowflake.test(uid)) throw Error('Invalid Discord ID')
+  if(uid===env.ADMIN_DISCORD_ID) return {owner:true,admin:true,support:true}
+  if(!env.DISCORD_BOT_TOKEN) throw Error('Missing role checker')
+  const result=await fetch(API+'/guilds/'+GUILD+'/members/'+uid,{
+    headers:{Authorization:'Bot '+env.DISCORD_BOT_TOKEN.trim()},redirect:'manual',signal:AbortSignal.timeout(6000)
+  })
+  const member=await result.json()
+  // Only Unknown Member permits nonmember access. Fail closed on outages or bot errors.
+  if(uid!==APP && result.status===404 && member.code===10007) return {}
+  if(!result.ok || member.user?.id!==uid || !Array.isArray(member.roles)) throw Error('Role check unavailable')
+  if(member.roles.includes(BLACKLIST)) return {blocked:true}
+  if(member.pending) return {}
+  const admin=member.roles.includes(ADMIN)
+  return {admin,support:admin || member.roles.includes(SUPPORT),creator:member.roles.includes(ROLE)}
+}
+
 async function discordLogin(req,env,url) {
   const state = read(req,'oauth')
   if (!state || !fingerprint.test(state) || state !== url.searchParams.get('state') || !url.searchParams.get('code')) return error('Sign-in expired or was cancelled. Start again.')
@@ -79,10 +101,21 @@ async function handle(req,env) {
   if(req.method==='GET' && (api || path.startsWith('/keys/'))) {
     const fp=path.slice(api ? 10 : 6)
     if (!fingerprint.test(fp)) return response(null,404)
-    const row=await env.DB.prepare('SELECT uid,username,revoked,endorsed_until FROM creator_keys WHERE fingerprint=?').bind(fp).first()
+    const lookup=()=>env.DB.prepare('SELECT k.*,h.owner_only FROM creator_keys k LEFT JOIN holds h USING(fingerprint) WHERE k.fingerprint=?').bind(fp).first()
+    let row=await lookup()
+    let suspended=false
+    if(row && !row.revoked) {
+      const roles=await access(env,row.uid)
+      // A permanent revocation or hold can occur while awaiting Discord.
+      row=await lookup()
+      suspended=!row.revoked && !!(roles.blocked || row.owner_only!=null)
+      if(!roles.owner && !roles.creator) row.endorsed_until=0
+    }
     if(api) {
-      const status=!row ? 'unregistered' : row.revoked ? 'revoked' : 'linked'
+      const status=!row ? 'unregistered' : (row.revoked || suspended) ? 'revoked' : 'linked'
+      // Existing Unity versions recognize revoked and block the key.
       const record={fingerprint:fp,status}
+      if(suspended) record.suspended=true
       if(status==='linked') {
         record.username=row.username
         record.creatorSeconds=Math.max(0,row.endorsed_until-now())
@@ -90,6 +123,7 @@ async function handle(req,env) {
       return response(JSON.stringify(record),200,{'Content-Type':'application/json; charset=utf-8'})
     }
     if(!row) return page('Unregistered signing key','<p>This key has no Discord identity on file.</p><code>'+fp+'</code>',404)
+    if(suspended) return page('Signing key suspended','<p>This key is temporarily blocked. Check again after the suspension ends.</p><code>'+fp+'</code>')
     if(row.revoked) return page('Revoked key','<p>Do not install packages signed with this key. Ask the creator for a new copy.</p><code>'+fp+'</code>')
     return page('Discord-linked signing key','<h2>@'+esc(row.username)+'</h2><p>Discord ID '+esc(row.uid)+'</p>'+badge(row)+'<hr><p>Compare the full SHA-256 fingerprint with the one shown by your importer.</p><code>'+fp+'</code><p>This record confirms who registered the key. It cannot check the file on your computer.</p>')
   }
@@ -105,29 +139,59 @@ async function handle(req,env) {
   const user=await env.DB.prepare('SELECT * FROM sessions WHERE sid=? AND expiry>?').bind(sid,now()).first()
   if(!user) return login()
   const csrf=await hash(enc.encode('rycia-form-v1:'+sid))
-  const admin=!!env.ADMIN_DISCORD_ID && user.uid===env.ADMIN_DISCORD_ID
+  const permissions=()=>access(env,user.uid)
   const hidden='<input type="hidden" name="csrf" value="'+csrf+'">'
-  if(req.method==='GET' && path==='/admin') {
-    if(!admin) return response(null,403)
+  const ownerStatus=async ()=>{
+    try {
+      await access(env,APP)
+      const result=await fetch(API+'/guilds/'+GUILD+'/roles',{
+        headers:{Authorization:'Bot '+env.DISCORD_BOT_TOKEN.trim()},redirect:'manual',signal:AbortSignal.timeout(5000)
+      })
+      if(!result.ok) throw Error()
+      const roles=await result.json()
+      const missing=Object.entries({Creator:ROLE,Blacklisted:BLACKLIST,Admin:ADMIN,Support:SUPPORT})
+        .filter(([,id])=>!roles.some(role=>role.id===id)).map(([name])=>name)
+      return missing.length ? '<p>Missing Discord roles - '+missing.join(', ')+'</p>' : '<p><strong>Discord connected · All four roles found</strong></p>'
+    } catch { return '<p>Could not confirm the Discord bot and roles. Check bot membership and the Worker secret.</p>' }
+  }
+  const dashboard=async (roles,uid='')=>{
+    if(!roles.support) return response(null,403)
     const after=url.searchParams.get('after') || ''
     if(after && !fingerprint.test(after)) return error('Invalid page.')
-    const {results}=await env.DB.prepare('SELECT fingerprint,uid,username,endorsed_until FROM creator_keys WHERE revoked=0 AND fingerprint>? ORDER BY fingerprint LIMIT 26').bind(after).all()
-    const rows=results.slice(0,25).map(row=>'<hr><h2>@'+esc(row.username)+'</h2><p>Discord ID '+esc(row.uid)+'</p>'+link(row.fingerprint)+
-      '<details><summary>Revoke this key</summary><form method="post" action="/admin/revoke">'+hidden+
-      '<input type="hidden" name="key" value="'+row.fingerprint+'"><label><input type="checkbox" required name="confirm" value="yes"> Permanently block this fingerprint from Rycia Signed exports and installations.</label><button>Revoke permanently</button></form></details>').join('')
-    return page('Signing key administration','<a href="/account">My keys</a><p>Active keys in fingerprint order. Check the full fingerprint before revoking a key. This cannot be undone.</p>'+
-      (rows||'<p>No active keys on this page.</p>')+(results.length>25?'<hr><a href="/admin?after='+results[24].fingerprint+'">Next page →</a>':''))
+    const title=roles.owner?'Owner':roles.admin?'Admin':'Support'
+    const intro='<a href="/account">My keys</a><form method="post" action="/admin/find">'+hidden+
+      '<label>Discord user ID <input required name="uid" inputmode="numeric" pattern="[0-9]{17,20}" value="'+uid+'"></label><button>Find keys</button></form>'
+    if(!uid && !roles.admin) return page(title+' dashboard',intro+'<p>Look up signing keys by Discord ID. Open a fingerprint to check its current status.</p>')
+    const query='SELECT k.*,h.owner_only FROM creator_keys k LEFT JOIN holds h USING(fingerprint) WHERE k.revoked=0 AND '
+    const {results}=uid ? await env.DB.prepare(query+'k.uid=? ORDER BY k.fingerprint').bind(uid).all()
+      : await env.DB.prepare(query+'k.fingerprint>? ORDER BY k.fingerprint LIMIT 26').bind(after).all()
+    const action=(key,path,label)=>'<details><summary>'+label+'</summary><form method="post" action="/admin/'+path+'">'+hidden+
+      '<input type="hidden" name="key" value="'+key+'"><label><input type="checkbox" required name="confirm" value="yes"> I checked the fingerprint above.</label><button>'+label+'</button></form></details>'
+    const rows=results.slice(0,25).map(row=>{
+      let html='<hr><h2>@'+esc(row.username)+'</h2><p>Discord ID '+esc(row.uid)+'</p>'+link(row.fingerprint)
+      if(row.owner_only!=null) html+='<p>Manually suspended</p>'
+      if(roles.owner || (roles.admin && row.uid!==env.ADMIN_DISCORD_ID && !row.owner_only)) {
+        html+=row.owner_only==null?action(row.fingerprint,'suspend','Suspend key'):action(row.fingerprint,'restore','Remove manual suspension')
+      }
+      if(roles.owner) html+=action(row.fingerprint,'revoke','Revoke permanently')
+      return html
+    }).join('')
+    return page(title+' dashboard',intro+(roles.owner?await ownerStatus():'')+'<p>Open a fingerprint to check live status. Removing a manual suspension leaves Discord restrictions in place. Permanent revocation cannot be undone.</p>'+
+      (rows||'<p>No matching keys.</p>')+(results.length>25?'<hr><a href="/admin?after='+results[24].fingerprint+'">Next page →</a>':''))
   }
+  if(req.method==='GET' && path==='/admin') return dashboard(await permissions())
   if(req.method==='GET' && path==='/account') {
+    const roles=await permissions()
+    if(!roles.owner && !roles.creator) user.endorsed_until=0
     const keys=await env.DB.prepare('SELECT fingerprint FROM creator_keys WHERE uid=? AND revoked=0').bind(user.uid).all()
     const list=keys.results.map(({fingerprint:fp})=>link(fp)+'<details><summary>Revoke this key</summary><form action="/revoke" method="post">'+hidden+'<input type="hidden" name="key" value="'+fp+'"><button>Revoke permanently</button></form></details>').join('')
-    const account=page('Your signing keys','<h2>@'+esc(user.username)+'</h2><p>Discord ID '+user.uid+'</p>'+badge(user)+
-      (admin?'<p><a href="/admin">Manage all signing keys</a></p>':'')+
+    const account=page('Your signing keys','<h2>@'+esc(user.username)+'</h2><p>Discord ID '+user.uid+'</p>'+(roles.blocked?'<p>Your signing keys are suspended while you have the Blacklisted role. Registration is paused.</p>':badge(user))+
+      (roles.support?'<p><a href="/admin">'+(roles.owner?'Manage all signing keys':roles.admin?'Admin dashboard':'Support dashboard')+'</a></p>':'')+
       '<p><a href="/login">Refresh your Discord role</a></p>'+(list?'<hr>'+list:'')+
-      '<hr><h2>Register a device</h2><p>1. Copy this one-time code into <b>Unity → Rycia → Package Exporter → Installation → Rycia Signed → Link Discord</b>. It expires 15 minutes after sign-in.</p><code>rycia1:'+user.uid+':'+user.challenge+'</code>'+
+      (roles.blocked?'':'<hr><h2>Register a device</h2><p>1. Copy this one-time code into <b>Unity → Rycia → Package Exporter → Installation → Rycia Signed → Link Discord</b>. It expires 15 minutes after sign-in.</p><code>rycia1:'+user.uid+':'+user.challenge+'</code>'+
       '<p>2. Choose <b>Copy signed proof</b> in Unity. Paste only your own proof below. Never share your private key, password or identity.json.</p>'+
       '<form method="post" action="/register">' + hidden + '<label>Signed proof<textarea name="proof" rows="4" maxlength="3000" required autocomplete="off"></textarea></label>'+
-      '<label><input type="checkbox" required name="consent" value="yes"> Publish my Discord username, ID, key fingerprint and current Creator endorsement for anyone with the fingerprint.</label><button>Register my key</button></form>'+
+      '<label><input type="checkbox" required name="consent" value="yes"> Publish my Discord username, ID, key fingerprint and current Creator endorsement for anyone with the fingerprint.</label><button>Register my key</button></form>')+
       '<small>Sign in again to refresh your role. Endorsement expires in 24 hours. Revocation removes your public identity and permanently marks the key revoked. Discord access tokens are discarded after sign-in.</small><form method="post" action="/logout">' + hidden + '<button>Sign out</button></form>')
     // no-referrer can turn the Origin of a same-origin form POST into "null".
     account.headers.set('Referrer-Policy','same-origin')
@@ -160,8 +224,26 @@ async function handle(req,env) {
     await env.DB.prepare('DELETE FROM sessions WHERE sid=?').bind(sid).run()
     return redirect(HOME,cookie('session','',0))
   }
+  if(path==='/admin/find') {
+    const uid=form.get('uid')?.trim()
+    if(!snowflake.test(uid)) return error('Enter a valid Discord ID.')
+    return dashboard(await permissions(),uid)
+  }
+  if(path==='/admin/suspend' || path==='/admin/restore') {
+    const key=form.get('key')
+    if(!fingerprint.test(key) || form.get('confirm')!=='yes') return error('Confirm the fingerprint first.')
+    const roles=await permissions()
+    if(!roles.admin || !env.ADMIN_DISCORD_ID) return response(null,403)
+    const row=await env.DB.prepare('SELECT uid FROM creator_keys WHERE fingerprint=? AND revoked=0').bind(key).first()
+    if(!row || (!roles.owner && row.uid===env.ADMIN_DISCORD_ID)) return response(null,403)
+    const change=path==='/admin/suspend'
+      ? await env.DB.prepare('INSERT OR IGNORE INTO holds(fingerprint,owner_only) SELECT fingerprint,? FROM creator_keys WHERE fingerprint=? AND revoked=0').bind(+!!roles.owner,key).run()
+      : await env.DB.prepare('DELETE FROM holds WHERE fingerprint=? AND owner_only<=?').bind(key,+!!roles.owner).run()
+    if(!change.meta.changes) return error('This action is unavailable. Refresh the dashboard.')
+    return redirect(BASE+'/admin')
+  }
   if(path==='/admin/revoke') {
-    if(!admin) return response(null,403)
+    if(user.uid!==env.ADMIN_DISCORD_ID) return response(null,403)
     const key=form.get('key')
     if(!fingerprint.test(key) || form.get('confirm')!=='yes') return error('Confirm the fingerprint before revoking.')
     const change=await env.DB.prepare('UPDATE creator_keys SET revoked=1,uid=NULL,username=NULL,endorsed_until=0 WHERE fingerprint=? AND revoked=0').bind(key).run()
@@ -175,6 +257,7 @@ async function handle(req,env) {
     return redirect(BASE+'/account')
   }
   if(path!=='/register'||form.get('consent')!=='yes')return response(null,400)
+  if((await permissions()).blocked) return page('Registration suspended','<p>Registration is paused while you have the Blacklisted role.</p>',403)
   const fp=await verifyProof(form.get('proof'),user.uid,user.challenge)
   if(!fp)return error('The proof does not match this Discord session. Copy a fresh code and sign again in Unity.')
   const [added]=await env.DB.batch([
