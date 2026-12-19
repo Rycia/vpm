@@ -27,7 +27,25 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
     private static readonly bool Signed = /*SIGNED*/false;
     private static JObject Recipe;
     private static JObject Pins => (JObject)Recipe["pins"];
-    private static string SignatureStatus, KeyFingerprint;
+    private static string SignatureStatus, KeyFingerprint, SignatureDetails;
+    private static MessageType TrustLevel = MessageType.Warning;
+    private static bool RegistrySigned => Signed && (string)Recipe["signingMethod"] == "rycia";
+
+    private static async Task CheckTrust()
+    {
+        if (!RegistrySigned) return;
+        try
+        {
+            SignatureStatus = await CheckRegistration(KeyFingerprint) + "\n" + SignatureDetails;
+            TrustLevel = MessageType.Info;
+        }
+        catch
+        {
+            SignatureStatus = "Rycia Signed verification failed. Automatic installation is blocked.";
+            TrustLevel = MessageType.Error;
+            throw;
+        }
+    }
 
     private static bool ReadRecipe()
     {
@@ -37,11 +55,15 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             var data = JObject.Parse(@"__RECIPE__");
             if (Signed)
             {
-                var verified = VerifyEnvelope(data, out SignatureStatus);
+                var verified = VerifyEnvelope(data, out SignatureDetails);
                 if (verified["roots"] == null || verified["purpose"] != null) throw new InvalidDataException();
                 using (var sha = SHA256.Create())
                     KeyFingerprint = Hex(sha.ComputeHash(Convert.FromBase64String((string)data["modulus"])));
+                var method = (string)verified["signingMethod"];
+                if (method != "rycia" && method != "self") throw new InvalidDataException();
                 Recipe = verified;
+                SignatureStatus = (RegistrySigned ? "Rycia Signed - registry check pending." :
+                    "Self Signed - the creator's identity and revocation status are not verified by Rycia.") + "\n" + SignatureDetails;
             }
             else
             {
@@ -196,6 +218,8 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             using (var sha = SHA256.Create())
                 if (Hex(sha.ComputeHash(input)) != (string)Recipe["hash"]) throw new IOException("Content validation failed! Import a fresh copy.");
             EditorUtility.ClearProgressBar();
+            await CheckTrust();
+            await WaitForIdle();
             LoadInstalled();
             if (!Installed.ContainsKey("com.vrchat.base")) throw new IOException("Open a VRChat SDK project first.");
             var roots = Recipe["roots"].Values<string>().ToList();
@@ -236,6 +260,8 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
                     await WaitForIdle();
                     if (!Review(plan, true)) return;
                 }
+                await CheckTrust();
+                await WaitForIdle();
                 PauseMonitoring();
                 plan.Commit(roots);
             }
@@ -310,7 +336,7 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         var textWidth = width - 52f;
         var height = 88f + heading.CalcHeight(new GUIContent(Title), textWidth)
             + paragraph.CalcHeight(new GUIContent(question.message), textWidth);
-        if (question.rows != null || Stage == "paused") height += 68f;
+        if (question.rows != null || Stage == "paused") height += Signed ? 108f : 68f;
         if (question.choices != null) height += 50f * question.choices.Count;
         if (rows != null)
         {
@@ -333,12 +359,12 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
             scroll = EditorGUILayout.BeginScrollView(scroll, false, false);
             GUILayout.Label(Title, heading);
             if (question.rows != null || Stage == "paused")
-                EditorGUILayout.HelpBox(SignatureStatus, Signed ? MessageType.Info : MessageType.Warning);
+                EditorGUILayout.HelpBox(SignatureStatus, TrustLevel);
             if (Signed && question.rows != null && KeyFingerprint != null)
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button(new GUIContent("Check Discord identity", "Open the registry with this key fingerprint. No package data is sent.")))
+                    if (RegistrySigned && GUILayout.Button(new GUIContent("Check Discord identity", "Open the registry with this key fingerprint. No package data is sent.")))
                         Application.OpenURL("https://rycia-creators.ryciasoulblight.workers.dev/keys/" + KeyFingerprint);
                     if (GUILayout.Button("Copy key fingerprint")) EditorGUIUtility.systemCopyBuffer = KeyFingerprint;
                 }
@@ -468,9 +494,42 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
 internal static class RyciaPackageSigningPolicy
 {
 #endif
+    // Shared by the exporter and generated importers. Never use a registry URL from package data.
+    internal static async Task<string> CheckRegistration(string fingerprint)
+    {
+        string json;
+        try
+        {
+            using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+                { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 8192 })
+                json = await client.GetStringAsync("https://rycia-creators.ryciasoulblight.workers.dev/api/keys/" + fingerprint);
+        }
+        catch (Exception ex)
+        {
+            throw new IOException("Cannot reach Rycia's signing registry. Check your connection and retry.", ex);
+        }
+        return RegistrationLabel(JObject.Parse(json), fingerprint);
+    }
+
+    internal static string RegistrationLabel(JObject record, string fingerprint)
+    {
+        if ((string)record["fingerprint"] != fingerprint) throw new InvalidDataException("Signing key fingerprint mismatch.");
+        if ((string)record["status"] == "revoked")
+            throw new IOException("REVOKED KEY - Do not install or distribute this package. Request a new copy signed with a trusted key.");
+        if ((string)record["status"] != "linked")
+            throw new IOException("This signing key is not registered. The creator must register it through Installation > Rycia Signed > Link Discord.");
+        var username = (string)record["username"];
+        int seconds = (int)record["creatorSeconds"];
+        if (string.IsNullOrWhiteSpace(username) || username.Length > 64 || username.Any(char.IsControl) || seconds < 0 || seconds > 86400)
+            throw new InvalidDataException("Invalid signing registry response.");
+        return "Rycia Signed - @" + username + (seconds > 0 ? " - Verified Creator" : " - Registered key");
+    }
+
     internal static JObject VerifyEnvelope(JObject envelope, out string status)
     {
         var bytes = Convert.FromBase64String((string)envelope["manifest"]);
@@ -1166,6 +1225,7 @@ internal static class RyciaPackageSigningPolicy
         busy = true;
         try
         {
+            await CheckTrust();
             if (!CanSwitch()) throw new IOException("Finish or cancel the active Poiyomi download first.");
             var window = OfficialWindow();
             if (window) window.Close();
@@ -1180,6 +1240,8 @@ internal static class RyciaPackageSigningPolicy
                     await WaitForIdle();
                     if (!Review(plan, false)) return;
                 } while (await plan.FetchApproved());
+                await CheckTrust();
+                await WaitForIdle();
                 plan.Commit(new List<string> { Toon }, true);
             }
             Stage = "resolve";
@@ -1230,13 +1292,26 @@ internal static class RyciaPackageSigningPolicy
                         return;
                     }
                     if (expected[Pro] != null) VerifyProFiles();
-                    Import();
+                    ImportChecked();
                 }
                 catch (Exception e) { Error(e.Message); }
             }
             EditorApplication.update += Wait;
         }
         catch (Exception e) { busy = false; SessionState.EraseBool(Key); Error(e.Message); }
+    }
+
+    private static async void ImportChecked()
+    {
+        busy = true;
+        try
+        {
+            await CheckTrust();
+            await WaitForIdle();
+            Import();
+        }
+        catch (Exception ex) { Error(ex.Message); }
+        finally { busy = false; }
     }
 
     private static void Import()

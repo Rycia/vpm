@@ -24,7 +24,7 @@ function page(title,body,status=200) {
 const redirect = (url,token) => response(null,303,{'Location':url,...(token?{'Set-Cookie':token}:{})})
 const error = text => page('Couldn’t complete this step','<p>'+esc(text)+'</p><a href="/account">Return to your keys</a>',400)
 const login = () => page('Creator sign-in','<p>Use Discord to manage your signing keys. You can register without joining House of the Wolf.</p><a href="/login">Continue with Discord →</a>')
-const badge = row => row.endorsed_until > now() ? '<strong>Creator · House of the Wolf</strong><p>Rycia recognizes this account as a creator. Role checked within the past 24 hours. This does not certify package contents.</p>' : '<p>Discord identity linked. No current Creator endorsement.</p>'
+const badge = row => row.endorsed_until > now() ? '<strong>Verified Creator · House of the Wolf</strong><p>Rycia recognizes this account as a creator. Role checked within the past 24 hours. This does not certify package contents.</p>' : '<p>Discord account confirmed. You can use Rycia Signed without the Creator role.</p>'
 const link = fp => '<a href="/keys/'+fp+'"><code>'+fp+'</code></a>'
 async function discordLogin(req,env,url) {
   const state = read(req,'oauth')
@@ -105,13 +105,26 @@ async function handle(req,env) {
   const user=await env.DB.prepare('SELECT * FROM sessions WHERE sid=? AND expiry>?').bind(sid,now()).first()
   if(!user) return login()
   const csrf=await hash(enc.encode('rycia-form-v1:'+sid))
+  const admin=!!env.ADMIN_DISCORD_ID && user.uid===env.ADMIN_DISCORD_ID
+  const hidden='<input type="hidden" name="csrf" value="'+csrf+'">'
+  if(req.method==='GET' && path==='/admin') {
+    if(!admin) return response(null,403)
+    const after=url.searchParams.get('after') || ''
+    if(after && !fingerprint.test(after)) return error('Invalid page.')
+    const {results}=await env.DB.prepare('SELECT fingerprint,uid,username,endorsed_until FROM creator_keys WHERE revoked=0 AND fingerprint>? ORDER BY fingerprint LIMIT 26').bind(after).all()
+    const rows=results.slice(0,25).map(row=>'<hr><h2>@'+esc(row.username)+'</h2><p>Discord ID '+esc(row.uid)+'</p>'+link(row.fingerprint)+
+      '<details><summary>Revoke this key</summary><form method="post" action="/admin/revoke">'+hidden+
+      '<input type="hidden" name="key" value="'+row.fingerprint+'"><label><input type="checkbox" required name="confirm" value="yes"> Permanently block this fingerprint from Rycia Signed exports and installations.</label><button>Revoke permanently</button></form></details>').join('')
+    return page('Signing key administration','<a href="/account">My keys</a><p>Active keys in fingerprint order. Check the full fingerprint before revoking a key. This cannot be undone.</p>'+
+      (rows||'<p>No active keys on this page.</p>')+(results.length>25?'<hr><a href="/admin?after='+results[24].fingerprint+'">Next page →</a>':''))
+  }
   if(req.method==='GET' && path==='/account') {
-    const hidden='<input type="hidden" name="csrf" value="'+csrf+'">'
     const keys=await env.DB.prepare('SELECT fingerprint FROM creator_keys WHERE uid=? AND revoked=0').bind(user.uid).all()
     const list=keys.results.map(({fingerprint:fp})=>link(fp)+'<details><summary>Revoke this key</summary><form action="/revoke" method="post">'+hidden+'<input type="hidden" name="key" value="'+fp+'"><button>Revoke permanently</button></form></details>').join('')
     const account=page('Your signing keys','<h2>@'+esc(user.username)+'</h2><p>Discord ID '+user.uid+'</p>'+badge(user)+
+      (admin?'<p><a href="/admin">Manage all signing keys</a></p>':'')+
       '<p><a href="/login">Refresh your Discord role</a></p>'+(list?'<hr>'+list:'')+
-      '<hr><h2>Register a device</h2><p>1. Copy this one-time code into <b>Unity → Rycia → Package Exporter → Installation → Link Discord</b>. It expires 15 minutes after sign-in.</p><code>rycia1:'+user.uid+':'+user.challenge+'</code>'+
+      '<hr><h2>Register a device</h2><p>1. Copy this one-time code into <b>Unity → Rycia → Package Exporter → Installation → Rycia Signed → Link Discord</b>. It expires 15 minutes after sign-in.</p><code>rycia1:'+user.uid+':'+user.challenge+'</code>'+
       '<p>2. Choose <b>Copy signed proof</b> in Unity. Paste only your own proof below. Never share your private key, password or identity.json.</p>'+
       '<form method="post" action="/register">' + hidden + '<label>Signed proof<textarea name="proof" rows="4" maxlength="3000" required autocomplete="off"></textarea></label>'+
       '<label><input type="checkbox" required name="consent" value="yes"> Publish my Discord username, ID, key fingerprint and current Creator endorsement for anyone with the fingerprint.</label><button>Register my key</button></form>'+
@@ -146,6 +159,14 @@ async function handle(req,env) {
   if(path==='/logout') {
     await env.DB.prepare('DELETE FROM sessions WHERE sid=?').bind(sid).run()
     return redirect(HOME,cookie('session','',0))
+  }
+  if(path==='/admin/revoke') {
+    if(!admin) return response(null,403)
+    const key=form.get('key')
+    if(!fingerprint.test(key) || form.get('confirm')!=='yes') return error('Confirm the fingerprint before revoking.')
+    const change=await env.DB.prepare('UPDATE creator_keys SET revoked=1,uid=NULL,username=NULL,endorsed_until=0 WHERE fingerprint=? AND revoked=0').bind(key).run()
+    if(!change.meta.changes) return error('That key is no longer active.')
+    return page('Key revoked','<p>This fingerprint is permanently revoked.</p><code>'+key+'</code><p><a href="/admin">Manage all signing keys</a></p>')
   }
   if(path==='/revoke') {
     const key=form.get('key')

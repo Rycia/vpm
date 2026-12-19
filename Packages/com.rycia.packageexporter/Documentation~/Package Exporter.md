@@ -157,7 +157,9 @@ On Windows, newly exported installers temporarily pause Unity's Directory Monito
 Signing is recommended for shared packages. It is optional and off by default. Recipients need no keys, extra software or accounts for verification. Unsigned installers display a caution in the setup window.
 
 1. In **Installation**, turn on embedding. On Windows x64, choose **Install Sigstore Cosign with Unity Package Manager** and confirm **Install**. The exporter checks the official Cosign 3.1.6 download against a pinned SHA-256 and registers a local tools package under RyciaTools~. The integration is provided by Rycia. Cosign is a separate [Sigstore release](https://github.com/sigstore/cosign/releases/tag/v3.1.6). Keep its binary out of version control.
-2. Enable **Sign content and install plan**. On first signed export, the exporter creates a local RSA key. It stores the encrypted key outside the project under the Windows user's local application data in Rycia/PackageExporter/Keys. Windows protects the passphrase for that profile. Keep these files private. A different machine or Windows profile uses a different key.
+2. Enable **Sign content and install plan**. Choose a signing method. **Rycia Signed** is the default for new and existing signing configurations. Register your key through Discord before exporting, following the steps below. **Self Signed** creates a separate local key and shows recipients a warning. It skips the registry and has no registry revocation protection.
+
+   The exporter creates your RSA key locally during registration or the first self-signed export. It stores the encrypted key outside the project under the Windows user's local application data in Rycia/PackageExporter/Keys. Windows protects the passphrase for that profile. Keep these files private. A different machine or Windows profile uses a different key.
 3. Optionally sign into the VRChat SDK, including through Easy Login. Choose **Verify and use** next to the active display name. The exporter records the selected account ID in this project's settings and checks the active SDK session again at export. If you switch accounts, reselect the desired account or use device-only signing. Recipients see the display name. VRChat does not certify the key or the creator's identity. No login credentials are exported.
 4. Export while connected. Review your chosen listings first. The exporter records exact download URLs, versions and SHA-256 hashes for required direct and indirect downloads. When a publisher omits a hash, the exporter downloads the ZIP to calculate it. Cosign signs the plan and the packed content hash locally without posting them to a public transparency log.
 
@@ -167,15 +169,15 @@ Signed setups keep compatible installed versions. New downloads must match the s
 
 ### Link a signing key to Discord
 
-1. In **Installation**, enable embedded installation and signing. Choose the same signing profile you will use when exporting.
+1. In **Installation**, enable embedded installation and signing. Select **Rycia Signed** and the signing profile you will use when exporting.
 2. Open [Creator signing](https://vpm.rycia-soulblight.net/creators/), select **Get my signing key**, and sign in with Discord. Copy the one-time code within 15 minutes.
 3. In **Link Discord**, paste the code and choose **Copy signed proof**. Return to **My keys**, paste the proof and confirm publication. Your private key stays on your device.
 
-Return to **Installation** to see your linked Discord username. The exporter checks the public fingerprint of the selected signing key when the signing panel opens. Choose **Refresh** to check again. Windows device keys and VRChat signing profiles have separate registrations. Signing still works offline, but checking a link requires a connection.
+Return to **Installation** to see your linked Discord username. The exporter checks the public fingerprint of the selected signing key when the signing panel opens. Choose **Refresh** to check again. Windows device keys and VRChat signing profiles have separate registrations. Rycia Signed checks the public key fingerprint online at export and during installation. If the registry is unavailable, retry when connected. The creator signs locally. Rycia operates the registry and does not personally sign the package.
 
-Anyone with the full fingerprint can look up your Discord username and ID. Only the Creator role in House of the Wolf adds a **Creator** badge. The badge expires 24 hours after the role check. Your username stays linked. Sign in again through **My keys** to refresh the role or permanently revoke a key.
+Anyone with the full fingerprint can look up your Discord username and ID. Anyone with Discord can register. Only the Creator role in House of the Wolf adds a **Verified Creator** badge. The badge expires 24 hours after the role check. Your username stays linked. Sign in again through **My keys** to refresh the role or permanently revoke a key.
 
-Recipients can select **Check Discord identity** in the importer and compare the full fingerprint. This check is optional. A revoked key is a reason to stop. A matching identity alone cannot guarantee a safe package. Always get the file directly from a trusted creator.
+Recipients can select **Check Discord identity** to inspect the automatic lookup. The key owner or registry administrator can permanently revoke a fingerprint. Revocation blocks Rycia Signed exports and installation through new Rycia Signed importers using that key. Earlier importer versions and completed installations are unaffected. A matching identity alone cannot guarantee a safe package. Always get the file directly from a trusted creator.
 
 ### Versions and optional packages
 

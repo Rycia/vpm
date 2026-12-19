@@ -123,7 +123,7 @@ namespace Rycia.PackageExporter
         // Keep content opaque until missing packages have compiled. A .cs file inside the
         // content could otherwise break compilation of the very script that installs them.
         public static string Wrap(string content, string target, DependencyReport report, Evaluation evaluation,
-            PackageConfiguration config, SigningAccount account)
+            PackageConfiguration config, SigningAccount account, string registeredKey = null)
         {
             var recipe = Recipe(report);
             var script = Guid.NewGuid().ToString("N");
@@ -138,6 +138,9 @@ namespace Rycia.PackageExporter
             recipe["assets"] = assets;
             if (config.signInstaller)
             {
+                if (!config.selfSigned && (registeredKey == null || registeredKey != PackageSigning.Fingerprint(config.signingAccount)))
+                    throw new IOException("Rycia Signed requires a verified key. Open Installation > Link Discord and register the selected signing key.");
+                recipe["signingMethod"] = config.selfSigned ? "self" : "rycia";
                 SignedDownloads.Pin(recipe);
                 if (!string.IsNullOrEmpty(config.signingAccount))
                 {
@@ -145,7 +148,15 @@ namespace Rycia.PackageExporter
                     account.Check(config.signingAccount);
                     recipe["creator"] = account.Name;
                 }
-                recipe = PackageSigning.Sign(recipe, config.signingAccount);
+                // Self Signed never reuses a registered or revoked device key.
+                recipe = PackageSigning.Sign(recipe, config.selfSigned ? "self:" + config.signingAccount : config.signingAccount);
+                if (!config.selfSigned)
+                {
+                    using (var sha = System.Security.Cryptography.SHA256.Create())
+                        if (BitConverter.ToString(sha.ComputeHash(Convert.FromBase64String((string)recipe["modulus"])))
+                            .Replace("-", "").ToLowerInvariant() != registeredKey)
+                            throw new IOException("The signing key changed during export. Check the selected profile and retry.");
+                }
             }
             var template = DependencyResolver.PhysicalPath(Template);
             if (!File.Exists(template))

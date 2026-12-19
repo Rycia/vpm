@@ -28,11 +28,12 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
       first:()=>q.get(...values),all:()=>({results:q.all(...values)}),run:()=>({meta:q.run(...values)})
     }}}),batch:rows=>rows.map(row=>row.run())
   }}
-  let roles=['809675050390781952']
+  let roles=[], account=id
+  env.ADMIN_DISCORD_ID='987654321012345678'
   t.mock.method(globalThis,'fetch',async (url,opts)=>{
     assert.equal(opts.redirect,'manual')
     if(url.endsWith('/oauth2/token'))return Response.json({access_token:'mock'})
-    if(url.endsWith('/@me'))return Response.json({id,username:'test_user'})
+    if(url.endsWith('/@me'))return Response.json({id:account,username:'test_user'})
     assert.ok(url.endsWith('/@me/guilds/809674432901152779/member'))
     return Response.json({roles})
   })
@@ -73,7 +74,13 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   assert.equal((await post('/register',data,'null')).status,303)
   assert.equal((await post('/register',data)).status,400)
   const lookup=async()=> (await get('/keys/'+fp)).text()
-  assert.match(await lookup(),/Creator · House of the Wolf/)
+  assert.equal((await identity()).creatorSeconds,0)
+  assert.equal((await identity()).status,'linked')
+  assert.equal((await get('/admin')).status,403)
+  roles=['809675050390781952']
+  await login()
+  assert.match(await lookup(),/Verified Creator · House of the Wolf/)
+  assert.equal((await post('/admin/revoke',{key:fp,confirm:'yes'})).status,403)
   const linked=await identity()
   assert.equal(linked.status,'linked')
   assert.equal(linked.username,'test_user')
@@ -90,5 +97,14 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   assert.deepEqual(await identity(),{fingerprint:fp,status:'revoked'})
   assert.doesNotMatch(await lookup(),/test_user/)
   assert.equal((await post('/register',{proof:proof(await login()),consent:'yes'})).status,400)
+  const other='a'.repeat(64)
+  db.prepare('INSERT INTO creator_keys(fingerprint,uid,username,endorsed_until) VALUES(?,?,?,0)').run(other,id,'member')
+  account=env.ADMIN_DISCORD_ID
+  await login()
+  assert.match(await (await get('/admin')).text(),/member/)
+  assert.equal((await post('/admin/revoke',{key:other})).status,400)
+  assert.equal((await post('/admin/revoke',{key:other,confirm:'yes',csrf:'invalid'})).status,403)
+  assert.equal((await post('/admin/revoke',{key:other,confirm:'yes'})).status,200)
+  assert.equal((await (await get('/api/keys/'+other)).json()).status,'revoked')
   db.close()
 })

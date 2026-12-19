@@ -26,7 +26,7 @@ namespace Rycia.PackageExporter
             return new FilenamePreview { directory = directory, filename = name };
         }
         public static string Export(PackageConfiguration config, Evaluation evaluation, string bulkDirectory = null, bool allowWarnings = false,
-            Action<string, float> progress = null, string replacePath = null, ExportReviewSession review = null, SigningAccount account = null)
+            Action<string, float> progress = null, string replacePath = null, ExportReviewSession review = null, SigningAccount account = null, string registeredKey = null)
         {
             if (replacePath != null && bulkDirectory != null) throw new ArgumentException("Re-export only supports one destination.");
             if (evaluation.layout.prefabCopies.Values.Any(yaml => yaml == null))
@@ -102,7 +102,7 @@ namespace Rycia.PackageExporter
                 var verified = PackageArchive.Prepare(temporary, paths, out var removed, evaluation.layout);
                 if (removed > 0) Debug.LogWarning(Prefix + "Removed " + removed + " unexpected Unity archive entries; only the resolved asset set will be published.");
                 progress?.Invoke("Saving " + preview.filename, .8f);
-                if (setup != null) verified = CommissionSetup.Wrap(verified, temporary + ".setup", setup, evaluation, config, account);
+                if (setup != null) verified = CommissionSetup.Wrap(verified, temporary + ".setup", setup, evaluation, config, account, registeredKey);
                 report?.Write(staging, verified);
                 if (replacePath == null) PublishSet(verified, staging, preview.FullPath, report);
                 else ReplaceSet(verified, staging, preview.FullPath, report);
@@ -382,6 +382,7 @@ namespace Rycia.PackageExporter
                 foreach (var config in list)
                 {
                     var name = config.filename;
+                    bool checkingKey = false;
                     try
                     {
                         name = Path.GetFileName(replacePath) ?? PackageFilename.Resolve(config, DateTime.Now).filename ?? name;
@@ -394,10 +395,23 @@ namespace Rycia.PackageExporter
                                 throw new IOException("Signing settings changed during account verification. Export again.");
                             resolver.Invalidate();
                         }
+                        string registeredKey = null;
+                        if (config.embedInstaller && config.signInstaller && !config.selfSigned)
+                        {
+                            checkingKey = true;
+                            registeredKey = PackageSigning.Fingerprint(config.signingAccount);
+                            if (registeredKey == null) throw new IOException("Rycia Signed requires a registered key. Open Installation > Link Discord to get started.");
+                            if (!Application.isBatchMode) EditorUtility.DisplayProgressBar("Rycia's Package Exporter", "Checking signing key registration…", 0);
+                            await RyciaPackageSigningPolicy.CheckRegistration(registeredKey);
+                            checkingKey = false;
+                            if (!config.embedInstaller || !config.signInstaller || config.selfSigned ||
+                                registeredKey != PackageSigning.Fingerprint(config.signingAccount))
+                                throw new IOException("Signing settings changed during verification. Export again.");
+                        }
                         var evaluation = RuleEvaluator.Evaluate(config, resolver, stageRepack: true);
                         EditorUtility.ClearProgressBar();
                         var index = succeeded + failed;
-                        Export(config, evaluation, bulkDirectory, replacePath: replacePath, review: review, account: account, progress: (message, fraction) =>
+                        Export(config, evaluation, bulkDirectory, replacePath: replacePath, review: review, account: account, registeredKey: registeredKey, progress: (message, fraction) =>
                         {
                             if (!Application.isBatchMode)
                                 EditorUtility.DisplayProgressBar("Rycia's Package Exporter • " + (index + 1) + " of " + list.Length,
@@ -405,7 +419,7 @@ namespace Rycia.PackageExporter
                         });
                         succeeded++;
                     }
-                    catch (OperationCanceledException e) { failed++; Debug.LogWarning(Prefix + config.filename + ": " + e.Message); break; }
+                    catch (OperationCanceledException e) when (!checkingKey) { failed++; Debug.LogWarning(Prefix + config.filename + ": " + e.Message); break; }
                     catch (Exception e)
                     {
                         failed++;
@@ -413,7 +427,7 @@ namespace Rycia.PackageExporter
                         Debug.LogError(Prefix + "\"" + name + "\": " + e);
                         if (!Application.isBatchMode)
                             EditorUtility.DisplayDialog("Package export failed", "\"" + name +
-                                "\" failed to export.\n\nPlease check the Console for more information.", "OK");
+                                "\" failed to export.\n\n" + (checkingKey ? e.Message : "Please check the Console for more information."), "OK");
                     }
                 }
             }

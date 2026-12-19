@@ -17,7 +17,7 @@ namespace Rycia.PackageExporter
                 "Writes an additional automatically-generated .txt file containing important information for the user to read next to the package's export location, including dependencies, reposities, export time, SHA256, and other information."), config.exportDependencies, EditorStyles.boldLabel);
             if (save != config.exportDependencies) Change(() => config.exportDependencies = save, false);
             var embed = config.embedInstaller;
-            if (GUILayout.Button("Installation Settings   •   " + (!embed ? "Off" : config.signInstaller ? "Signing Enabled" : "Unsigned")))
+            if (GUILayout.Button("Installation Settings   •   " + (!embed ? "Off" : config.signInstaller ? (config.selfSigned ? "Self Signed" : "Rycia Signed") : "Unsigned")))
                 Change(() => config.view = 3, false);
             if (display?.evaluation == null) return;
             var filename = display.preview?.error == null ? display.preview?.filename : null;

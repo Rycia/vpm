@@ -7,6 +7,7 @@ export class CreatorRegistry {
     sql.exec(schema)
     this.env = {
       DISCORD_CLIENT_SECRET: env.DISCORD_CLIENT_SECRET,
+      ADMIN_DISCORD_ID: env.ADMIN_DISCORD_ID,
       DB: {
         prepare: statement => ({
           bind(...args) {

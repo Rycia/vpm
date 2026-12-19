@@ -33,6 +33,8 @@ namespace Rycia.PackageExporter
         public bool showRemoveEditorOnly, removeEditorOnly;
         public bool embedInstaller;
         public bool signInstaller;
+        // False is the default for new configurations and older serialized settings.
+        public bool selfSigned;
         public string signingAccount = "";
         public bool exportDependencies;
         public bool poiyomiProOnly;
