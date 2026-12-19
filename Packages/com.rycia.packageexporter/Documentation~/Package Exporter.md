@@ -142,7 +142,11 @@ The guide includes a SHA-256 checksum of the finished .unitypackage, including s
 
 ## Preview the importer
 
-Choose **Installation > Preview Importer** for a package. You can preview with embedding off. The window uses the current filename, evaluated files, rewritten paths and selected dependencies. Use the tabs to try optional packages, manual instructions and Poiyomi choices when available. Close and reopen to pick up configuration changes.
+Choose **Installation > Preview Importer** for a package. You can preview with embedding off. The window uses the current filename, evaluated files, rewritten paths and selected dependencies. Follow the prompts as if the recipient had a fresh VCC project with the base SDK. Use **Restart preview** to reset choices or **Jump to review** to inspect the package list immediately. Close and reopen to pick up configuration changes.
+
+1. Choose optional dependencies, read any manual instructions and select a Poiyomi edition when offered. Pro-only packages skip the edition choice.
+2. Confirm the package list and simulate a successful installation. The Pro walkthrough simulates the official manager, download and verification. You can switch to Toon when the package allows it.
+3. Review the destination file list if enabled, then choose whether to remove setup. With either Poiyomi edition, the preview shows the same shader reminder as the real importer. Opening the manager in preview only describes what would happen.
 
 Preview changes stay in the window. It cannot export, sign, download or install packages. For Rycia Signed it sends the existing public key fingerprint to the registry to show the creator. A checksum is only available after export. The preview uses local versions and manifests. The actual download list depends on the recipient’s installed packages and the versions available at installation.
 

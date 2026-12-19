@@ -341,7 +341,7 @@ namespace Rycia.PackageExporter
             using (new EditorGUI.DisabledScope(dirty || namesDirty || display?.evaluation == null || display.stale))
             {
                 if (GUILayout.Button(new GUIContent("Preview Importer",
-                    "Preview the current package and dependencies. No export, installation or signing. Rycia Signed checks the public fingerprint online."), GUILayout.Height(26)))
+                    "Walk through installation in a simulated fresh VCC project, including Poiyomi when selected. No export, installation or signing. Rycia Signed checks the public fingerprint online."), GUILayout.Height(26)))
                 {
                     try
                     {
