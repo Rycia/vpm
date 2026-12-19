@@ -27,7 +27,7 @@ function page(title,body,status=200) {
 }
 const redirect = (url,token) => response(null,303,{'Location':url,...(token?{'Set-Cookie':token}:{})})
 const error = text => page('Couldn’t complete this step','<p>'+esc(text)+'</p><a href="/account">Return to your keys</a>',400)
-const login = () => page('Creator sign-in','<p>Use Discord to manage your signing keys. You can register without joining House of the Wolf.</p><a href="/login">Continue with Discord →</a>')
+const login = staff => page('Creator sign-in','<p>Use Discord to manage your signing keys. You can register without joining House of the Wolf.</p><a href="/login'+(staff?'?dashboard=1':'')+'">Continue with Discord →</a>')
 const badge = row => row.endorsed_until > now() ? '<strong>Verified Creator · House of the Wolf</strong><p>Rycia recognizes this account as a creator. Role checked within the past 24 hours. This does not certify package contents.</p>' : '<p>Discord account confirmed. You can use Rycia Signed without the Creator role.</p>'
 const link = fp => '<a href="/keys/'+fp+'"><code>'+fp+'</code></a>'
 // Check current membership even when the key holder is signed out.
@@ -50,7 +50,7 @@ async function access(env,uid) {
 
 async function discordLogin(req,env,url) {
   const state = read(req,'oauth')
-  if (!state || !fingerprint.test(state) || state !== url.searchParams.get('state') || !url.searchParams.get('code')) return error('Sign-in expired or was cancelled. Start again.')
+  if (!state || !/^(?:staff-)?[a-f0-9]{64}$/.test(state) || state !== url.searchParams.get('state') || !url.searchParams.get('code')) return error('Sign-in expired or was cancelled. Start again.')
   // Never forward the OAuth secret or bearer token to a redirect target.
   // Manual mode returns redirects as non-OK responses on this Workers runtime.
   const result = await fetch(API+'/oauth2/token',{method:'POST',redirect:'manual',body:new URLSearchParams({
@@ -74,7 +74,7 @@ async function discordLogin(req,env,url) {
     q('INSERT INTO sessions (sid,uid,username,challenge,expiry,endorsed_until) VALUES (?,?,?,?,?,?)',await hash(enc.encode(token)),id,username,challenge,expiry,until),
     q('UPDATE creator_keys SET username=?, endorsed_until=? WHERE uid=? AND revoked=0',username,until,id)
   ])
-  const r=redirect(BASE+'/account',cookie('session',token,900))
+  const r=redirect(BASE+(state.startsWith('staff-')?'/admin':'/account'),cookie('session',token,900))
   r.headers.append('Set-Cookie',cookie('oauth','',0))
   return r
 }
@@ -129,15 +129,15 @@ async function handle(req,env) {
   }
   if(!env.DISCORD_CLIENT_SECRET) return page('Discord sign-in is being set up','<p>Registration is temporarily unavailable. You can already generate and use a local key in the exporter.</p>',503)
   if(req.method==='GET' && path==='/login') {
-    const state=nonce()
+    const state=(url.searchParams.get('dashboard')==='1'?'staff-':'')+nonce()
     return redirect('https://discord.com/oauth2/authorize?'+new URLSearchParams({client_id:APP,response_type:'code',redirect_uri:BASE+'/callback',scope:'identify guilds.members.read',state}),cookie('oauth',state,300))
   }
   if(req.method==='GET' && path==='/callback') return discordLogin(req,env,url)
   const token=read(req,'session')
-  if(!token || !fingerprint.test(token)) return login()
+  if(!token || !fingerprint.test(token)) return login(path==='/admin')
   const sid=await hash(enc.encode(token))
   const user=await env.DB.prepare('SELECT * FROM sessions WHERE sid=? AND expiry>?').bind(sid,now()).first()
-  if(!user) return login()
+  if(!user) return login(path==='/admin')
   const csrf=await hash(enc.encode('rycia-form-v1:'+sid))
   const permissions=()=>access(env,user.uid)
   const hidden='<input type="hidden" name="csrf" value="'+csrf+'">'
@@ -155,7 +155,7 @@ async function handle(req,env) {
     } catch { return '<p>Could not confirm the Discord bot and roles. Check bot membership and the Worker secret.</p>' }
   }
   const dashboard=async (roles,uid='')=>{
-    if(!roles.support) return response(null,403)
+    if(!roles.support) return page('Dashboard access required','<p>This Discord account does not currently have dashboard access. Check your account and House of the Wolf roles.</p><p><a href="/login?dashboard=1">Sign in again</a> · <a href="/account">My keys</a></p>',403)
     const after=url.searchParams.get('after') || ''
     if(after && !fingerprint.test(after)) return error('Invalid page.')
     const title=roles.owner?'Owner':roles.admin?'Admin':'Support'
@@ -185,14 +185,15 @@ async function handle(req,env) {
     if(!roles.owner && !roles.creator) user.endorsed_until=0
     const keys=await env.DB.prepare('SELECT fingerprint FROM creator_keys WHERE uid=? AND revoked=0').bind(user.uid).all()
     const list=keys.results.map(({fingerprint:fp})=>link(fp)+'<details><summary>Revoke this key</summary><form action="/revoke" method="post">'+hidden+'<input type="hidden" name="key" value="'+fp+'"><button>Revoke permanently</button></form></details>').join('')
+    const dashboardButton=roles.support?'<hr><form action="/admin" method="get"><button type="submit">Admin Dashboard</button></form>':''
     const account=page('Your signing keys','<h2>@'+esc(user.username)+'</h2><p>Discord ID '+user.uid+'</p>'+(roles.blocked?'<p>Your signing keys are suspended while you have the Blacklisted role. Registration is paused.</p>':badge(user))+
-      (roles.support?'<p><a href="/admin">'+(roles.owner?'Manage all signing keys':roles.admin?'Admin dashboard':'Support dashboard')+'</a></p>':'')+
+      (roles.support?'<p><a href="/admin">'+(roles.owner?'Owner dashboard · Manage all signing keys':roles.admin?'Admin dashboard':'Support dashboard')+'</a></p>':'')+
       '<p><a href="/login">Refresh your Discord role</a></p>'+(list?'<hr>'+list:'')+
       (roles.blocked?'':'<hr><h2>Register a device</h2><p>1. Copy this one-time code into <b>Unity → Rycia → Package Exporter → Installation → Rycia Signed → Link Discord</b>. It expires 15 minutes after sign-in.</p><code>rycia1:'+user.uid+':'+user.challenge+'</code>'+
       '<p>2. Choose <b>Copy signed proof</b> in Unity. Paste only your own proof below. Never share your private key, password or identity.json.</p>'+
       '<form method="post" action="/register">' + hidden + '<label>Signed proof<textarea name="proof" rows="4" maxlength="3000" required autocomplete="off"></textarea></label>'+
       '<label><input type="checkbox" required name="consent" value="yes"> Publish my Discord username, ID, key fingerprint and current Creator endorsement for anyone with the fingerprint.</label><button>Register my key</button></form>')+
-      '<small>Sign in again to refresh your role. Endorsement expires in 24 hours. Revocation removes your public identity and permanently marks the key revoked. Discord access tokens are discarded after sign-in.</small><form method="post" action="/logout">' + hidden + '<button>Sign out</button></form>')
+      '<small>Sign in again to refresh your role. Endorsement expires in 24 hours. Revocation removes your public identity and permanently marks the key revoked. Discord access tokens are discarded after sign-in.</small><form method="post" action="/logout">' + hidden + '<button>Sign out</button></form>'+dashboardButton)
     // no-referrer can turn the Origin of a same-origin form POST into "null".
     account.headers.set('Referrer-Policy','same-origin')
     return account

@@ -54,13 +54,14 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
     const body=new URLSearchParams({csrf,...form})
     return worker.fetch(new Request(base+path,{method:'POST',headers:{origin,cookie,'Sec-Fetch-Site':site},body}),env)
   }
-  async function login(){
-    const start=await get('/login')
+  async function login(staff=false){
+    const start=await get(staff?'/login?dashboard=1':'/login')
     const state=new URL(start.headers.get('Location')).searchParams.get('state')
     cookie=start.headers.get('Set-Cookie').split(';')[0]
     assert.equal((await get('/callback?code=mock&state=bad')).status,400)
     const done=await get('/callback?code=mock&state='+state)
     assert.equal(done.status,303)
+    assert.equal(done.headers.get('Location'),base+(staff?'/admin':'/account'))
     cookie=done.headers.get('Set-Cookie').split(';')[0]
     const account=await get('/account')
     assert.equal(account.headers.get('Referrer-Policy'),'same-origin')
@@ -68,7 +69,10 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
     csrf=html.match(/name="csrf" value="([a-f0-9]{64})"/)[1]
     return html.match(/rycia1:\d+:([a-f0-9]{64})/)[1]
   }
+  assert.match(await (await get('/admin')).text(),/login\?dashboard=1/)
   const code=await login()
+  const button=async()=> (await (await get('/account')).text()).includes('>Admin Dashboard</button>')
+  assert.equal(await button(),false)
   const identity=async()=>{
     const result=await get('/api/keys/'+fp)
     assert.equal(result.headers.get('cache-control'),'no-store')
@@ -116,12 +120,14 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   db.prepare('INSERT INTO creator_keys(fingerprint,uid,username,endorsed_until) VALUES(?,?,?,0)').run(rootKey,env.ADMIN_DISCORD_ID,'owner')
   const black='1583727728862171176', admin='809675160633868318', support='1536667481878302800'
   roles=[black,admin,support]
+  assert.equal(await button(),false)
   assert.deepEqual(await read(other),{fingerprint:other,status:'revoked',suspended:true})
   assert.deepEqual(await read(fp),{fingerprint:fp,status:'revoked'})
   assert.equal((await get('/admin')).status,403)
   assert.equal((await post('/register',data)).status,403)
   assert.doesNotMatch(await (await get('/account')).text(),/Register a device/)
   roles=[support]
+  assert.equal(await button(),true)
   assert.equal((await read(other)).status,'linked')
   assert.doesNotMatch(await (await get('/admin')).text(),/member|owner/)
   const found=await (await post('/admin/find',{uid:id})).text()
@@ -135,6 +141,7 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   assert.equal((await read(third)).suspended,true)
   assert.equal((await post('/admin/restore',{...action,key:third})).status,303)
   assert.equal((await read(third)).status,'linked')
+  assert.equal(await button(),true)
   assert.match(await (await get('/admin')).text(),/Suspend key/)
   assert.equal((await post('/admin/revoke',action)).status,403)
   assert.equal((await post('/admin/suspend',{...action,key:rootKey})).status,403)
@@ -158,7 +165,8 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   assert.equal((await post('/admin/restore',action)).status,400)
   account=env.ADMIN_DISCORD_ID
   roles=[black]
-  await login()
+  await login(true)
+  assert.equal(await button(),true)
   const ownerPanel=await (await get('/admin')).text()
   assert.match(ownerPanel,/test_user/)
   assert.match(ownerPanel,/All four roles found/)

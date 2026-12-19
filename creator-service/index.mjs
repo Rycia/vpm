@@ -8,7 +8,7 @@ export class CreatorRegistry {
     this.env = {
       DISCORD_CLIENT_SECRET: env.DISCORD_CLIENT_SECRET,
       DISCORD_BOT_TOKEN: env.DISCORD_BOT_TOKEN,
-      ADMIN_DISCORD_ID: env.ADMIN_DISCORD_ID,
+      ADMIN_DISCORD_ID: env.ADMIN_DISCORD_ID?.trim(),
       DB: {
         prepare: statement => ({
           bind(...args) {
