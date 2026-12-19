@@ -14,22 +14,29 @@ namespace Rycia.PackageExporter
     {
         // Read the effective hierarchy, including inactive objects. Raw variant YAML and
         // AssetDatabase dependencies also include the base and the data it overrides.
-        internal static DependencyInfo RepackedPrefab(string path, ExportLayout layout, string stagedYaml, HashSet<Transform> removed = null)
+        internal static DependencyInfo EditedPrefab(string path, ExportLayout layout, string stagedYaml, HashSet<Transform> removed, bool flatten)
         {
+            var rule = flatten ? "Force Repack" : "Remove EditorOnly";
             var info = new DependencyInfo();
             var paths = new HashSet<string>();
             var source = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (!source) layout.errors.Add("\"Force Repack\" could not repack " + path);
+            if (!source) layout.errors.Add(rule + " could not load " + path);
             else
             {
                 foreach (var transform in source.GetComponentsInChildren<Transform>(true))
                 {
                     if (removed != null && removed.Contains(transform)) continue;
+                    // Native prefab links are dependencies even when no component refers to the source.
+                    if (!flatten)
+                    {
+                        var parent = PrefabUtility.GetCorrespondingObjectFromSource(transform.gameObject);
+                        if (parent) Add(paths, AssetDatabase.GetAssetPath(parent), path);
+                    }
                     foreach (var component in transform.GetComponents<Component>())
                     {
                         if (component == null)
                         {
-                            layout.errors.Add("\"Force Repack\" could not preserve a missing script on " + transform.name + " in \"" + path + "\" Prefabs cannot save with missing scripts. Remove the missing script reference and try again.");
+                            layout.errors.Add(rule + " could not preserve a missing script on " + transform.name + " in \"" + path + "\" Prefabs cannot save with missing scripts. Remove the missing script reference and try again.");
                             continue;
                         }
                         InspectObject(component, path, paths, info, unpacked: true);
@@ -37,13 +44,13 @@ namespace Rycia.PackageExporter
                 }
             }
             // Unity can serialize references (including managed fields and inherited overrides)
-            // that were not exposed by the component iterator. Only scan the unpacked copy.
-            if (stagedYaml != null) InspectRepackedReferences(path, stagedYaml, paths, info);
+            // that were not exposed by the component iterator. Only scan the edited copy.
+            if (stagedYaml != null) InspectRepackedReferences(path, stagedYaml, paths, info, rule);
             info.paths.AddRange(paths.OrderBy(p => p, StringComparer.Ordinal));
             return info;
         }
 
-        internal static void InspectRepackedReferences(string path, string yaml, HashSet<string> paths, DependencyInfo info)
+        internal static void InspectRepackedReferences(string path, string yaml, HashSet<string> paths, DependencyInfo info, string rule = "Force Repack")
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (Match match in Regex.Matches(yaml, @"\bguid:\s*([0-9a-fA-F]{32})\b"))
@@ -55,8 +62,8 @@ namespace Rycia.PackageExporter
                 if (paths.Count > count)
                 {
                     var child = AssetDatabase.GUIDToAssetPath(guid);
-                    info.reasons[child] = "Serialized in the unpacked prefab";
-                    info.warnings.Add("\"Force Repack\" found an additional reference in \"" + path + "\"\n" + child);
+                    info.reasons[child] = "Serialized in the edited prefab";
+                    info.warnings.Add(rule + " found an additional reference in \"" + path + "\"\n" + child);
                 }
             }
         }
@@ -69,7 +76,7 @@ namespace Rycia.PackageExporter
             "Other rules still include files they select. Child variants stay linked when their parent is also selected for repacking.";
 
         public const string EditorOnlyHint = "Drop a prefab (Assets/Avatar.prefab) or folder (Assets/Avatars) to match included prefabs recursively. " +
-            "Remove children tagged EditorOnly and their entire subtrees, even when inactive. Changed copies are repacked as standalone prefabs. " +
+            "Remove children tagged EditorOnly and their entire subtrees, even when inactive. Variant and nested prefab links stay intact unless Force Repack applies. " +
             "A tagged root blocks export. Source files and assets selected by other rules are unchanged.";
 
         public static HashSet<Transform> EditorOnlyObjects(string path, ExportLayout layout)
@@ -127,35 +134,46 @@ namespace Rycia.PackageExporter
             return paths.Distinct().ToArray();
         }
 
-        public static string Build(string path, HashSet<Transform> removed = null)
+        public static string Build(string path, HashSet<Transform> removed, bool flatten)
         {
             var original = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (!original) throw new IOException("\"Force Repack\" cannot open " + path);
-            var scene = EditorSceneManager.NewPreviewScene();
+            var rule = flatten ? "Force Repack" : "Remove EditorOnly";
+            if (!original) throw new IOException(rule + " cannot open " + path);
+            var scene = flatten ? EditorSceneManager.NewPreviewScene() : default;
+            GameObject instance = null;
             string folder = null, temp = null;
             try
             {
-                var instance = (GameObject)PrefabUtility.InstantiatePrefab(original, scene);
-                if (!instance) throw new IOException("Could not instantiate " + path);
-                PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-                instance.name = original.name;
-                if (removed != null)
-                {
-                    // Remove only the top of each tagged subtree in the unpacked preview instance.
-                    foreach (var child in instance.GetComponentsInChildren<Transform>(true))
-                        if (child && child != instance.transform && child.CompareTag("EditorOnly"))
-                            Object.DestroyImmediate(child.gameObject);
-                }
                 var id = AssetDatabase.CreateFolder("Assets", "__RyciaRepack_" + Guid.NewGuid().ToString("N"));
                 folder = AssetDatabase.GUIDToAssetPath(id);
                 if (string.IsNullOrEmpty(folder) || !folder.StartsWith("Assets/__RyciaRepack_", StringComparison.Ordinal))
                     throw new IOException("Could not create temporary prefab staging folder.");
                 temp = folder + "/" + Path.GetFileName(path);
+                if (flatten)
+                {
+                    instance = (GameObject)PrefabUtility.InstantiatePrefab(original, scene);
+                    if (!instance) throw new IOException("Could not instantiate " + path);
+                    PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                    instance.name = original.name;
+                }
+                else
+                {
+                    // Edit an exact copy in isolation. Unity records inherited deletions as
+                    // removal overrides and keeps the variant and nested instance IDs.
+                    File.Copy(path, temp);
+                    AssetDatabase.ImportAsset(temp, ImportAssetOptions.ForceSynchronousImport);
+                    instance = PrefabUtility.LoadPrefabContents(temp);
+                }
+                if (removed != null)
+                    foreach (var child in instance.GetComponentsInChildren<Transform>(true))
+                        if (child && child != instance.transform && child.CompareTag("EditorOnly"))
+                            Object.DestroyImmediate(child.gameObject);
                 var saved = PrefabUtility.SaveAsPrefabAsset(instance, temp, out var success);
-                if (!success || !saved || PrefabUtility.GetPrefabAssetType(saved) != PrefabAssetType.Regular)
-                    throw new IOException("Unity did not produce a standalone prefab.");
+                var expected = flatten ? PrefabAssetType.Regular : PrefabUtility.GetPrefabAssetType(original);
+                if (!success || !saved || PrefabUtility.GetPrefabAssetType(saved) != expected)
+                    throw new IOException("Unity did not preserve the expected prefab type.");
                 var yaml = File.ReadAllText(temp);
-                if (!yaml.StartsWith("%YAML", StringComparison.Ordinal) || Regex.IsMatch(yaml, @"(?m)^--- !u!1001 "))
+                if (!yaml.StartsWith("%YAML", StringComparison.Ordinal) || flatten && Regex.IsMatch(yaml, @"(?m)^--- !u!1001 "))
                     throw new IOException("Use Force Text serialization and make sure all nested prefabs can be unpacked.");
 
                 // Keep the original GUID in asset.meta. Restore local IDs as well, so child
@@ -171,12 +189,15 @@ namespace Rycia.PackageExporter
                         !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(after, out var savedGuid, out long newId) ||
                         originalGuid != oldGuid || savedGuid != newGuid || oldId == 0 || newId == 0 || !used.Add(oldId))
                         throw new IOException("Cannot preserve the object identifier for " + (before ? before.name : "a missing component") + ".");
+                    if (!flatten && (oldId != newId || PrefabUtility.GetCorrespondingObjectFromSource(before) !=
+                        PrefabUtility.GetCorrespondingObjectFromSource(after)))
+                        throw new IOException("Unity changed the identifier or prefab link of " + before.name + ".");
                     ids.Add(newId, oldId);
                 }
                 void MatchHierarchy(Transform before, Transform after)
                 {
                     if (before.name != after.name || (removed != null && after.CompareTag("EditorOnly")))
-                        throw new IOException("Hierarchy changed while unpacking " + before.name);
+                        throw new IOException("Hierarchy changed while editing " + before.name);
                     Pair(before.gameObject, after.gameObject);
                     var a = before.GetComponents<Component>();
                     var b = after.GetComponents<Component>();
@@ -193,12 +214,18 @@ namespace Rycia.PackageExporter
                     if (next != after.childCount) throw new IOException("Unexpected child on " + before.name);
                 }
                 MatchHierarchy(original.transform, saved.transform);
+                if (!flatten)
+                {
+                    if (yaml.Contains(newGuid)) throw new IOException("Unexpected reference to the temporary prefab.");
+                    return yaml;
+                }
                 return RestoreIds(yaml, ids, oldGuid, newGuid);
             }
-            catch (Exception ex) { throw new IOException("Force Repack failed for " + path + ". " + ex.Message, ex); }
+            catch (Exception ex) { throw new IOException(rule + " failed for " + path + ". " + ex.Message, ex); }
             finally
             {
-                EditorSceneManager.ClosePreviewScene(scene);
+                if (flatten) EditorSceneManager.ClosePreviewScene(scene);
+                else if (instance) PrefabUtility.UnloadPrefabContents(instance);
                 if (temp != null && File.Exists(temp)) AssetDatabase.DeleteAsset(temp);
                 if (temp != null && Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
                     AssetDatabase.DeleteAsset(folder);

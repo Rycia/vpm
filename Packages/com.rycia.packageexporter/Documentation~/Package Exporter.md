@@ -67,7 +67,7 @@ The exporter unpacks a temporary instance in a preview scene. It keeps the origi
 
 Choose **Rule View > + Add Rule > Remove EditorOnly**. Drop a prefab or a folder into the rule. Folders match included prefabs recursively. Tag a child GameObject **EditorOnly** to omit it and all its descendants, including inactive objects. A tagged root blocks export. Exclude that prefab instead.
 
-Tree View shows **EditorOnly removed** on changed prefabs. The exporter repacks those copies as standalone prefabs, even for variants and nested instances. Prefabs without tagged children keep their existing links unless Force Repack applies. Force Active runs afterward. Source prefabs and scenes stay untouched.
+Tree View shows **EditorOnly removed** on changed prefabs. Remove EditorOnly preserves variant and nested prefab links. Target both the parent and variant to strip both copies. Targeting only a variant keeps its parent as a dependency, including the parent’s own assets. Only **Force Repack** can flatten a prefab. Force Active runs afterward. Source prefabs and scenes stay untouched.
 
 Dependencies used only by removed objects drop out automatically. Files selected separately by inclusion rules or referenced elsewhere still ship. Check Tree View before sharing.
 

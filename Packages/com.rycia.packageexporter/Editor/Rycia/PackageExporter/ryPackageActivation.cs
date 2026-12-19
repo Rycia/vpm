@@ -14,16 +14,16 @@ namespace Rycia.PackageExporter
 
         // Patch only the root's serialized flag. Instantiating and saving a new prefab here
         // could invoke scripts and change local IDs, overrides or nested prefab links.
-        internal static string Apply(string path, string repacked)
+        internal static string Apply(string path, string edited, bool flattened)
         {
             var root = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if (!root) throw new IOException("Force Active cannot load " + path);
-            if (root.activeSelf && repacked == null) return null;
-            var yaml = repacked ?? File.ReadAllText(path);
+            if (root.activeSelf && edited == null) return null;
+            var yaml = edited ?? File.ReadAllText(path);
             var failure = new IOException("Force Active could not identify the root of " + path +
                 ". Check the prefab and use Force Text serialization.");
             if (!yaml.StartsWith("%YAML", StringComparison.Ordinal)) throw failure;
-            bool variant = repacked == null && PrefabUtility.GetPrefabAssetType(root) == PrefabAssetType.Variant;
+            bool variant = !flattened && PrefabUtility.GetPrefabAssetType(root) == PrefabAssetType.Variant;
             var target = variant ? PrefabUtility.GetCorrespondingObjectFromSource(root) : root;
             if (!target || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(target, out var guid, out long id) || id == 0)
                 throw failure;

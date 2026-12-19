@@ -224,17 +224,19 @@ namespace Rycia.PackageExporter
                     result.shaders.Inspect(result.assets[path]);
                     var removed = PrefabRepack.IsPrefab(path) && strip.Any(t => AssetPaths.Under(path, t))
                         ? PrefabRepack.EditorOnlyObjects(path, result.layout) : null;
-                    if (removed != null || (PrefabRepack.IsPrefab(path) && repack.Any(p => AssetPaths.Under(path, p)) &&
-                        !PrefabRepack.KeepVariant(path, selectedForRepack, result.assets[path])))
+                    var flatten = PrefabRepack.IsPrefab(path) && repack.Any(p => AssetPaths.Under(path, p)) &&
+                        !PrefabRepack.KeepVariant(path, selectedForRepack, result.assets[path]);
+                    if (removed != null || flatten)
                     {
                         // Preview is read-only. During export the exact copy we inspect goes into the archive.
-                        var yaml = stageRepack ? PrefabRepack.Build(path, removed) : null;
+                        var yaml = stageRepack ? PrefabRepack.Build(path, removed, flatten) : null;
                         result.layout.prefabCopies.Add(path, yaml);
-                        result.assets[path].repacked = true;
+                        result.assets[path].repacked = flatten;
                         result.assets[path].strippedEditorOnly = removed != null;
-                        result.assets[path].notes.Add(removed == null ? PrefabRepack.Hint :
-                            "Remove EditorOnly removes " + removed.Count + " GameObject(s) and repacks this export as a standalone prefab.");
-                        dependencies = DependencyResolver.RepackedPrefab(path, result.layout, yaml, removed);
+                        if (flatten) result.assets[path].notes.Add(PrefabRepack.Hint);
+                        if (removed != null) result.assets[path].notes.Add("Remove EditorOnly omits " + removed.Count +
+                            " GameObject(s) from this copy." + (flatten ? "" : " Prefab links are preserved."));
+                        dependencies = DependencyResolver.EditedPrefab(path, result.layout, yaml, removed, flatten);
                     }
                     else dependencies = resolver.Direct(path);
                     if (PrefabRepack.IsPrefab(path) && active.Any(target => AssetPaths.Under(path, target)))
@@ -242,7 +244,7 @@ namespace Rycia.PackageExporter
                         result.assets[path].forceActive = true;
                         result.assets[path].notes.Add(PrefabActivation.Hint);
                         result.layout.prefabCopies.TryGetValue(path, out var yamlCopy);
-                        if (stageRepack) yamlCopy = PrefabActivation.Apply(path, yamlCopy);
+                        if (stageRepack) yamlCopy = PrefabActivation.Apply(path, yamlCopy, flatten);
                         if (!stageRepack || yamlCopy != null) result.layout.prefabCopies[path] = yamlCopy;
                     }
                 }
