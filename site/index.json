@@ -897,6 +897,41 @@
           "vpmDependencies": {},
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.toolbox-2026.1216.6.zip",
           "zipSHA256": "c877a2c0cbd30d45d822c64ef446dc6ca6501b0299304f2eff970771c5c16888"
+        },
+        "2026.1218.1": {
+          "name": "com.rycia.toolbox",
+          "displayName": "Rycia's Toolbox",
+          "version": "2026.1218.1",
+          "ryciaBuild": "2026.12.18.1",
+          "unity": "2022.3",
+          "description": "Organize your VRChat asset collection to a massive, scalable degree, without being bounded to the confines of File Explorer. Packed with metadata, API, and translation providers.",
+          "author": {
+            "name": "Rycia",
+            "url": "https://rycia-soulblight.net/"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.toolbox/Documentation~/Toolbox.md",
+          "changelogUrl": "https://github.com/Rycia/vpm/releases",
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.toolbox"
+          },
+          "keywords": [
+            "vrchat",
+            "editor",
+            "assets",
+            "toolbox"
+          ],
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1",
+            "com.unity.modules.audio": "1.0.0",
+            "com.unity.modules.video": "1.0.0",
+            "com.unity.modules.imgui": "1.0.0",
+            "com.unity.modules.imageconversion": "1.0.0"
+          },
+          "vpmDependencies": {},
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.toolbox-2026.1218.1.zip",
+          "zipSHA256": "6414eee035e0264c2c7b006fd772b191c25da36125abb0d7b18fe5246b92a15c"
         }
       }
     },
@@ -1646,6 +1681,40 @@
           "vpmDependencies": {},
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.packageexporter-2026.1218.9.zip",
           "zipSHA256": "b247fb69e54edfe55b6e2dca38db492f2004ff0f408d3f894587318802ee7b2b"
+        },
+        "2026.1218.10": {
+          "name": "com.rycia.packageexporter",
+          "displayName": "Rycia's Package Exporter",
+          "version": "2026.1218.10",
+          "ryciaBuild": "2026.12.18.10",
+          "unity": "2022.3",
+          "description": "A rule-based package exporter. Makes up for the drawbacks of the default exporter, with the ability to pack packages in a format intended for easy, automatic installation.",
+          "author": {
+            "name": "Rycia",
+            "url": "https://rycia-soulblight.net/"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md",
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.packageexporter"
+          },
+          "keywords": [
+            "unitypackage",
+            "editor",
+            "export",
+            "dependencies",
+            "vrchat"
+          ],
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1",
+            "com.unity.modules.animation": "1.0.0",
+            "com.unity.modules.imgui": "1.0.0",
+            "com.unity.modules.jsonserialize": "1.0.0"
+          },
+          "vpmDependencies": {},
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.packageexporter-2026.1218.10.zip",
+          "zipSHA256": "163bf75bb1b3b4c068dcdf1f4d6eb7a67514b186d84dd8952eb97025cbb4bcbe"
         }
       }
     },
@@ -1818,6 +1887,72 @@
           ],
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.avatardependencies-2026.1218.2.zip",
           "zipSHA256": "67fad6501d5ce4a562c0b19769b556b252c14f768cbb577d6d0b984bcaf1c91d"
+        },
+        "2026.1218.3": {
+          "name": "com.rycia.avatardependencies",
+          "displayName": "Rycia's Common Avatar Dependencies",
+          "version": "2026.1218.3",
+          "ryciaBuild": "2026.12.18.3",
+          "unity": "2022.3",
+          "description": "An empty package that when installed, automatically installs common dependencies used by Rycia across avatar projects.",
+          "author": {
+            "name": "Rycia"
+          },
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.avatardependencies"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.avatardependencies/Documentation~/Setup.md",
+          "vpmDependencies": {
+            "com.vrchat.avatars": "*",
+            "com.vrchat.core.vpm-resolver": "*",
+            "io.github.rurre.pumkinsavatartools": "*",
+            "de.thryrallo.vrc.avatar-performance-tools": "*",
+            "com.hfcred.animationrepathing": "*",
+            "com.github.kurotu.material-replacer": "*",
+            "adjerry91.vrcft.templates": "*",
+            "dev.foxscore.easy-login": "*",
+            "com.awavr.core": "*",
+            "com.awavr.vrcsdkplus": "*",
+            "com.awavr.noautogame": "*",
+            "com.awavr.hierarchyplus": "*",
+            "com.rycia.toolbox": "*",
+            "com.rycia.packageexporter": "*",
+            "com.rycia.minitools": "*"
+          },
+          "vpmRepositories": [
+            {
+              "id": "io.github.rurre.vpm",
+              "url": "https://rurre.github.io/vpm/index.json"
+            },
+            {
+              "id": "dev.thry.vpm",
+              "url": "https://vpm.thry.dev/index.json"
+            },
+            {
+              "id": "com.hfcred.vpm-listing",
+              "url": "https://hfcRed.github.io/VPM-Listing/index.json"
+            },
+            {
+              "id": "com.github.kurotu.vpm",
+              "url": "https://kurotu.github.io/vpm-repos/vpm.json"
+            },
+            {
+              "id": "adjerry91.vrcft.templates.listing",
+              "url": "https://Adjerry91.github.io/VRCFaceTracking-Templates/index.json"
+            },
+            {
+              "id": "dev.foxscore",
+              "url": "https://foxscore.dev/vpm/index.json"
+            },
+            {
+              "id": "com.awavr.vpm",
+              "url": "https://awa-vr.github.io/vrc-tools-vpm/index.json"
+            }
+          ],
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.avatardependencies-2026.1218.3.zip",
+          "zipSHA256": "e393f90eeae62682c847d442b4cb32e5110c035cf8ca5e95267785eb869efa4e"
         }
       }
     },
@@ -1975,6 +2110,84 @@
           ],
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.worlddependencies-2026.1218.2.zip",
           "zipSHA256": "a29b50afafd98abc07bd8545cb7fe5368343872a4d3ddce9195699d66d4c23ad"
+        },
+        "2026.1218.3": {
+          "name": "com.rycia.worlddependencies",
+          "displayName": "Rycia's Common World Dependencies",
+          "version": "2026.1218.3",
+          "ryciaBuild": "2026.12.18.3",
+          "unity": "2022.3",
+          "description": "An empty package that when installed, automatically installs common dependencies used by Rycia across world projects.",
+          "author": {
+            "name": "Rycia"
+          },
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.worlddependencies"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.worlddependencies/Documentation~/Setup.md",
+          "vpmDependencies": {
+            "com.vrchat.worlds": "*",
+            "com.vrchat.core.vpm-resolver": "*",
+            "com.llealloo.audiolink": "*",
+            "vrchat.jordo.easyquestswitch": "*",
+            "com.vrcfury.vrcfury": "*",
+            "dev.architech.umbrella": "*",
+            "dev.architech.sdk": "*",
+            "dev.architech.videoplayershim": "*",
+            "com.cyan.cyantrigger": "*",
+            "net.markcreator.sizeprofiler": "*",
+            "xyz.drblackrat.simplestringloader": "*",
+            "com.hfcred.animationrepathing": "*",
+            "com.github.kurotu.material-replacer": "*",
+            "dev.foxscore.easy-login": "*",
+            "bobystarvrc.opennid": "*",
+            "dev.architech.protv": "*",
+            "com.rycia.toolbox": "*",
+            "com.rycia.packageexporter": "*",
+            "com.rycia.minitools": "*"
+          },
+          "vpmRepositories": [
+            {
+              "id": "com.vrcfury.vcc",
+              "url": "https://vcc.vrcfury.com"
+            },
+            {
+              "id": "dev.architech.listing",
+              "url": "https://vpm.techanon.dev/index.json"
+            },
+            {
+              "id": "com.cyan.cyantrigger.vcc-listing",
+              "url": "https://CyanLaser.github.io/CyanTrigger/index.json"
+            },
+            {
+              "id": "net.markcreator.sizeprofiler.listing",
+              "url": "https://Markcreator.github.io/SizeProfiler/index.json"
+            },
+            {
+              "id": "com.rozenix.vpm",
+              "url": "https://vpm.rozenix.com/index.json"
+            },
+            {
+              "id": "com.hfcred.vpm-listing",
+              "url": "https://hfcRed.github.io/VPM-Listing/index.json"
+            },
+            {
+              "id": "com.github.kurotu.vpm",
+              "url": "https://kurotu.github.io/vpm-repos/vpm.json"
+            },
+            {
+              "id": "dev.foxscore",
+              "url": "https://foxscore.dev/vpm/index.json"
+            },
+            {
+              "id": "bobystarvrc.opennid.listing",
+              "url": "https://BobyStar.github.io/OpenNID/index.json"
+            }
+          ],
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.worlddependencies-2026.1218.3.zip",
+          "zipSHA256": "8202e34dc034da4047817b7f811e1ce29c63f5c67b8b7912afa4457603d06045"
         }
       }
     }

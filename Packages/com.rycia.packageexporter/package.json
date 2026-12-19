@@ -1,10 +1,10 @@
 {
   "name": "com.rycia.packageexporter",
   "displayName": "Rycia's Package Exporter",
-  "version": "2026.1218.9",
-  "ryciaBuild": "2026.12.18.9",
+  "version": "2026.1218.10",
+  "ryciaBuild": "2026.12.18.10",
   "unity": "2022.3",
-  "description": "Create repeatable Unity package exports with ordered rules, dependency inspection, versioned filenames and optional installation guides.",
+  "description": "A rule-based package exporter. Makes up for the drawbacks of the default exporter, with the ability to pack packages in a format intended for easy, automatic installation.",
   "author": {
     "name": "Rycia",
     "url": "https://rycia-soulblight.net/"

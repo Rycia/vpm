@@ -1,10 +1,10 @@
 {
   "name": "com.rycia.avatardependencies",
   "displayName": "Rycia's Common Avatar Dependencies",
-  "version": "2026.1218.2",
-  "ryciaBuild": "2026.12.18.2",
+  "version": "2026.1218.3",
+  "ryciaBuild": "2026.12.18.3",
   "unity": "2022.3",
-  "description": "Install a collection of VRChat avatar tools through VPM. Enable the third-party repositories in the guide before installing.",
+  "description": "An empty package that when installed, automatically installs common dependencies used by Rycia across avatar projects.",
   "author": {
     "name": "Rycia"
   },
