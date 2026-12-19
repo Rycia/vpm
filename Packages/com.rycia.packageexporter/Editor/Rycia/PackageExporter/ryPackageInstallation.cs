@@ -160,12 +160,12 @@ namespace Rycia.PackageExporter
                         }
                         catch (Exception ex) { discordError = true; discordResult = ex.GetBaseException().Message; }
                     }
-                if (discordResult != null) EditorGUILayout.HelpBox(discordResult, discordError ? MessageType.Error : MessageType.Info);
+                if (!string.IsNullOrWhiteSpace(discordResult)) EditorGUILayout.HelpBox(discordResult, discordError ? MessageType.Error : MessageType.Info);
             }
         }
 
-        private bool verifying;
-        private string verificationError;
+        [NonSerialized] private bool verifying;
+        [NonSerialized] private string verificationError;
         private async void BindAccount(PackageConfiguration config, SigningAccount user)
         {
             verifying = true;
@@ -228,9 +228,10 @@ namespace Rycia.PackageExporter
                 else EditorGUILayout.LabelField("Sign in through the VRChat SDK to include your account's username to provide alongside the signing key.", EditorStyles.wordWrappedLabel);
                 if (bound && user?.Id != config.signingAccount)
                     EditorGUILayout.HelpBox("Your VRChat account session is no longer valid! Package exporting is blocked until you are logged into a valid session through the VRChat SDK, or choose device-only signing to sign a package without your VRChat account name.", MessageType.Error);
-                if (bound && GUILayout.Button("Sign Without a VRChat Account")) Change(() => config.signingAccount = "", false);
-                if (verificationError != null) EditorGUILayout.HelpBox(verificationError, MessageType.Error);
-                EditorGUILayout.LabelField("If enabled, your VRChat display name appears in the package. VRChat does not certify the signing key.", EditorStyles.wordWrappedMiniLabel);
+                if (bound && GUILayout.Button("Sign Without a VRChat Account"))
+                    Change(() => { config.signingAccount = ""; verificationError = null; }, false);
+                if (!string.IsNullOrWhiteSpace(verificationError)) EditorGUILayout.HelpBox(verificationError, MessageType.Error);
+                EditorGUILayout.HelpBox("If enabled, your VRChat display name appears in the package. VRChat does not certify the signing key.", MessageType.Info);
             }
         }
     }

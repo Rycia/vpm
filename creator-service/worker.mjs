@@ -29,13 +29,15 @@ const link = fp => '<a href="/keys/'+fp+'"><code>'+fp+'</code></a>'
 async function discordLogin(req,env,url) {
   const state = read(req,'oauth')
   if (!state || !fingerprint.test(state) || state !== url.searchParams.get('state') || !url.searchParams.get('code')) return error('Sign-in expired or was cancelled. Start again.')
-  const result = await fetch(API+'/oauth2/token',{method:'POST',redirect:'error',body:new URLSearchParams({
+  // Never forward the OAuth secret or bearer token to a redirect target.
+  // Manual mode returns redirects as non-OK responses on this Workers runtime.
+  const result = await fetch(API+'/oauth2/token',{method:'POST',redirect:'manual',body:new URLSearchParams({
     client_id:APP,client_secret:env.DISCORD_CLIENT_SECRET,code:url.searchParams.get('code'),grant_type:'authorization_code',redirect_uri:BASE+'/callback'
   })})
   if (!result.ok) return error('Discord declined the sign-in. Start again.')
   const {access_token} = await result.json()
   if (!access_token) return error('Discord could not confirm the account.')
-  const get = path => fetch(API+path,{redirect:'error',headers:{Authorization:'Bearer '+access_token}})
+  const get = path => fetch(API+path,{redirect:'manual',headers:{Authorization:'Bearer '+access_token}})
   const me = await get('/users/@me')
   if(!me.ok) return error('Discord profile unavailable. Try again later.')
   const {id,username} = await me.json()

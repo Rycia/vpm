@@ -30,7 +30,7 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   }}
   let roles=['809675050390781952']
   t.mock.method(globalThis,'fetch',async (url,opts)=>{
-    assert.equal(opts.redirect,'error')
+    assert.equal(opts.redirect,'manual')
     if(url.endsWith('/oauth2/token'))return Response.json({access_token:'mock'})
     if(url.endsWith('/@me'))return Response.json({id,username:'test_user'})
     assert.ok(url.endsWith('/@me/guilds/809674432901152779/member'))
