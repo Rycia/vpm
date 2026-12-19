@@ -61,7 +61,7 @@ This example ships an avatar and its finished textures while keeping editable so
 
 For example, if PC is a variant of your private master and Mobile is a variant of PC, include PC and Mobile and target PC. The exported PC becomes standalone, while Mobile remains a variant of PC. Targeting their shared folder also preserves this relationship when both are independently included. A mobile prefab exported on its own can be repacked separately.
 
-The exporter unpacks a temporary instance in a preview scene. It keeps the original GUID and object IDs in the archive. It stops if it cannot preserve the hierarchy, component identifiers or required script data. Use Unity's **Force Text** serialization. Test your output in a clean project, including inactive objects, animation bindings and variant overrides.
+Force Repack unpacks a temporary instance in a preview scene. Both Force Repack and Remove EditorOnly stage their edited copies under `Library/RyciaPackageExporter/Prefabs` during export. They clean up those files afterward without adding temporary assets to the Project window. It keeps the original GUID and object IDs in the archive. It stops if it cannot preserve the hierarchy, component identifiers or required script data. Use Unity's **Force Text** serialization. Test your output in a clean project, including inactive objects, animation bindings and variant overrides.
 
 ## Remove EditorOnly objects
 

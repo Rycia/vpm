@@ -134,21 +134,41 @@ namespace Rycia.PackageExporter
             return paths.Distinct().ToArray();
         }
 
+        // Unity 6 returns an empty GlobalObjectId for preview scenes outside the Asset Database.
+        // Read Unity's serialized file ID in that case, without creating or importing an asset.
+        private static readonly System.Reflection.MethodInfo FileIdHint = typeof(Unsupported).GetMethod("GetFileIDHint",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+            null, new[] { typeof(Object) }, null);
+
+        private static long FileId(Object obj)
+        {
+            if (!obj || FileIdHint == null) throw new IOException("Unity cannot read the staged prefab identifiers.");
+            return unchecked((long)Convert.ToUInt64(FileIdHint.Invoke(null, new object[] { obj })));
+        }
+
+        private static (ulong targetObjectId, ulong targetPrefabId) StagedId(Object obj)
+        {
+            var id = GlobalObjectId.GetGlobalObjectIdSlow(obj);
+            if (id.targetObjectId != 0) return (id.targetObjectId, id.targetPrefabId);
+            var source = PrefabUtility.GetCorrespondingObjectFromSource(obj);
+            if (!source) return (unchecked((ulong)FileId(obj)), 0UL);
+            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(source, out _, out long sourceId))
+                throw new IOException("Cannot identify the source of " + obj.name + ".");
+            return (unchecked((ulong)sourceId), unchecked((ulong)FileId(PrefabUtility.GetPrefabInstanceHandle(obj))));
+        }
+
         public static string Build(string path, HashSet<Transform> removed, bool flatten)
         {
             var original = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             var rule = flatten ? "Force Repack" : "Remove EditorOnly";
             if (!original) throw new IOException(rule + " cannot open " + path);
+            var folder = "Library/RyciaPackageExporter/Prefabs/" + Guid.NewGuid().ToString("N");
+            var temp = folder + "/" + Path.GetFileName(path);
             var scene = flatten ? EditorSceneManager.NewPreviewScene() : default;
-            GameObject instance = null;
-            string folder = null, temp = null;
+            GameObject instance = null, saved = null;
             try
             {
-                var id = AssetDatabase.CreateFolder("Assets", "__RyciaRepack_" + Guid.NewGuid().ToString("N"));
-                folder = AssetDatabase.GUIDToAssetPath(id);
-                if (string.IsNullOrEmpty(folder) || !folder.StartsWith("Assets/__RyciaRepack_", StringComparison.Ordinal))
-                    throw new IOException("Could not create temporary prefab staging folder.");
-                temp = folder + "/" + Path.GetFileName(path);
+                Directory.CreateDirectory(folder);
                 if (flatten)
                 {
                     instance = (GameObject)PrefabUtility.InstantiatePrefab(original, scene);
@@ -156,97 +176,110 @@ namespace Rycia.PackageExporter
                     PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
                     instance.name = original.name;
                 }
-                else
-                {
-                    // Edit an exact copy in isolation. Unity records inherited deletions as
-                    // removal overrides and keeps the variant and nested instance IDs.
-                    File.Copy(path, temp);
-                    AssetDatabase.ImportAsset(temp, ImportAssetOptions.ForceSynchronousImport);
-                    instance = PrefabUtility.LoadPrefabContents(temp);
-                }
+                else instance = PrefabUtility.LoadPrefabContents(path);
+
                 if (removed != null)
                     foreach (var child in instance.GetComponentsInChildren<Transform>(true))
                         if (child && child != instance.transform && child.CompareTag("EditorOnly"))
                             Object.DestroyImmediate(child.gameObject);
-                var saved = PrefabUtility.SaveAsPrefabAsset(instance, temp, out var success);
-                var expected = flatten ? PrefabAssetType.Regular : PrefabUtility.GetPrefabAssetType(original);
-                if (!success || !saved || PrefabUtility.GetPrefabAssetType(saved) != expected)
-                    throw new IOException("Unity did not preserve the expected prefab type.");
+
+                // Library has no imported asset. Unity returns null even on success.
+                PrefabUtility.SaveAsPrefabAsset(instance, temp, out var success);
+                if (!success || !File.Exists(temp)) throw new IOException("Unity could not write the staged prefab.");
                 var yaml = File.ReadAllText(temp);
                 if (!yaml.StartsWith("%YAML", StringComparison.Ordinal) || flatten && Regex.IsMatch(yaml, @"(?m)^--- !u!1001 "))
                     throw new IOException("Use Force Text serialization and make sure all nested prefabs can be unpacked.");
-
-                // Keep the original GUID in asset.meta. Restore local IDs as well, so child
-                // variants, scene instances and references to individual components survive.
-                var oldGuid = AssetDatabase.AssetPathToGUID(path);
-                var newGuid = AssetDatabase.AssetPathToGUID(temp);
+                saved = PrefabUtility.LoadPrefabContents(temp);
                 var ids = new Dictionary<long, long>();
                 var used = new HashSet<long>();
-                void Pair(Object before, Object after)
+                var oldGuid = AssetDatabase.AssetPathToGUID(path);
+                void Map(long from, long to)
                 {
-                    if (!before || !after || before.GetType() != after.GetType() ||
-                        !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(before, out var originalGuid, out long oldId) ||
-                        !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(after, out var savedGuid, out long newId) ||
-                        originalGuid != oldGuid || savedGuid != newGuid || oldId == 0 || newId == 0 || !used.Add(oldId))
-                        throw new IOException("Cannot preserve the object identifier for " + (before ? before.name : "a missing component") + ".");
-                    if (!flatten && (oldId != newId || PrefabUtility.GetCorrespondingObjectFromSource(before) !=
-                        PrefabUtility.GetCorrespondingObjectFromSource(after)))
-                        throw new IOException("Unity changed the identifier or prefab link of " + before.name + ".");
-                    ids.Add(newId, oldId);
+                    if (ids.TryGetValue(from, out var existing) && existing == to) return;
+                    if (from == 0 || to == 0 || ids.ContainsKey(from) || !used.Add(to))
+                        throw new IOException("Ambiguous prefab object identifier on " + path);
+                    ids.Add(from, to);
                 }
-                void MatchHierarchy(Transform before, Transform after)
+                void Pair(Object before, Object edited, Object after)
                 {
-                    if (before.name != after.name || (removed != null && after.CompareTag("EditorOnly")))
+                    if (!before || !edited || !after || before.GetType() != after.GetType() || edited.GetType() != after.GetType() ||
+                        !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(before, out var guid, out long oldId) || guid != oldGuid)
+                        throw new IOException("Cannot preserve the object identifier for " + (before ? before.name : "a missing component") + ".");
+                    var current = StagedId(after);
+                    if (!flatten)
+                    {
+                        var prior = StagedId(edited);
+                        if (PrefabUtility.GetCorrespondingObjectFromSource(edited) != PrefabUtility.GetCorrespondingObjectFromSource(after) ||
+                            (prior.targetPrefabId == 0) != (current.targetPrefabId == 0))
+                            throw new IOException("Unity changed the prefab link of " + before.name + ".");
+                        if (current.targetPrefabId != 0)
+                        {
+                            if (prior.targetObjectId != current.targetObjectId)
+                                throw new IOException("Unity changed the source of " + before.name + ".");
+                            Map((long)current.targetPrefabId, (long)prior.targetPrefabId);
+                        }
+                    }
+                    // Inherited objects only have a YAML header when a local object references them.
+                    long local = current.targetPrefabId == 0 ? (long)current.targetObjectId :
+                        (long)((current.targetObjectId ^ current.targetPrefabId) & 0x7fffffffffffffffUL);
+                    Map(local, oldId);
+                }
+                void MatchHierarchy(Transform before, Transform edited, Transform after)
+                {
+                    if (before.name != after.name || edited.name != after.name || edited.childCount != after.childCount ||
+                        (removed != null && after.CompareTag("EditorOnly")))
                         throw new IOException("Hierarchy changed while editing " + before.name);
-                    Pair(before.gameObject, after.gameObject);
+                    Pair(before.gameObject, edited.gameObject, after.gameObject);
                     var a = before.GetComponents<Component>();
-                    var b = after.GetComponents<Component>();
-                    if (a.Length != b.Length) throw new IOException("Component count changed on " + before.name);
-                    for (int i = 0; i < a.Length; i++) Pair(a[i], b[i]);
+                    var b = edited.GetComponents<Component>();
+                    var c = after.GetComponents<Component>();
+                    if (a.Length != b.Length || a.Length != c.Length) throw new IOException("Component count changed on " + before.name);
+                    for (int i = 0; i < a.Length; i++) Pair(a[i], b[i], c[i]);
                     int next = 0;
                     for (int i = 0; i < before.childCount; i++)
                     {
                         var child = before.GetChild(i);
                         if (removed != null && removed.Contains(child)) continue;
                         if (next >= after.childCount) throw new IOException("Missing child on " + before.name);
-                        MatchHierarchy(child, after.GetChild(next++));
+                        MatchHierarchy(child, edited.GetChild(next), after.GetChild(next));
+                        next++;
                     }
                     if (next != after.childCount) throw new IOException("Unexpected child on " + before.name);
                 }
-                MatchHierarchy(original.transform, saved.transform);
-                if (!flatten)
-                {
-                    if (yaml.Contains(newGuid)) throw new IOException("Unexpected reference to the temporary prefab.");
-                    return yaml;
-                }
-                return RestoreIds(yaml, ids, oldGuid, newGuid);
+                MatchHierarchy(original.transform, instance.transform, saved.transform);
+                return RestoreIds(yaml, ids, flatten);
             }
             catch (Exception ex) { throw new IOException(rule + " failed for " + path + ". " + ex.Message, ex); }
             finally
             {
-                if (flatten) EditorSceneManager.ClosePreviewScene(scene);
-                else if (instance) PrefabUtility.UnloadPrefabContents(instance);
-                if (temp != null && File.Exists(temp)) AssetDatabase.DeleteAsset(temp);
-                if (temp != null && Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
-                    AssetDatabase.DeleteAsset(folder);
+                try
+                {
+                    if (saved) PrefabUtility.UnloadPrefabContents(saved);
+                    if (flatten) EditorSceneManager.ClosePreviewScene(scene);
+                    else if (instance) PrefabUtility.UnloadPrefabContents(instance);
+                }
+                finally
+                {
+                    File.Delete(temp);
+                    if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+                }
             }
         }
 
-        internal static string RestoreIds(string yaml, Dictionary<long, long> ids, string original, string temporary)
+        internal static string RestoreIds(string yaml, Dictionary<long, long> ids, bool flatten)
         {
             var found = new HashSet<long>();
             var result = Regex.Replace(yaml,
-                @"(?m)(?<prefix>^--- !u!\d+ &|\{fileID: )(?<id>-?\d+)(?<suffix>(?= *\r?$)|(?=\})|, guid: " + temporary + @")",
+                @"(?m)(?<prefix>^--- !u!\d+ &|\{fileID: )(?<id>-?\d+)(?=(?: stripped)? *\r?$|\})",
                 match =>
                 {
                     var id = long.Parse(match.Groups["id"].Value);
                     if (id == 0) return match.Value;
                     if (!ids.TryGetValue(id, out var old)) throw new IOException("Unknown local prefab reference " + id);
                     if (match.Value.StartsWith("---", StringComparison.Ordinal)) found.Add(id);
-                    return match.Groups["prefix"].Value + old.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                        match.Groups["suffix"].Value.Replace(temporary, original);
+                    return match.Groups["prefix"].Value + old.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 });
-            if (found.Count != ids.Count || result.Contains(temporary)) throw new IOException("Incomplete prefab identifier mapping.");
+            if (flatten && found.Count != ids.Count) throw new IOException("Incomplete prefab identifier mapping.");
             return result;
         }
     }

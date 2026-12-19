@@ -1476,6 +1476,40 @@
           "vpmDependencies": {},
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.packageexporter-2026.1218.4.zip",
           "zipSHA256": "f162b7b3c8353733d184fb9e754cb209792f0b41b6f42965d5f2c9f01909bd39"
+        },
+        "2026.1218.5": {
+          "name": "com.rycia.packageexporter",
+          "displayName": "Rycia's Package Exporter",
+          "version": "2026.1218.5",
+          "ryciaBuild": "2026.12.18.5",
+          "unity": "2022.3",
+          "description": "Create repeatable Unity package exports with ordered rules, dependency inspection, versioned filenames and optional installation guides.",
+          "author": {
+            "name": "Rycia",
+            "url": "https://rycia-soulblight.net/"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.packageexporter/Documentation~/Package%20Exporter.md",
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.packageexporter"
+          },
+          "keywords": [
+            "unitypackage",
+            "editor",
+            "export",
+            "dependencies",
+            "vrchat"
+          ],
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1",
+            "com.unity.modules.animation": "1.0.0",
+            "com.unity.modules.imgui": "1.0.0",
+            "com.unity.modules.jsonserialize": "1.0.0"
+          },
+          "vpmDependencies": {},
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.packageexporter-2026.1218.5.zip",
+          "zipSHA256": "71fbff1ce19d12a003934a4ccf065ecffc98cfc2c3fab75edcd75128ae0eae70"
         }
       }
     },
