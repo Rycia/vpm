@@ -29,6 +29,8 @@ namespace Rycia.PackageExporter
         public bool showRepack, forceRepack;
         public List<AssetReference> activeTargets = new List<AssetReference>();
         public bool showForceActive, forceActive;
+        public List<AssetReference> editorOnlyTargets = new List<AssetReference>();
+        public bool showRemoveEditorOnly, removeEditorOnly;
         public bool embedInstaller;
         public bool signInstaller;
         public string signingAccount = "";

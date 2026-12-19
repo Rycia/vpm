@@ -63,6 +63,14 @@ For example, if PC is a variant of your private master and Mobile is a variant o
 
 The exporter unpacks a temporary instance in a preview scene. It keeps the original GUID and object IDs in the archive. It stops if it cannot preserve the hierarchy, component identifiers or required script data. Use Unity's **Force Text** serialization. Test your output in a clean project, including inactive objects, animation bindings and variant overrides.
 
+## Remove EditorOnly objects
+
+Choose **Rule View > + Add Rule > Remove EditorOnly**. Drop a prefab or a folder into the rule. Folders match included prefabs recursively. Tag a child GameObject **EditorOnly** to omit it and all its descendants, including inactive objects. A tagged root blocks export. Exclude that prefab instead.
+
+Tree View shows **EditorOnly removed** on changed prefabs. The exporter repacks those copies as standalone prefabs, even for variants and nested instances. Prefabs without tagged children keep their existing links unless Force Repack applies. Force Active runs afterward. Source prefabs and scenes stay untouched.
+
+Dependencies used only by removed objects drop out automatically. Files selected separately by inclusion rules or referenced elsewhere still ship. Check Tree View before sharing.
+
 ## Make prefabs active by default
 
 Choose **Rule View > + Add Rule > Force Active**. Drop individual prefabs or folders into the rule. A folder matches included prefabs in all its subfolders. Check **Tree View** for the **Force Active** label. Dropping a folder here never adds files to the export.

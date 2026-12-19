@@ -116,7 +116,7 @@ namespace Rycia.PackageExporter
     {
         public string path;
         public bool included, missing, external, lockedMaterial;
-        public bool repacked, forceActive;
+        public bool repacked, forceActive, strippedEditorOnly;
         public string cache;
         public CompiledRule winner;
         public readonly List<string> dependencies = new List<string>();
@@ -137,6 +137,7 @@ namespace Rycia.PackageExporter
                 if (included && cache != null) return "Shader cache override";
                 if (Conflict) return "Excluded • required dependency";
                 if (!included) return winner != null && !winner.rule.IsExplicit ? "Pattern exclusion" : "Excluded";
+                if (strippedEditorOnly) return forceActive ? "EditorOnly removed + Active" : "EditorOnly removed";
                 if (forceActive) return repacked ? "Force Repack + Active" : "Force Active";
                 if (repacked) return "Force Repack";
                 if (winner == null) return "Dependency";
@@ -200,6 +201,8 @@ namespace Rycia.PackageExporter
             var linked = new Queue<(string owner, long[] ids)>();
             var visited = new HashSet<string>();
             var repack = PrefabRepack.Targets(config.showRepack && config.forceRepack, config.repackTargets, "Force Repack", result.layout);
+            var strip = PrefabRepack.Targets(config.showRemoveEditorOnly && config.removeEditorOnly,
+                config.editorOnlyTargets, "Remove EditorOnly", result.layout);
             var active = PrefabRepack.Targets(config.showForceActive && config.forceActive, config.activeTargets, "Force Active", result.layout);
             var selectedForRepack = new HashSet<string>(roots.Where(p => PrefabRepack.IsPrefab(p) &&
                 repack.Any(t => AssetPaths.Under(p, t))));
@@ -219,15 +222,19 @@ namespace Rycia.PackageExporter
                     if (!visited.Add(path)) continue;
                     resolver.Progress(path, visited.Count);
                     result.shaders.Inspect(result.assets[path]);
-                    if (PrefabRepack.IsPrefab(path) && repack.Any(p => AssetPaths.Under(path, p)) &&
-                        !PrefabRepack.KeepVariant(path, selectedForRepack, result.assets[path]))
+                    var removed = PrefabRepack.IsPrefab(path) && strip.Any(t => AssetPaths.Under(path, t))
+                        ? PrefabRepack.EditorOnlyObjects(path, result.layout) : null;
+                    if (removed != null || (PrefabRepack.IsPrefab(path) && repack.Any(p => AssetPaths.Under(path, p)) &&
+                        !PrefabRepack.KeepVariant(path, selectedForRepack, result.assets[path])))
                     {
                         // Preview is read-only. During export the exact copy we inspect goes into the archive.
-                        var yaml = stageRepack ? PrefabRepack.Build(path) : null;
+                        var yaml = stageRepack ? PrefabRepack.Build(path, removed) : null;
                         result.layout.prefabCopies.Add(path, yaml);
                         result.assets[path].repacked = true;
-                        result.assets[path].notes.Add(PrefabRepack.Hint);
-                        dependencies = DependencyResolver.RepackedPrefab(path, result.layout, yaml);
+                        result.assets[path].strippedEditorOnly = removed != null;
+                        result.assets[path].notes.Add(removed == null ? PrefabRepack.Hint :
+                            "Remove EditorOnly removes " + removed.Count + " GameObject(s) and repacks this export as a standalone prefab.");
+                        dependencies = DependencyResolver.RepackedPrefab(path, result.layout, yaml, removed);
                     }
                     else dependencies = resolver.Direct(path);
                     if (PrefabRepack.IsPrefab(path) && active.Any(target => AssetPaths.Under(path, target)))

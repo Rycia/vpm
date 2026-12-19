@@ -14,7 +14,7 @@ namespace Rycia.PackageExporter
     {
         // Read the effective hierarchy, including inactive objects. Raw variant YAML and
         // AssetDatabase dependencies also include the base and the data it overrides.
-        internal static DependencyInfo RepackedPrefab(string path, ExportLayout layout, string stagedYaml)
+        internal static DependencyInfo RepackedPrefab(string path, ExportLayout layout, string stagedYaml, HashSet<Transform> removed = null)
         {
             var info = new DependencyInfo();
             var paths = new HashSet<string>();
@@ -24,6 +24,7 @@ namespace Rycia.PackageExporter
             {
                 foreach (var transform in source.GetComponentsInChildren<Transform>(true))
                 {
+                    if (removed != null && removed.Contains(transform)) continue;
                     foreach (var component in transform.GetComponents<Component>())
                     {
                         if (component == null)
@@ -67,6 +68,26 @@ namespace Rycia.PackageExporter
             "Drag prefabs or folders here. A variant no longer pulls in its parent or assets used only by that parent. " +
             "Other rules still include files they select. Child variants stay linked when their parent is also selected for repacking.";
 
+        public const string EditorOnlyHint = "Drop a prefab (Assets/Avatar.prefab) or folder (Assets/Avatars) to match included prefabs recursively. " +
+            "Remove children tagged EditorOnly and their entire subtrees, even when inactive. Changed copies are repacked as standalone prefabs. " +
+            "A tagged root blocks export. Source files and assets selected by other rules are unchanged.";
+
+        public static HashSet<Transform> EditorOnlyObjects(string path, ExportLayout layout)
+        {
+            var root = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (!root || root.CompareTag("EditorOnly"))
+            {
+                layout.errors.Add(!root ? "Remove EditorOnly cannot load " + path :
+                    "Remove EditorOnly found an EditorOnly root in " + path + ". Exclude the prefab or change the rule target.");
+                return null;
+            }
+            var removed = new HashSet<Transform>();
+            foreach (var child in root.GetComponentsInChildren<Transform>(true))
+                if (child != root.transform && (removed.Contains(child.parent) || child.CompareTag("EditorOnly")))
+                    removed.Add(child);
+            return removed.Count > 0 ? removed : null;
+        }
+
         public static bool KeepVariant(string path, HashSet<string> selected, ResolvedAsset asset)
         {
             // Only an independently included ancestor can keep a variant linked. Matching a
@@ -106,7 +127,7 @@ namespace Rycia.PackageExporter
             return paths.Distinct().ToArray();
         }
 
-        public static string Build(string path)
+        public static string Build(string path, HashSet<Transform> removed = null)
         {
             var original = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if (!original) throw new IOException("\"Force Repack\" cannot open " + path);
@@ -118,6 +139,13 @@ namespace Rycia.PackageExporter
                 if (!instance) throw new IOException("Could not instantiate " + path);
                 PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
                 instance.name = original.name;
+                if (removed != null)
+                {
+                    // Remove only the top of each tagged subtree in the unpacked preview instance.
+                    foreach (var child in instance.GetComponentsInChildren<Transform>(true))
+                        if (child && child != instance.transform && child.CompareTag("EditorOnly"))
+                            Object.DestroyImmediate(child.gameObject);
+                }
                 var id = AssetDatabase.CreateFolder("Assets", "__RyciaRepack_" + Guid.NewGuid().ToString("N"));
                 folder = AssetDatabase.GUIDToAssetPath(id);
                 if (string.IsNullOrEmpty(folder) || !folder.StartsWith("Assets/__RyciaRepack_", StringComparison.Ordinal))
@@ -147,14 +175,22 @@ namespace Rycia.PackageExporter
                 }
                 void MatchHierarchy(Transform before, Transform after)
                 {
-                    if (before.name != after.name || before.childCount != after.childCount)
+                    if (before.name != after.name || (removed != null && after.CompareTag("EditorOnly")))
                         throw new IOException("Hierarchy changed while unpacking " + before.name);
                     Pair(before.gameObject, after.gameObject);
                     var a = before.GetComponents<Component>();
                     var b = after.GetComponents<Component>();
                     if (a.Length != b.Length) throw new IOException("Component count changed on " + before.name);
                     for (int i = 0; i < a.Length; i++) Pair(a[i], b[i]);
-                    for (int i = 0; i < before.childCount; i++) MatchHierarchy(before.GetChild(i), after.GetChild(i));
+                    int next = 0;
+                    for (int i = 0; i < before.childCount; i++)
+                    {
+                        var child = before.GetChild(i);
+                        if (removed != null && removed.Contains(child)) continue;
+                        if (next >= after.childCount) throw new IOException("Missing child on " + before.name);
+                        MatchHierarchy(child, after.GetChild(next++));
+                    }
+                    if (next != after.childCount) throw new IOException("Unexpected child on " + before.name);
                 }
                 MatchHierarchy(original.transform, saved.transform);
                 return RestoreIds(yaml, ids, oldGuid, newGuid);
@@ -190,28 +226,21 @@ namespace Rycia.PackageExporter
 
     public sealed partial class ryPackageExporter
     {
-        private void DrawPrefabRule(PackageConfiguration config, bool activation)
+        private void DrawPrefabRule(string label, string hint, List<AssetReference> targets,
+            bool current, Action<bool> setEnabled, Action hide)
         {
-            var targets = activation ? config.activeTargets : config.repackTargets;
-            var label = activation ? "Force Active" : "Force Repack";
-            var hint = activation ? PrefabActivation.Hint : PrefabRepack.Hint;
-            var current = activation ? config.forceActive : config.forceRepack;
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     var enabled = EditorGUILayout.ToggleLeft(new GUIContent(label, hint), current, EditorStyles.boldLabel);
-                    if (enabled != current) Change(() =>
-                    {
-                        if (activation) config.forceActive = enabled;
-                        else config.forceRepack = enabled;
-                    });
+                    if (enabled != current) Change(() => setEnabled(enabled));
                     if (GUILayout.Button("Remove", GUILayout.Width(100)))
                         Later(() =>
                         {
                             targets.Clear();
-                            if (activation) config.showForceActive = config.forceActive = false;
-                            else config.showRepack = config.forceRepack = false;
+                            setEnabled(false);
+                            hide();
                         });
                 }
                 using (new EditorGUI.DisabledScope(!current))

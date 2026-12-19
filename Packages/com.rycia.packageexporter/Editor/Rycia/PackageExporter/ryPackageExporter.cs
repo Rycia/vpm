@@ -510,12 +510,18 @@ namespace Rycia.PackageExporter
                 menu.AddSeparator("");
                 menu.AddItem(new GUIContent("Force Repack", PrefabRepack.Hint), config.showRepack,
                     () => Change(() => { config.showRepack = config.forceRepack = true; }));
+                menu.AddItem(new GUIContent("Remove EditorOnly", PrefabRepack.EditorOnlyHint), config.showRemoveEditorOnly,
+                    () => Change(() => { config.showRemoveEditorOnly = config.removeEditorOnly = true; }));
                 menu.AddItem(new GUIContent("Force Active", PrefabActivation.Hint), config.showForceActive,
                     () => Change(() => { config.showForceActive = config.forceActive = true; }));
                 menu.ShowAsContext();
             }
-            if (config.showRepack) DrawPrefabRule(config, false);
-            if (config.showForceActive) DrawPrefabRule(config, true);
+            if (config.showRepack) DrawPrefabRule("Force Repack", PrefabRepack.Hint, config.repackTargets,
+                config.forceRepack, value => config.forceRepack = value, () => config.showRepack = false);
+            if (config.showRemoveEditorOnly) DrawPrefabRule("Remove EditorOnly", PrefabRepack.EditorOnlyHint, config.editorOnlyTargets,
+                config.removeEditorOnly, value => config.removeEditorOnly = value, () => config.showRemoveEditorOnly = false);
+            if (config.showForceActive) DrawPrefabRule("Force Active", PrefabActivation.Hint, config.activeTargets,
+                config.forceActive, value => config.forceActive = value, () => config.showForceActive = false);
             DrawRewrites(config);
         }
         private void DrawRule(PackageConfiguration config, ExportRule rule, Display display)
