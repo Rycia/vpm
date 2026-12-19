@@ -222,6 +222,75 @@ namespace Rycia.PackageExporter
         private static string ExportCache => Path.Combine(Path.GetDirectoryName(Application.dataPath),
             "Library", "RyciaPackageExporter", "Exports");
 
+        // Opening a saved window and selecting the menu can happen in the same frame.
+        internal static void ScheduleCleanup()
+        {
+            EditorApplication.delayCall -= CleanupStaging;
+            EditorApplication.delayCall += CleanupStaging;
+        }
+
+        internal static void CleanupStaging()
+        {
+            if (running) return;
+            var library = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(Application.dataPath), "Library"));
+            var cache = new DirectoryInfo(Path.Combine(library.FullName, "RyciaPackageExporter"));
+            TryCleanup(() =>
+            {
+                if (!LocalFolder(library) || !LocalFolder(cache)) return;
+                TryCleanup(() => Sweep(new DirectoryInfo(ExportCache), false));
+                TryCleanup(() => Sweep(new DirectoryInfo(Path.Combine(cache.FullName, "Prefabs")), true));
+            });
+        }
+
+        private static bool LocalFolder(DirectoryInfo folder) =>
+            folder.Exists && (folder.Attributes & FileAttributes.ReparsePoint) == 0;
+
+        private static void TryCleanup(Action action)
+        {
+            try { action(); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)
+            {
+                Debug.LogWarning(Prefix + "Could not clean up an export file. Will retry next time the exporter opens. " + e.Message);
+            }
+        }
+
+        private static void Sweep(DirectoryInfo folder, bool prefabs)
+        {
+            if (!LocalFolder(folder)) return;
+            // Only these two flat publication patterns are disposable. A .bak may
+            // be the only remaining copy of the user's previous build after a crash.
+            if (!prefabs)
+                foreach (var file in folder.GetFiles(".rycia-*"))
+                    if (System.Text.RegularExpressions.Regex.IsMatch(file.Name,
+                        @"\A\.rycia-(?:export-[0-9a-f]{32}\.tmp|rebuild-[0-9a-f]{32})\z"))
+                        TryCleanup(() => DeleteScratch(file));
+
+            foreach (var job in folder.GetDirectories())
+            {
+                if (!Guid.TryParseExact(job.Name, "N", out _)) continue;
+                TryCleanup(() =>
+                {
+                    if (!LocalFolder(job)) return;
+                    foreach (var file in job.GetFiles())
+                    {
+                        var name = file.Name;
+                        if (prefabs ? name.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) :
+                            name == "content.unitypackage" || name == "content.unitypackage.verified" ||
+                            name == "content.unitypackage.setup" ||
+                            name.EndsWith(DependencyReport.TextSuffix, StringComparison.Ordinal) ||
+                            name.EndsWith(DependencyReport.RepoSuffix, StringComparison.Ordinal))
+                            TryCleanup(() => DeleteScratch(file));
+                    }
+                    if (!job.EnumerateFileSystemInfos().Any()) job.Delete();
+                });
+            }
+        }
+
+        private static void DeleteScratch(FileInfo file)
+        {
+            if ((file.Attributes & FileAttributes.ReparsePoint) == 0) file.Delete();
+        }
+
         private static bool InAssets(string directory)
         {
             var root = Path.GetFullPath(Application.dataPath).TrimEnd(Path.DirectorySeparatorChar);

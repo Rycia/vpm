@@ -50,9 +50,11 @@ namespace Rycia.PackageExporter
             window.titleContent = new GUIContent("Rycia's Package Exporter");
             window.minSize = new Vector2(440, 320);
             window.Show();
+            PackageExport.ScheduleCleanup();
         }
         private void OnEnable()
         {
+            PackageExport.ScheduleCleanup();
             packageNameStyle = packageInfoStyle = null;
             titleContent = new GUIContent("Rycia's Package Exporter"); minSize = new Vector2(440, 320);
             search = new SearchField(); date = DateTime.Today; dirty = namesDirty = true;
