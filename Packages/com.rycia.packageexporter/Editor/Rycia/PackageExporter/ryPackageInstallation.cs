@@ -338,6 +338,19 @@ namespace Rycia.PackageExporter
                 "Puts the unity package content inside a \"*.packed\" file, inside another package. When imported, the user will be guided through dependency installation. This removes room for error on the end-user's side, but obfuscates the package's contents in the \".packed\" content file. Has potential security benefits when signing is enabled."),
                 config.embedInstaller, EditorStyles.boldLabel);
             if (embed != config.embedInstaller) Change(() => { config.embedInstaller = embed; if (display != null) display.report = null; }, false);
+            using (new EditorGUI.DisabledScope(dirty || namesDirty || display?.evaluation == null || display.stale))
+            {
+                if (GUILayout.Button(new GUIContent("Preview Importer",
+                    "Preview the current package and dependencies. No export, installation or signing. Rycia Signed checks the public fingerprint online."), GUILayout.Height(26)))
+                {
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(display.preview?.error)) throw new InvalidDataException(display.preview.error);
+                        ryPackageImporterPreview.Open(config, display.evaluation, display.preview.filename);
+                    }
+                    catch (Exception error) { EditorUtility.DisplayDialog("Cannot preview importer", error.Message, "Close"); }
+                }
+            }
             if (!embed)
             {
                 EditorGUILayout.LabelField("Standard Unity package. Enable this advanced option to include a guided dependency installer for VRChat SDK projects.", EditorStyles.wordWrappedLabel);

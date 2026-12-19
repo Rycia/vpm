@@ -140,13 +140,19 @@ The repository file only adds sources. It does not install packages. Each additi
 
 The guide includes a SHA-256 checksum of the finished .unitypackage, including setup when enabled. The example uses an illustrative hash. On Windows, run `Get-FileHash '.\ExampleAvatar v1.unitypackage'` in PowerShell and compare the result with the guide from the same release.
 
+## Preview the importer
+
+Choose **Installation > Preview Importer** for a package. You can preview with embedding off. The window uses the current filename, evaluated files, rewritten paths and selected dependencies. Use the tabs to try optional packages, manual instructions and Poiyomi choices when available. Close and reopen to pick up configuration changes.
+
+Preview changes stay in the window. It cannot export, sign, download or install packages. For Rycia Signed it sends the existing public key fingerprint to the registry to show the creator. A checksum is only available after export. The preview uses local versions and manifests. The actual download list depends on the recipient’s installed packages and the versions available at installation.
+
 ## Send one file with Rycia's Package Importer
 
 New and duplicated packages export a standard .unitypackage by default. For guided dependency setup, enable the advanced option **Installation > Embed Hands-Off Installation** for that package. You can turn it on without saving a separate guide. Select required packages under **Dependency View**.
 
 1. Check the required packages and their public HTTPS VPM listings. Checked optional VPM packages appear in the importer, selected by default. The recipient can untick extras before approving downloads. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
 2. Export and test in a clean VRChat SDK project using the recipient's Unity version. Send the single .unitypackage. It contains the generated editor script and a verified copy of the content. It does not bundle third-party packages.
-3. Tell the recipient to **import both files** and choose a Poiyomi edition if prompted. Review the signing notice, names, versions and sources in the scrollable grid. Package downloads wait for **Yes, install dependencies**. For manual installation, choose **Copy package list and sources**, then **No, I’ll install them myself**.
+3. Tell the recipient to **import both files** and choose a Poiyomi edition if prompted. Review the signing notice, names, versions and sources in the scrollable grid. Package downloads wait for **Yes, install dependencies**. For manual installation, choose **Copy Package List & Sources**, then **No, I’ll install them myself**.
 4. If a request fails, use **Retry** for that package. Setup stops if a selected download or verification fails. Manual items are reported separately. To try again, go to the top bar under **Rycia > Package Importer > Run (package name)**.
 5. Review the contents in Unity. **Remove setup** removes the importer and its packed copy. **Keep setup** retains the menu entry. Both choices leave installed packages and imported content in place.
 
@@ -177,7 +183,7 @@ Return to **Installation** to see your linked Discord username. The exporter che
 
 Anyone with the full fingerprint can look up your Discord username and ID. Anyone with Discord can register. Only the Creator role in House of the Wolf adds a **Verified Creator** badge. The badge expires 24 hours after the role check. Your username stays linked. Sign in again through **My keys** to refresh the role or permanently revoke a key.
 
-Recipients can select **Check Discord identity** to inspect the automatic lookup. The key owner or registry administrator can permanently revoke a fingerprint. Revocation blocks Rycia Signed exports and installation through new Rycia Signed importers using that key. Earlier importer versions and completed installations are unaffected.
+Rycia Signed automatically fetches the registered creator and badge status before each installation review. Select **Check Signage** to open the full registry record. The key owner or registry administrator can permanently revoke a fingerprint. Revocation blocks Rycia Signed exports and installation through new Rycia Signed importers using that key. Earlier importer versions and completed installations are unaffected.
 
 The registry checks House of the Wolf roles when it looks up a key. The Blacklisted role temporarily blocks all keys and new registrations for that account. Removing the role clears this restriction on the next check. Manual suspensions and permanent revocations remain in effect. Support can look up keys by Discord ID. Admins can browse keys and manage temporary suspensions. Only the registry owner can permanently revoke another person’s key. A matching identity alone cannot guarantee a safe package. Always get the file directly from a trusted creator.
 
