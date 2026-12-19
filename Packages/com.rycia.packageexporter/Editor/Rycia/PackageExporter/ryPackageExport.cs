@@ -87,7 +87,7 @@ namespace Rycia.PackageExporter
                 if (copyPath != null) report.CheckDestination(Path.GetDirectoryName(copyPath));
             }
             // Finish validation, setup and checksums before publishing or replacing any files.
-            var staging = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp", "ry-" + Guid.NewGuid().ToString("N"));
+            var staging = Path.Combine(ExportCache, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
             var temporary = Path.Combine(staging, "content.unitypackage");
             try
@@ -137,7 +137,7 @@ namespace Rycia.PackageExporter
             var changes = new Stack<(string path, string backup)>();
             void Replace(string source, string path, bool required)
             {
-                var temp = Path.Combine(directory, ".rycia-rebuild-" + Guid.NewGuid().ToString("N"));
+                var temp = Path.Combine(PublicationScratch(directory), ".rycia-rebuild-" + Guid.NewGuid().ToString("N"));
                 try
                 {
                     File.Copy(source, temp);
@@ -211,7 +211,7 @@ namespace Rycia.PackageExporter
 
         private static void Publish(string source, string destination)
         {
-            var temporary = Path.Combine(Path.GetDirectoryName(destination), ".rycia-export-" + Guid.NewGuid().ToString("N") + ".tmp");
+            var temporary = Path.Combine(PublicationScratch(Path.GetDirectoryName(destination)), ".rycia-export-" + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
                 File.Copy(source, temporary, false);
@@ -219,8 +219,34 @@ namespace Rycia.PackageExporter
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
+        private static string ExportCache => Path.Combine(Path.GetDirectoryName(Application.dataPath),
+            "Library", "RyciaPackageExporter", "Exports");
+
+        private static bool InAssets(string directory)
+        {
+            var root = Path.GetFullPath(Application.dataPath).TrimEnd(Path.DirectorySeparatorChar);
+            var path = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar);
+            return path.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string PublicationScratch(string directory)
+        {
+            // External exports can be on another drive. Keep their atomic rename and
+            // rollback files on that drive. Never stage files in this project's Assets.
+            if (!InAssets(directory)) return directory;
+            return Directory.CreateDirectory(ExportCache).FullName;
+        }
+
         private static void VerifyWritable(string directory)
         {
+            // Do not create a throwaway asset just to check permissions. For Assets,
+            // the final move or replace checks destination permissions.
+            if (InAssets(directory))
+            {
+                if (!Directory.Exists(directory)) throw new DirectoryNotFoundException(directory);
+                return;
+            }
             var probe = Path.Combine(directory, ".rycia-write-check-" + Guid.NewGuid().ToString("N") + ".tmp");
             using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
         }
