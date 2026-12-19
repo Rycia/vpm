@@ -126,15 +126,40 @@ namespace Rycia.PackageExporter
     public sealed partial class ryPackageExporter
     {
         [NonSerialized] private string discordChallenge, discordResult;
-        [NonSerialized] private bool discordOpen, discordError;
+        [NonSerialized] private string discordPackage;
+        [NonSerialized] private bool discordError;
+        [NonSerialized] private GUIStyle discordButton;
 
         private void DrawDiscordRegistration(PackageConfiguration config, bool wrongAccount)
         {
-            discordOpen = EditorGUILayout.Foldout(discordOpen, "Link Discord", true);
-            if (!discordOpen) return;
+            GUILayout.Space(5);
+            var open = discordPackage == config.id;
+            if (discordButton == null) discordButton = new GUIStyle(GUI.skin.button) { fontStyle = FontStyle.Bold, fontSize = 14 };
+            var tint = GUI.backgroundColor;
+            try
+            {
+                GUI.backgroundColor = EditorGUIUtility.isProSkin ? new Color(.49f, .72f, 1f) : new Color(.72f, .85f, 1f);
+                if (GUILayout.Button(new GUIContent(open ? "Hide Discord registration" : "Link Discord",
+                    "Register your signing key with Discord. Already have a one-time code? Click here to paste it."),
+                    discordButton, GUILayout.Height(30)))
+                {
+                    discordPackage = open ? null : config.id;
+                    discordChallenge = discordResult = null;
+                }
+            }
+            finally { GUI.backgroundColor = tint; }
+            if (discordPackage != config.id)
+            {
+                EditorGUILayout.LabelField("Have a one-time code? Click Link Discord to enter it here.", EditorStyles.wordWrappedMiniLabel);
+                GUILayout.Space(5);
+                return;
+            }
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                EditorGUILayout.LabelField("Register the current signing key. Each Windows or VRChat signing profile uses a separate key. You can use a device key without VRChat.", EditorStyles.wordWrappedLabel);
+                GUILayout.Label("Link Discord", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField(wrongAccount ? "Sign in to the selected VRChat account or choose device-only signing below." :
+                    string.IsNullOrEmpty(config.signingAccount) ? "Registering your Windows device key. To use a VRChat signing profile, verify that account below first." :
+                    "Registering the key for your selected VRChat signing profile.", EditorStyles.wordWrappedLabel);
                 if (GUILayout.Button("Get my signing key")) Application.OpenURL("https://vpm.rycia-soulblight.net/creators/");
                 var code = EditorGUILayout.TextField(new GUIContent("One-time code", "Paste the rycia1 code from your own My keys page. It expires after 15 minutes."), discordChallenge ?? "");
                 if (code != discordChallenge) { discordChallenge = code; discordResult = null; }

@@ -94,21 +94,45 @@ async function handle(req,env) {
   const sid=await hash(enc.encode(token))
   const user=await env.DB.prepare('SELECT * FROM sessions WHERE sid=? AND expiry>?').bind(sid,now()).first()
   if(!user) return login()
+  const csrf=await hash(enc.encode('rycia-form-v1:'+sid))
   if(req.method==='GET' && path==='/account') {
+    const hidden='<input type="hidden" name="csrf" value="'+csrf+'">'
     const keys=await env.DB.prepare('SELECT fingerprint FROM creator_keys WHERE uid=? AND revoked=0').bind(user.uid).all()
-    const list=keys.results.map(({fingerprint:fp})=>link(fp)+'<details><summary>Revoke this key</summary><form action="/revoke" method="post"><input type="hidden" name="key" value="'+fp+'"><button>Revoke permanently</button></form></details>').join('')
-    return page('Your signing keys','<h2>@'+esc(user.username)+'</h2><p>Discord ID '+user.uid+'</p>'+badge(user)+
+    const list=keys.results.map(({fingerprint:fp})=>link(fp)+'<details><summary>Revoke this key</summary><form action="/revoke" method="post">'+hidden+'<input type="hidden" name="key" value="'+fp+'"><button>Revoke permanently</button></form></details>').join('')
+    const account=page('Your signing keys','<h2>@'+esc(user.username)+'</h2><p>Discord ID '+user.uid+'</p>'+badge(user)+
       '<p><a href="/login">Refresh your Discord role</a></p>'+(list?'<hr>'+list:'')+
       '<hr><h2>Register a device</h2><p>1. Copy this one-time code into <b>Unity → Rycia → Package Exporter → Installation → Link Discord</b>. It expires 15 minutes after sign-in.</p><code>rycia1:'+user.uid+':'+user.challenge+'</code>'+
       '<p>2. Choose <b>Copy signed proof</b> in Unity. Paste only your own proof below. Never share your private key, password or identity.json.</p>'+
-      '<form method="post" action="/register"><label>Signed proof<textarea name="proof" rows="4" maxlength="3000" required autocomplete="off"></textarea></label>'+
+      '<form method="post" action="/register">' + hidden + '<label>Signed proof<textarea name="proof" rows="4" maxlength="3000" required autocomplete="off"></textarea></label>'+
       '<label><input type="checkbox" required name="consent" value="yes"> Publish my Discord username, ID, key fingerprint and current Creator endorsement for anyone with the fingerprint.</label><button>Register my key</button></form>'+
-      '<small>Sign in again to refresh your role. Endorsement expires in 24 hours. Revocation removes your public identity and permanently marks the key revoked. Discord access tokens are discarded after sign-in.</small><form method="post" action="/logout"><button>Sign out</button></form>')
+      '<small>Sign in again to refresh your role. Endorsement expires in 24 hours. Revocation removes your public identity and permanently marks the key revoked. Discord access tokens are discarded after sign-in.</small><form method="post" action="/logout">' + hidden + '<button>Sign out</button></form>')
+    // no-referrer can turn the Origin of a same-origin form POST into "null".
+    account.headers.set('Referrer-Policy','same-origin')
+    return account
   }
-  if(req.method!=='POST' || req.headers.get('Origin')!==BASE || !req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')) return response(null,403)
-  const length=Number(req.headers.get('Content-Length')??-1)
-  if(!(length>=0 && length<=8192)) return response(null,413)
-  const form=new URLSearchParams(await req.text())
+  const forbidden=()=>page('Reload your signing keys','<p>This form could not be verified. Open My keys again in the same browser and resubmit the form.</p><a href="/account">Open My keys</a>',403)
+  const origin=req.headers.get('Origin')
+  const site=req.headers.get('Sec-Fetch-Site')
+  if(req.method!=='POST' || (origin && origin!=='null' && origin!==BASE) ||
+     (site && site!=='same-origin') || req.headers.get('Content-Type')?.split(';')[0].trim()!=='application/x-www-form-urlencoded')
+    return forbidden()
+  const reader=req.body?.getReader()
+  if(!reader) return forbidden()
+  let body=''
+  const decoder=new TextDecoder()
+  let size=0
+  for(;;) {
+    const {done,value}=await reader.read()
+    if(done) break
+    size+=value.byteLength
+    if(size>8192) {
+      await reader.cancel()
+      return error('The form is too large. Paste only the signed proof from Unity.')
+    }
+    body+=decoder.decode(value,{stream:true})
+  }
+  const form=new URLSearchParams(body+decoder.decode())
+  if(form.get('csrf')!==csrf) return forbidden()
   if(path==='/logout') {
     await env.DB.prepare('DELETE FROM sessions WHERE sid=?').bind(sid).run()
     return redirect(HOME,cookie('session','',0))
