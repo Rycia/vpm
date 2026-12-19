@@ -31,7 +31,7 @@ namespace Rycia.PackageExporter
         public bool showForceActive, forceActive;
         public List<AssetReference> editorOnlyTargets = new List<AssetReference>();
         public bool showRemoveEditorOnly, removeEditorOnly;
-        public bool embedInstaller;
+        public bool embedInstaller = false;
         public bool signInstaller;
         // False is the default for new configurations and older serialized settings.
         public bool selfSigned;
@@ -51,6 +51,8 @@ namespace Rycia.PackageExporter
             var copy = JsonUtility.FromJson<PackageConfiguration>(JsonUtility.ToJson(this));
             copy.id = Guid.NewGuid().ToString("N");
             copy.filename += " Copy";
+            // Embedding an editor script requires an explicit choice for each package.
+            copy.embedInstaller = false;
             return copy;
         }
     }

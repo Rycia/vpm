@@ -142,7 +142,7 @@ The guide includes a SHA-256 checksum of the finished .unitypackage, including s
 
 ## Send one file with Rycia's Package Importer
 
-**Installation > Embed Automatic Dependency Installation** starts off for each configuration. You can turn it on without saving a separate guide. Select required packages under **Dependency View**.
+New and duplicated packages export a standard .unitypackage by default. For guided dependency setup, enable the advanced option **Installation > Embed Hands-Off Installation** for that package. You can turn it on without saving a separate guide. Select required packages under **Dependency View**.
 
 1. Check the required packages and their public HTTPS VPM listings. Checked optional VPM packages appear in the importer, selected by default. The recipient can untick extras before approving downloads. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
 2. Export and test in a clean VRChat SDK project using the recipient's Unity version. Send the single .unitypackage. It contains the generated editor script and a verified copy of the content. It does not bundle third-party packages.
