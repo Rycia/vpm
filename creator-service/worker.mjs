@@ -23,13 +23,20 @@ function response(body, status=200, extra={}) {
     'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",...extra}})
 }
 function page(title,body,status=200) {
-  return response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' · Rycia</title><style>body{background:radial-gradient(ellipse at top,#192b41,#0c0e16 70%);background-attachment:fixed;color:#f4f6ff;font:17px/1.55 system-ui;margin:5vh auto;width:min(670px,91%)}main{border:1px solid #384458;border-radius:20px;padding:clamp(18px,4vw,36px);background:#141925;margin:24px 0}h1{font-size:clamp(28px,5vw,38px);line-height:1.2;margin:0 0 20px;letter-spacing:-.04em}h2{font-size:21px}a,strong{color:#73e7fc}p{color:#c5ccdf}code,textarea{background:#0b101c;color:#deeafe;display:block;width:100%;box-sizing:border-box;border:1px solid #41506a;border-radius:9px;padding:12px;overflow-wrap:anywhere;font-size:15px;user-select:all}button{background:#73e7fc;color:#101425;font-weight:bold;font-size:16px;border:none;border-radius:10px;padding:12px 18px;cursor:pointer}hr{border:0;border-top:1px solid #384458;margin:24px 0}small{color:#abb3c9}summary{cursor:pointer}form{margin:16px 0}label{display:block;margin:14px 0}a{overflow-wrap:anywhere}</style><body><a href="'+HOME+'">← Rycia’s Package Exporter</a><main><h1>'+esc(title)+'</h1>'+body+'</main></body></html>',status)
+  return response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' · Rycia</title><style>body{background:radial-gradient(ellipse at top,#192b41,#0c0e16 70%);background-attachment:fixed;color:#f4f6ff;font:17px/1.55 system-ui;margin:5vh auto;width:min(670px,91%)}main{border:1px solid #384458;border-radius:20px;padding:clamp(18px,4vw,36px);background:#141925;margin:24px 0}h1{font-size:clamp(28px,5vw,38px);line-height:1.2;margin:0 0 20px;letter-spacing:-.04em}h2{font-size:21px}a,strong{color:#73e7fc}p{color:#c5ccdf}code,textarea{background:#0b101c;color:#deeafe;display:block;width:100%;box-sizing:border-box;border:1px solid #41506a;border-radius:9px;padding:12px;overflow-wrap:anywhere;font-size:15px;user-select:all}button{background:#73e7fc;color:#101425;font-weight:bold;font-size:16px;border:none;border-radius:10px;padding:12px 18px;cursor:pointer}hr{border:0;border-top:1px solid #384458;margin:24px 0}small{color:#abb3c9}summary{cursor:pointer}form{margin:16px 0}label{display:block;margin:14px 0}a{overflow-wrap:anywhere}.masked{margin:12px 0}.masked summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid #41506a;border-radius:9px;background:#0b101c;font:15px monospace;color:#deeafe;list-style:none}.masked summary::-webkit-details-marker{display:none}.masked summary:focus-visible{outline:2px solid #73e7fc;outline-offset:3px}.masked b{padding:5px 12px;background:#73e7fc;color:#101425;border-radius:7px;font:600 14px system-ui}.masked b:hover{background:#a2f2ff}.masked[open] .reveal,.masked:not([open]) .hide{display:none}.masked code{margin-top:6px}</style><body><a href="'+HOME+'">← Rycia’s Package Exporter</a><main><h1>'+esc(title)+'</h1>'+body+'</main></body></html>',status)
 }
 const redirect = (url,token) => response(null,303,{'Location':url,...(token?{'Set-Cookie':token}:{})})
 const error = text => page('Couldn’t complete this step','<p>'+esc(text)+'</p><a href="/account">Return to your keys</a>',400)
 const login = staff => page('Creator sign-in','<p>Use Discord to manage your signing keys. You can register without joining House of the Wolf.</p><a href="/login'+(staff?'?dashboard=1':'')+'">Continue with Discord →</a>')
 const badge = row => row.endorsed_until > now() ? '<strong>Verified Creator · House of the Wolf</strong><p>Rycia recognizes this account as a creator. Role checked within the past 24 hours. This does not certify package contents.</p>' : '<p>Discord account confirmed. You can use Rycia Signed without the Creator role.</p>'
-const link = fp => '<a href="/keys/'+fp+'"><code>'+fp+'</code></a>'
+// Native disclosure keeps each value independently hidden without client scripts.
+function masked(value,linked=false) {
+  const code='<code>'+esc(value)+'</code>'
+  return '<details class="masked"><summary><span>'+esc(value.slice(0,4))+'••••••••</span>'+
+    '<b class="reveal">Reveal</b><b class="hide">Hide</b></summary>'+
+    (linked?'<a href="/keys/'+value+'">'+code+'</a>':code)+'</details>'
+}
+const link = fp => masked(fp,true)
 // Check current membership even when the key holder is signed out.
 async function access(env,uid) {
   if(!snowflake.test(uid)) throw Error('Invalid Discord ID')
@@ -122,10 +129,10 @@ async function handle(req,env) {
       }
       return response(JSON.stringify(record),200,{'Content-Type':'application/json; charset=utf-8'})
     }
-    if(!row) return page('Unregistered signing key','<p>This key has no Discord identity on file.</p><code>'+fp+'</code>',404)
-    if(suspended) return page('Signing key suspended','<p>This key is temporarily blocked. Check again after the suspension ends.</p><code>'+fp+'</code>')
-    if(row.revoked) return page('Revoked key','<p>Do not install packages signed with this key. Ask the creator for a new copy.</p><code>'+fp+'</code>')
-    return page('Discord-linked signing key','<h2>@'+esc(row.username)+'</h2><p>Discord ID '+esc(row.uid)+'</p>'+badge(row)+'<hr><p>Compare the full SHA-256 fingerprint with the one shown by your importer.</p><code>'+fp+'</code><p>This record confirms who registered the key. It cannot check the file on your computer.</p>')
+    if(!row) return page('Unregistered signing key','<p>This key has no Discord identity on file.</p>'+masked(fp),404)
+    if(suspended) return page('Signing key suspended','<p>This key is temporarily blocked. Check again after the suspension ends.</p>'+masked(fp))
+    if(row.revoked) return page('Revoked key','<p>Do not install packages signed with this key. Ask the creator for a new copy.</p>'+masked(fp))
+    return page('Discord-linked signing key','<h2>@'+esc(row.username)+'</h2><p>Discord ID '+esc(row.uid)+'</p>'+badge(row)+'<hr><p>Compare the full SHA-256 fingerprint with the one shown by your importer.</p>'+masked(fp)+'<p>This record confirms who registered the key. It cannot check the file on your computer.</p>')
   }
   if(!env.DISCORD_CLIENT_SECRET) return page('Discord sign-in is being set up','<p>Registration is temporarily unavailable. You can already generate and use a local key in the exporter.</p>',503)
   if(req.method==='GET' && path==='/login') {
@@ -161,7 +168,7 @@ async function handle(req,env) {
     const title=roles.owner?'Owner':roles.admin?'Admin':'Support'
     const intro='<a href="/account">My keys</a><form method="post" action="/admin/find">'+hidden+
       '<label>Discord user ID <input required name="uid" inputmode="numeric" pattern="[0-9]{17,20}" value="'+uid+'"></label><button>Find keys</button></form>'
-    if(!uid && !roles.admin) return page(title+' dashboard',intro+'<p>Look up signing keys by Discord ID. Open a fingerprint to check its current status.</p>')
+    if(!uid && !roles.admin) return page(title+' dashboard',intro+'<p>Look up signing keys by Discord ID. Reveal and open a fingerprint to check its current status.</p>')
     const query='SELECT k.*,h.owner_only FROM creator_keys k LEFT JOIN holds h USING(fingerprint) WHERE k.revoked=0 AND '
     const {results}=uid ? await env.DB.prepare(query+'k.uid=? ORDER BY k.fingerprint').bind(uid).all()
       : await env.DB.prepare(query+'k.fingerprint>? ORDER BY k.fingerprint LIMIT 26').bind(after).all()
@@ -176,7 +183,7 @@ async function handle(req,env) {
       if(roles.owner) html+=action(row.fingerprint,'revoke','Revoke permanently')
       return html
     }).join('')
-    return page(title+' dashboard',intro+(roles.owner?await ownerStatus():'')+'<p>Open a fingerprint to check live status. Removing a manual suspension leaves Discord restrictions in place. Permanent revocation cannot be undone.</p>'+
+    return page(title+' dashboard',intro+(roles.owner?await ownerStatus():'')+'<p>Reveal and open a fingerprint to check live status. Removing a manual suspension leaves Discord restrictions in place. Permanent revocation cannot be undone.</p>'+
       (rows||'<p>No matching keys.</p>')+(results.length>25?'<hr><a href="/admin?after='+results[24].fingerprint+'">Next page →</a>':''))
   }
   if(req.method==='GET' && path==='/admin') return dashboard(await permissions())
@@ -189,7 +196,7 @@ async function handle(req,env) {
     const account=page('Your signing keys','<h2>@'+esc(user.username)+'</h2><p>Discord ID '+user.uid+'</p>'+(roles.blocked?'<p>Your signing keys are suspended while you have the Blacklisted role. Registration is paused.</p>':badge(user))+
       (roles.support?'<p><a href="/admin">'+(roles.owner?'Owner dashboard · Manage all signing keys':roles.admin?'Admin dashboard':'Support dashboard')+'</a></p>':'')+
       '<p><a href="/login">Refresh your Discord role</a></p>'+(list?'<hr>'+list:'')+
-      (roles.blocked?'':'<hr><h2>Register a device</h2><p>1. Copy this one-time code into <b>Unity → Rycia → Package Exporter → Installation → Rycia Signed → Link Discord</b>. It expires 15 minutes after sign-in.</p><code>rycia1:'+user.uid+':'+user.challenge+'</code>'+
+      (roles.blocked?'':'<hr><h2>Register a device</h2><p>1. Reveal and copy this one-time code into <b>Unity → Rycia → Package Exporter → Installation → Rycia Signed → Link Discord</b>. It expires 15 minutes after sign-in.</p>'+masked('rycia1:'+user.uid+':'+user.challenge)+''+
       '<p>2. Choose <b>Copy signed proof</b> in Unity. Paste only your own proof below. Never share your private key, password or identity.json.</p>'+
       '<form method="post" action="/register">' + hidden + '<label>Signed proof<textarea name="proof" rows="4" maxlength="3000" required autocomplete="off"></textarea></label>'+
       '<label><input type="checkbox" required name="consent" value="yes"> Publish my Discord username, ID, key fingerprint and current Creator endorsement for anyone with the fingerprint.</label><button>Register my key</button></form>')+
@@ -249,7 +256,7 @@ async function handle(req,env) {
     if(!fingerprint.test(key) || form.get('confirm')!=='yes') return error('Confirm the fingerprint before revoking.')
     const change=await env.DB.prepare('UPDATE creator_keys SET revoked=1,uid=NULL,username=NULL,endorsed_until=0 WHERE fingerprint=? AND revoked=0').bind(key).run()
     if(!change.meta.changes) return error('That key is no longer active.')
-    return page('Key revoked','<p>This fingerprint is permanently revoked.</p><code>'+key+'</code><p><a href="/admin">Manage all signing keys</a></p>')
+    return page('Key revoked','<p>This fingerprint is permanently revoked.</p>'+masked(key)+'<p><a href="/admin">Manage all signing keys</a></p>')
   }
   if(path==='/revoke') {
     const key=form.get('key')

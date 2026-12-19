@@ -88,12 +88,25 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   assert.equal((await post('/register',{...data,proof:'x'.repeat(9000)})).status,400)
   assert.equal((await post('/register',data,'null')).status,303)
   assert.equal((await post('/register',data)).status,400)
+  function checkMask(html,value){
+    const prefix='<details class="masked"><summary><span>'+value.slice(0,4)+'••••••••</span>'
+    assert.ok(html.includes(prefix))
+    assert.ok(html.includes('>Reveal</b><b class="hide">Hide</b></summary>'))
+    const full='<code>'+value+'</code>'
+    assert.ok(html.includes(full))
+    assert.ok(!html.replace(/<details class="masked">.*?<\/details>/gs,'').includes(full))
+  }
+  const accountHtml=await (await get('/account')).text()
+  checkMask(accountHtml,fp)
+  assert.ok(accountHtml.includes('<a href="/keys/'+fp+'">'))
+  checkMask(accountHtml,accountHtml.match(/rycia1:[0-9]+:[a-f0-9]{64}/)[0])
   const lookup=async()=> (await get('/keys/'+fp)).text()
   assert.equal((await identity()).creatorSeconds,0)
   assert.equal((await identity()).status,'linked')
   assert.equal((await get('/admin')).status,403)
   roles=['809675050390781952']
   await login()
+  checkMask(await lookup(),fp)
   assert.match(await lookup(),/Verified Creator · House of the Wolf/)
   assert.equal((await post('/admin/revoke',{key:fp,confirm:'yes'})).status,403)
   const linked=await identity()
@@ -131,6 +144,7 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   assert.equal((await read(other)).status,'linked')
   assert.doesNotMatch(await (await get('/admin')).text(),/member|owner/)
   const found=await (await post('/admin/find',{uid:id})).text()
+  checkMask(found,other)
   assert.match(found,/member/)
   assert.doesNotMatch(found,/owner|Suspend key|Revoke permanently/)
   assert.equal((await post('/admin/suspend',action)).status,403)
@@ -168,6 +182,8 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   await login(true)
   assert.equal(await button(),true)
   const ownerPanel=await (await get('/admin')).text()
+  checkMask(ownerPanel,other)
+  checkMask(ownerPanel,rootKey)
   assert.match(ownerPanel,/test_user/)
   assert.match(ownerPanel,/All four roles found/)
   failure=429
