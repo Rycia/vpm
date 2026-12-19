@@ -23,7 +23,7 @@ function response(body, status=200, extra={}) {
     'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",...extra}})
 }
 function page(title,body,status=200) {
-  return response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' · Rycia</title><style>body{background:radial-gradient(ellipse at top,#192b41,#0c0e16 70%);background-attachment:fixed;color:#f4f6ff;font:17px/1.55 system-ui;margin:5vh auto;width:min(670px,91%)}main{border:1px solid #384458;border-radius:20px;padding:clamp(18px,4vw,36px);background:#141925;margin:24px 0}h1{font-size:clamp(28px,5vw,38px);line-height:1.2;margin:0 0 20px;letter-spacing:-.04em}h2{font-size:21px}a,strong{color:#73e7fc}p{color:#c5ccdf}code,textarea{background:#0b101c;color:#deeafe;display:block;width:100%;box-sizing:border-box;border:1px solid #41506a;border-radius:9px;padding:12px;overflow-wrap:anywhere;font-size:15px;user-select:all}button{background:#73e7fc;color:#101425;font-weight:bold;font-size:16px;border:none;border-radius:10px;padding:12px 18px;cursor:pointer}hr{border:0;border-top:1px solid #384458;margin:24px 0}small{color:#abb3c9}summary{cursor:pointer}form{margin:16px 0}label{display:block;margin:14px 0}a{overflow-wrap:anywhere}.masked{margin:12px 0}.masked summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid #41506a;border-radius:9px;background:#0b101c;font:15px monospace;color:#deeafe;list-style:none}.masked summary::-webkit-details-marker{display:none}.masked summary:focus-visible{outline:2px solid #73e7fc;outline-offset:3px}.masked b{padding:5px 12px;background:#73e7fc;color:#101425;border-radius:7px;font:600 14px system-ui}.masked b:hover{background:#a2f2ff}.masked[open] .reveal,.masked:not([open]) .hide{display:none}.masked code{margin-top:6px}</style><body><a href="'+HOME+'">← Rycia’s Package Exporter</a><main><h1>'+esc(title)+'</h1>'+body+'</main></body></html>',status)
+  return response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' · Rycia</title><style>body{background:radial-gradient(ellipse at top,#192b41,#0c0e16 70%);background-attachment:fixed;color:#f4f6ff;font:17px/1.55 system-ui;margin:5vh auto;width:min(670px,91%)}main{border:1px solid #384458;border-radius:20px;padding:clamp(18px,4vw,36px);background:#141925;margin:24px 0}h1{font-size:clamp(28px,5vw,38px);line-height:1.2;margin:0 0 20px;letter-spacing:-.04em}h2{font-size:21px}a,strong{color:#73e7fc}p{color:#c5ccdf}code,textarea{background:#0b101c;color:#deeafe;display:block;width:100%;box-sizing:border-box;border:1px solid #41506a;border-radius:9px;padding:12px;overflow-wrap:anywhere;font-size:15px;user-select:all}button{background:#73e7fc;color:#101425;font-weight:bold;font-size:16px;border:none;border-radius:10px;padding:12px 18px;cursor:pointer}hr{border:0;border-top:1px solid #384458;margin:24px 0}small{color:#abb3c9}summary{cursor:pointer}form{margin:16px 0}label{display:block;margin:14px 0}a{overflow-wrap:anywhere}.masked{position:relative;box-sizing:border-box;height:48px;margin:12px 0;border:1px solid #41506a;border-radius:9px;background:#0b101c;font:15px monospace;color:#deeafe}.masked summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;height:46px;list-style:none}.masked summary::-webkit-details-marker{display:none}.masked summary:focus-visible{outline:2px solid #73e7fc;outline-offset:3px;border-radius:8px}.masked b{padding:5px 12px;background:#73e7fc;color:#101425;border-radius:7px;font:600 14px system-ui}.masked b:hover{background:#a2f2ff}.masked[open] summary{position:absolute;right:0;top:0}.masked[open] summary span,.masked[open] .reveal,.masked:not([open]) .hide{display:none}.masked code{display:block;width:calc(100% - 86px);margin:0;padding:0 0 0 12px;line-height:36px;height:46px;font-size:14px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin;border:0;background:none}.masked code:focus-visible{outline:2px solid #73e7fc}.identity{display:flex;align-items:center;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere;margin-bottom:4px}.identity+p{margin-top:0;color:#abb3c9;font-size:14px}.role{font:600 13px/1.5 system-ui;padding:3px 10px;border-radius:20px;background:#29344a;color:#dbe5fa}.role.creator{background:#103e40;color:#7ef0df}.role.blocked{background:#511e2b;color:#ffb0bb}.role.staff{background:#35295a;color:#d6c3ff}.role.unknown{background:#493416;color:#ffdc93}</style><body><a href="'+HOME+'">← Rycia’s Package Exporter</a><main><h1>'+esc(title)+'</h1>'+body+'</main></body></html>',status)
 }
 const redirect = (url,token) => response(null,303,{'Location':url,...(token?{'Set-Cookie':token}:{})})
 const error = text => page('Couldn’t complete this step','<p>'+esc(text)+'</p><a href="/account">Return to your keys</a>',400)
@@ -31,19 +31,20 @@ const login = staff => page('Creator sign-in','<p>Use Discord to manage your sig
 const badge = row => row.endorsed_until > now() ? '<strong>Verified Creator · House of the Wolf</strong><p>Rycia recognizes this account as a creator. Role checked within the past 24 hours. This does not certify package contents.</p>' : '<p>Discord account confirmed. You can use Rycia Signed without the Creator role.</p>'
 // Native disclosure keeps each value independently hidden without client scripts.
 function masked(value,linked=false) {
-  const code='<code>'+esc(value)+'</code>'
-  return '<details class="masked"><summary><span>'+esc(value.slice(0,4))+'••••••••</span>'+
+  const preview=value.startsWith('rycia1:') ? value.split(':')[1].slice(0,5) : value.slice(0,4)
+  const code='<code tabindex="0">'+esc(value)+'</code>'
+  return '<details class="masked"><summary><span>'+esc(preview)+'••••••••</span>'+
     '<b class="reveal">Reveal</b><b class="hide">Hide</b></summary>'+
     (linked?'<a href="/keys/'+value+'">'+code+'</a>':code)+'</details>'
 }
 const link = fp => masked(fp,true)
 // Check current membership even when the key holder is signed out.
-async function access(env,uid) {
+async function access(env,uid,signal) {
   if(!snowflake.test(uid)) throw Error('Invalid Discord ID')
   if(uid===env.ADMIN_DISCORD_ID) return {owner:true,admin:true,support:true}
   if(!env.DISCORD_BOT_TOKEN) throw Error('Missing role checker')
   const result=await fetch(API+'/guilds/'+GUILD+'/members/'+uid,{
-    headers:{Authorization:'Bot '+env.DISCORD_BOT_TOKEN.trim()},redirect:'manual',signal:AbortSignal.timeout(6000)
+    headers:{Authorization:'Bot '+env.DISCORD_BOT_TOKEN.trim()},redirect:'manual',signal:signal ?? AbortSignal.timeout(6000)
   })
   const member=await result.json()
   // Only Unknown Member permits nonmember access. Fail closed on outages or bot errors.
@@ -53,6 +54,34 @@ async function access(env,uid) {
   if(member.pending) return {}
   const admin=member.roles.includes(ADMIN)
   return {admin,support:admin || member.roles.includes(SUPPORT),creator:member.roles.includes(ROLE)}
+}
+
+function accountBadges(roles) {
+  const pill=(style,label)=>'<span class="role '+style+'">'+label+'</span>'
+  if(!roles) return pill('unknown','Status unavailable')
+  if(roles.owner) return pill('staff','Owner')
+  if(roles.blocked) return pill('blocked','Blacklisted')
+  let labels=roles.creator ? pill('creator','Creator') : ''
+  if(roles.admin) labels+=pill('staff','Admin')
+  else if(roles.support) labels+=pill('staff','Support')
+  return labels || pill('normal','Normal user')
+}
+
+// Bound dashboard latency and avoid repeating lookups for multiple device keys.
+// Display results never authorize actions or replace the live signing checks.
+async function dashboardBadges(env,rows) {
+  const ids=[...new Set(rows.map(row=>row.uid))]
+  const badges=new Map()
+  const signal=AbortSignal.timeout(4500)
+  async function load() {
+    while(ids.length && !signal.aborted) {
+      const uid=ids.shift()
+      try { badges.set(uid,accountBadges(await access(env,uid,signal))) }
+      catch { badges.set(uid,accountBadges(null)) }
+    }
+  }
+  await Promise.all([load(),load(),load()])
+  return badges
 }
 
 async function discordLogin(req,env,url) {
@@ -174,8 +203,11 @@ async function handle(req,env) {
       : await env.DB.prepare(query+'k.fingerprint>? ORDER BY k.fingerprint LIMIT 26').bind(after).all()
     const action=(key,path,label)=>'<details><summary>'+label+'</summary><form method="post" action="/admin/'+path+'">'+hidden+
       '<input type="hidden" name="key" value="'+key+'"><label><input type="checkbox" required name="confirm" value="yes"> I checked the fingerprint above.</label><button>'+label+'</button></form></details>'
-    const rows=results.slice(0,25).map(row=>{
-      let html='<hr><h2>@'+esc(row.username)+'</h2><p>Discord ID '+esc(row.uid)+'</p>'+link(row.fingerprint)
+    const visible=results.slice(0,25)
+    const [badges,health]=roles.owner ? await Promise.all([dashboardBadges(env,visible),ownerStatus()]) : [null,'']
+    const rows=visible.map(row=>{
+      const status=badges ? (badges.get(row.uid) ?? accountBadges(null)) : ''
+      let html='<hr><h2 class="identity">@'+esc(row.username)+status+'</h2><p>Discord ID '+esc(row.uid)+'</p>'+link(row.fingerprint)
       if(row.owner_only!=null) html+='<p>Manually suspended</p>'
       if(roles.owner || (roles.admin && row.uid!==env.ADMIN_DISCORD_ID && !row.owner_only)) {
         html+=row.owner_only==null?action(row.fingerprint,'suspend','Suspend key'):action(row.fingerprint,'restore','Remove manual suspension')
@@ -183,7 +215,7 @@ async function handle(req,env) {
       if(roles.owner) html+=action(row.fingerprint,'revoke','Revoke permanently')
       return html
     }).join('')
-    return page(title+' dashboard',intro+(roles.owner?await ownerStatus():'')+'<p>Reveal and open a fingerprint to check live status. Removing a manual suspension leaves Discord restrictions in place. Permanent revocation cannot be undone.</p>'+
+    return page(title+' dashboard',intro+health+'<p>Reveal and open a fingerprint to check live status. Removing a manual suspension leaves Discord restrictions in place. Permanent revocation cannot be undone.</p>'+
       (rows||'<p>No matching keys.</p>')+(results.length>25?'<hr><a href="/admin?after='+results[24].fingerprint+'">Next page →</a>':''))
   }
   if(req.method==='GET' && path==='/admin') return dashboard(await permissions())
