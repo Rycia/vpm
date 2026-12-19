@@ -1514,6 +1514,72 @@
           ],
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.avatardependencies-2026.1218.1.zip",
           "zipSHA256": "6f7711034b9f45be4817613ffa9b356e1a0057d848ac9a3fd38a86d1feb6319d"
+        },
+        "2026.1218.2": {
+          "name": "com.rycia.avatardependencies",
+          "displayName": "Rycia's Common Avatar Dependencies",
+          "version": "2026.1218.2",
+          "ryciaBuild": "2026.12.18.2",
+          "unity": "2022.3",
+          "description": "Install a collection of VRChat avatar tools through VPM. Enable the third-party repositories in the guide before installing.",
+          "author": {
+            "name": "Rycia"
+          },
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.avatardependencies"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.avatardependencies/Documentation~/Setup.md",
+          "vpmDependencies": {
+            "com.vrchat.avatars": "*",
+            "com.vrchat.core.vpm-resolver": "*",
+            "io.github.rurre.pumkinsavatartools": "*",
+            "de.thryrallo.vrc.avatar-performance-tools": "*",
+            "com.hfcred.animationrepathing": "*",
+            "com.github.kurotu.material-replacer": "*",
+            "adjerry91.vrcft.templates": "*",
+            "dev.foxscore.easy-login": "*",
+            "com.awavr.core": "*",
+            "com.awavr.vrcsdkplus": "*",
+            "com.awavr.noautogame": "*",
+            "com.awavr.hierarchyplus": "*",
+            "com.rycia.toolbox": "*",
+            "com.rycia.packageexporter": "*",
+            "com.rycia.minitools": "*"
+          },
+          "vpmRepositories": [
+            {
+              "id": "io.github.rurre.vpm",
+              "url": "https://rurre.github.io/vpm/index.json"
+            },
+            {
+              "id": "dev.thry.vpm",
+              "url": "https://vpm.thry.dev/index.json"
+            },
+            {
+              "id": "com.hfcred.vpm-listing",
+              "url": "https://hfcRed.github.io/VPM-Listing/index.json"
+            },
+            {
+              "id": "com.github.kurotu.vpm",
+              "url": "https://kurotu.github.io/vpm-repos/vpm.json"
+            },
+            {
+              "id": "adjerry91.vrcft.templates.listing",
+              "url": "https://Adjerry91.github.io/VRCFaceTracking-Templates/index.json"
+            },
+            {
+              "id": "dev.foxscore",
+              "url": "https://foxscore.dev/vpm/index.json"
+            },
+            {
+              "id": "com.awavr.vpm",
+              "url": "https://awa-vr.github.io/vrc-tools-vpm/index.json"
+            }
+          ],
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.avatardependencies-2026.1218.2.zip",
+          "zipSHA256": "67fad6501d5ce4a562c0b19769b556b252c14f768cbb577d6d0b984bcaf1c91d"
         }
       }
     },
@@ -1593,6 +1659,84 @@
           ],
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.worlddependencies-2026.1218.1.zip",
           "zipSHA256": "d4b4641a954eee3082a0f88c1b15eb51bae7ec481a63d45c37cb489633e02cbb"
+        },
+        "2026.1218.2": {
+          "name": "com.rycia.worlddependencies",
+          "displayName": "Rycia's Common World Dependencies",
+          "version": "2026.1218.2",
+          "ryciaBuild": "2026.12.18.2",
+          "unity": "2022.3",
+          "description": "Install a collection of VRChat world tools through VPM. Enable the third-party repositories in the guide before installing.",
+          "author": {
+            "name": "Rycia"
+          },
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.worlddependencies"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.worlddependencies/Documentation~/Setup.md",
+          "vpmDependencies": {
+            "com.vrchat.worlds": "*",
+            "com.vrchat.core.vpm-resolver": "*",
+            "com.llealloo.audiolink": "*",
+            "vrchat.jordo.easyquestswitch": "*",
+            "com.vrcfury.vrcfury": "*",
+            "dev.architech.umbrella": "*",
+            "dev.architech.sdk": "*",
+            "dev.architech.videoplayershim": "*",
+            "com.cyan.cyantrigger": "*",
+            "net.markcreator.sizeprofiler": "*",
+            "xyz.drblackrat.simplestringloader": "*",
+            "com.hfcred.animationrepathing": "*",
+            "com.github.kurotu.material-replacer": "*",
+            "dev.foxscore.easy-login": "*",
+            "bobystarvrc.opennid": "*",
+            "dev.architech.protv": "*",
+            "com.rycia.toolbox": "*",
+            "com.rycia.packageexporter": "*",
+            "com.rycia.minitools": "*"
+          },
+          "vpmRepositories": [
+            {
+              "id": "com.vrcfury.vcc",
+              "url": "https://vcc.vrcfury.com"
+            },
+            {
+              "id": "dev.architech.listing",
+              "url": "https://vpm.techanon.dev/index.json"
+            },
+            {
+              "id": "com.cyan.cyantrigger.vcc-listing",
+              "url": "https://CyanLaser.github.io/CyanTrigger/index.json"
+            },
+            {
+              "id": "net.markcreator.sizeprofiler.listing",
+              "url": "https://Markcreator.github.io/SizeProfiler/index.json"
+            },
+            {
+              "id": "com.rozenix.vpm",
+              "url": "https://vpm.rozenix.com/index.json"
+            },
+            {
+              "id": "com.hfcred.vpm-listing",
+              "url": "https://hfcRed.github.io/VPM-Listing/index.json"
+            },
+            {
+              "id": "com.github.kurotu.vpm",
+              "url": "https://kurotu.github.io/vpm-repos/vpm.json"
+            },
+            {
+              "id": "dev.foxscore",
+              "url": "https://foxscore.dev/vpm/index.json"
+            },
+            {
+              "id": "bobystarvrc.opennid.listing",
+              "url": "https://BobyStar.github.io/OpenNID/index.json"
+            }
+          ],
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.worlddependencies-2026.1218.2.zip",
+          "zipSHA256": "a29b50afafd98abc07bd8545cb7fe5368343872a4d3ddce9195699d66d4c23ad"
         }
       }
     }

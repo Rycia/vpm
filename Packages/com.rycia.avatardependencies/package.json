@@ -1,8 +1,8 @@
 {
   "name": "com.rycia.avatardependencies",
   "displayName": "Rycia's Common Avatar Dependencies",
-  "version": "2026.1218.1",
-  "ryciaBuild": "2026.12.18.1",
+  "version": "2026.1218.2",
+  "ryciaBuild": "2026.12.18.2",
   "unity": "2022.3",
   "description": "Install a collection of VRChat avatar tools through VPM. Enable the third-party repositories in the guide before installing.",
   "author": {
@@ -26,7 +26,10 @@
     "com.awavr.core": "*",
     "com.awavr.vrcsdkplus": "*",
     "com.awavr.noautogame": "*",
-    "com.awavr.hierarchyplus": "*"
+    "com.awavr.hierarchyplus": "*",
+    "com.rycia.toolbox": "*",
+    "com.rycia.packageexporter": "*",
+    "com.rycia.minitools": "*"
   },
   "vpmRepositories": [
     {

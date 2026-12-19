@@ -1,6 +1,6 @@
 # Rycia's Common World Dependencies
 
-Use this bundle in a VRChat world project. It contains only a manifest, Unity metadata and this guide. Adding the bundle asks VPM to resolve all packages below. For a smaller selection, install individual tools instead.
+Use this bundle in a VRChat world project. It contains only a manifest, Unity metadata and this guide. VPM installs Rycia's Toolbox, Package Exporter and Minitools from the same listing alongside the other packages below. For a smaller selection, install individual tools instead.
 
 1. Enable the official and curated VRChat repositories in ALCOM or Creator Companion.
 2. Add [Rycia's listing](https://vpm.rycia-soulblight.net/index.json) and the third-party listing URLs below in repository settings. Review each source before enabling it.
@@ -36,3 +36,6 @@ Use this bundle in a VRChat world project. It contains only a manifest, Unity me
 - dev.foxscore.easy-login
 - bobystarvrc.opennid
 - dev.architech.protv
+- com.rycia.toolbox
+- com.rycia.packageexporter
+- com.rycia.minitools
