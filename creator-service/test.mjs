@@ -93,12 +93,17 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   function checkMask(html,value,preview=value.slice(0,4)){
     const prefix='<details class="masked"><summary><span>'+preview+'••••••••</span>'
     assert.ok(html.includes(prefix))
+    assert.equal(html.match(/class="copy-value"/g).length,html.match(/<details class="masked">/g).length)
+    assert.ok(html.includes('title="Copy full '+(value.startsWith('rycia1:')?'registration code':'fingerprint')+'">Copy</button>'))
     assert.ok(html.includes('>Reveal</b><b class="hide">Hide</b></summary>'))
     const full='<code tabindex="0">'+value+'</code>'
     assert.ok(html.includes(full))
     assert.ok(!html.replace(/<details class="masked">.*?<\/details>/gs,'').includes(full))
   }
-  const accountHtml=await (await get('/account')).text()
+  const accountResponse=await get('/account')
+  const accountHtml=await accountResponse.text()
+  const scriptNonce=accountHtml.match(/<script nonce="([a-f0-9]{64})">/)[1]
+  assert.ok(accountResponse.headers.get('Content-Security-Policy').includes("script-src 'nonce-"+scriptNonce+"'"))
   checkMask(accountHtml,fp)
   assert.ok(accountHtml.includes('<a href="/keys/'+fp+'">'))
   checkMask(accountHtml,accountHtml.match(/rycia1:[0-9]+:[a-f0-9]{64}/)[0],id.slice(0,5))

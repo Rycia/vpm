@@ -18,12 +18,35 @@ const now = () => Math.floor(Date.now()/1000)
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const cookie = (name,value,age) => '__Host-'+name+'='+value+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+age
 const read = (r,name) => (r.headers.get('Cookie') || '').split(/;\s*/).find(p=>p.startsWith('__Host-'+name+'='))?.split('=')[1]
-function response(body, status=200, extra={}) {
+function response(body, status=200, extra={},scriptNonce='') {
   return new Response(body,{status,headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer',
-    'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",...extra}})
+    'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; "+(scriptNonce?"script-src 'nonce-"+scriptNonce+"'; ":"")+"style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",...extra}})
 }
+const copyScript = `
+for (const button of document.querySelectorAll('.copy-value')) {
+  let timer
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    const row = button.parentElement
+    const message = row.querySelector('[role=status]')
+    message.className = ''
+    message.textContent = ''
+    try {
+      await navigator.clipboard.writeText(row.querySelector('code').textContent)
+      button.textContent = 'Copied'
+      message.className = 'success'
+      message.textContent = 'Copied to clipboard.'
+    } catch {
+      button.textContent = 'Retry'
+      message.textContent = 'Copy blocked. Allow clipboard access or reveal and copy manually.'
+    }
+    timer = setTimeout(() => { button.textContent = 'Copy' }, 2000)
+  })
+}
+`
 function page(title,body,status=200) {
-  return response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' · Rycia</title><style>body{background:radial-gradient(ellipse at top,#192b41,#0c0e16 70%);background-attachment:fixed;color:#f4f6ff;font:17px/1.55 system-ui;margin:5vh auto;width:min(670px,91%)}main{border:1px solid #384458;border-radius:20px;padding:clamp(18px,4vw,36px);background:#141925;margin:24px 0}h1{font-size:clamp(28px,5vw,38px);line-height:1.2;margin:0 0 20px;letter-spacing:-.04em}h2{font-size:21px}a,strong{color:#73e7fc}p{color:#c5ccdf}code,textarea{background:#0b101c;color:#deeafe;display:block;width:100%;box-sizing:border-box;border:1px solid #41506a;border-radius:9px;padding:12px;overflow-wrap:anywhere;font-size:15px;user-select:all}button{background:#73e7fc;color:#101425;font-weight:bold;font-size:16px;border:none;border-radius:10px;padding:12px 18px;cursor:pointer}hr{border:0;border-top:1px solid #384458;margin:24px 0}small{color:#abb3c9}summary{cursor:pointer}form{margin:16px 0}label{display:block;margin:14px 0}a{overflow-wrap:anywhere}.masked{position:relative;box-sizing:border-box;height:48px;margin:12px 0;border:1px solid #41506a;border-radius:9px;background:#0b101c;font:15px monospace;color:#deeafe}.masked summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;height:46px;list-style:none}.masked summary::-webkit-details-marker{display:none}.masked summary:focus-visible{outline:2px solid #73e7fc;outline-offset:3px;border-radius:8px}.masked b{padding:5px 12px;background:#73e7fc;color:#101425;border-radius:7px;font:600 14px system-ui}.masked b:hover{background:#a2f2ff}.masked[open] summary{position:absolute;right:0;top:0}.masked[open] summary span,.masked[open] .reveal,.masked:not([open]) .hide{display:none}.masked code{display:block;width:calc(100% - 86px);margin:0;padding:0 0 0 12px;line-height:36px;height:46px;font-size:14px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin;border:0;background:none}.masked code:focus-visible{outline:2px solid #73e7fc}.identity{display:flex;align-items:center;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere;margin-bottom:4px}.identity+p{margin-top:0;color:#abb3c9;font-size:14px}.role{font:600 13px/1.5 system-ui;padding:3px 10px;border-radius:20px;background:#29344a;color:#dbe5fa}.role.creator{background:#103e40;color:#7ef0df}.role.blocked{background:#511e2b;color:#ffb0bb}.role.staff{background:#35295a;color:#d6c3ff}.role.unknown{background:#493416;color:#ffdc93}</style><body><a href="'+HOME+'">← Rycia’s Package Exporter</a><main><h1>'+esc(title)+'</h1>'+body+'</main></body></html>',status)
+  const scriptNonce=nonce()
+  return response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' · Rycia</title><style>body{background:radial-gradient(ellipse at top,#192b41,#0c0e16 70%);background-attachment:fixed;color:#f4f6ff;font:17px/1.55 system-ui;margin:5vh auto;width:min(670px,91%)}main{border:1px solid #384458;border-radius:20px;padding:clamp(18px,4vw,36px);background:#141925;margin:24px 0}h1{font-size:clamp(28px,5vw,38px);line-height:1.2;margin:0 0 20px;letter-spacing:-.04em}h2{font-size:21px}a,strong{color:#73e7fc}p{color:#c5ccdf}code,textarea{background:#0b101c;color:#deeafe;display:block;width:100%;box-sizing:border-box;border:1px solid #41506a;border-radius:9px;padding:12px;overflow-wrap:anywhere;font-size:15px;user-select:all}button{background:#73e7fc;color:#101425;font-weight:bold;font-size:16px;border:none;border-radius:10px;padding:12px 18px;cursor:pointer}hr{border:0;border-top:1px solid #384458;margin:24px 0}small{color:#abb3c9}summary{cursor:pointer}form{margin:16px 0}label{display:block;margin:14px 0}a{overflow-wrap:anywhere}.value-row{display:grid;grid-template-columns:minmax(0,1fr) 67px;align-items:center;gap:0 6px;margin:12px 0;background:#0b101c;border:1px solid #41506a;border-radius:9px;padding-right:7px}.copy-value{padding:5px 0;font:600 14px system-ui;color:#91edff;background:#203444;border-radius:7px}.copy-value:hover{background:#294a60}.value-row small{grid-column:1/-1;color:#ffdc93;padding:0 8px 6px}.value-row small:empty{display:none}.value-row small.success{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.masked summary span{overflow:hidden;white-space:nowrap}.masked{position:relative;box-sizing:border-box;height:46px;margin:0;min-width:0;border-radius:9px;background:#0b101c;font:15px monospace;color:#deeafe}.masked summary{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 0 0 8px;height:46px;list-style:none}.masked summary::-webkit-details-marker{display:none}.masked summary:focus-visible{outline:2px solid #73e7fc;outline-offset:3px;border-radius:8px}.masked b{padding:5px 8px;background:#73e7fc;color:#101425;border-radius:7px;font:600 14px system-ui}.masked b:hover{background:#a2f2ff}.masked[open] summary{position:absolute;right:0;top:0}.masked[open] summary span,.masked[open] .reveal,.masked:not([open]) .hide{display:none}.masked code{display:block;width:calc(100% - 58px);margin:0;padding:0 0 0 12px;line-height:36px;height:46px;font-size:14px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin;border:0;background:none}.masked code:focus-visible{outline:2px solid #73e7fc}.identity{display:flex;align-items:center;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere;margin-bottom:4px}.identity+p{margin-top:0;color:#abb3c9;font-size:14px}.role{font:600 13px/1.5 system-ui;padding:3px 10px;border-radius:20px;background:#29344a;color:#dbe5fa}.role.creator{background:#103e40;color:#7ef0df}.role.blocked{background:#511e2b;color:#ffb0bb}.role.staff{background:#35295a;color:#d6c3ff}.role.unknown{background:#493416;color:#ffdc93}</style><body><a href="'+HOME+'">← Rycia’s Package Exporter</a><main><h1>'+esc(title)+'</h1>'+body+'</main><script nonce="'+scriptNonce+'">'+copyScript+'</script></body></html>',status,{},scriptNonce)
 }
 const redirect = (url,token) => response(null,303,{'Location':url,...(token?{'Set-Cookie':token}:{})})
 const error = text => page('Couldn’t complete this step','<p>'+esc(text)+'</p><a href="/account">Return to your keys</a>',400)
@@ -33,9 +56,10 @@ const badge = row => row.endorsed_until > now() ? '<strong>Verified Creator · H
 function masked(value,linked=false) {
   const preview=value.startsWith('rycia1:') ? value.split(':')[1].slice(0,5) : value.slice(0,4)
   const code='<code tabindex="0">'+esc(value)+'</code>'
-  return '<details class="masked"><summary><span>'+esc(preview)+'••••••••</span>'+
+  return '<div class="value-row"><details class="masked"><summary><span>'+esc(preview)+'••••••••</span>'+
     '<b class="reveal">Reveal</b><b class="hide">Hide</b></summary>'+
-    (linked?'<a href="/keys/'+value+'">'+code+'</a>':code)+'</details>'
+    (linked?'<a href="/keys/'+value+'">'+code+'</a>':code)+'</details>'+
+    '<button type="button" class="copy-value" title="Copy full '+(linked || fingerprint.test(value)?'fingerprint':'registration code')+'">Copy</button><small role="status"></small></div>'
 }
 const link = fp => masked(fp,true)
 // Check current membership even when the key holder is signed out.
@@ -228,7 +252,7 @@ async function handle(req,env) {
     const account=page('Your signing keys','<h2>@'+esc(user.username)+'</h2><p>Discord ID '+user.uid+'</p>'+(roles.blocked?'<p>Your signing keys are suspended while you have the Blacklisted role. Registration is paused.</p>':badge(user))+
       (roles.support?'<p><a href="/admin">'+(roles.owner?'Owner dashboard · Manage all signing keys':roles.admin?'Admin dashboard':'Support dashboard')+'</a></p>':'')+
       '<p><a href="/login">Refresh your Discord role</a></p>'+(list?'<hr>'+list:'')+
-      (roles.blocked?'':'<hr><h2>Register a device</h2><p>1. Reveal and copy this one-time code into <b>Unity → Rycia → Package Exporter → Installation → Rycia Signed → Link Discord</b>. It expires 15 minutes after sign-in.</p>'+masked('rycia1:'+user.uid+':'+user.challenge)+''+
+      (roles.blocked?'':'<hr><h2>Register a device</h2><p>1. Copy this one-time code and paste it into <b>Unity → Rycia → Package Exporter → Installation → Rycia Signed → Link Discord</b>. It expires 15 minutes after sign-in.</p>'+masked('rycia1:'+user.uid+':'+user.challenge)+''+
       '<p>2. Choose <b>Copy signed proof</b> in Unity. Paste only your own proof below. Never share your private key, password or identity.json.</p>'+
       '<form method="post" action="/register">' + hidden + '<label>Signed proof<textarea name="proof" rows="4" maxlength="3000" required autocomplete="off"></textarea></label>'+
       '<label><input type="checkbox" required name="consent" value="yes"> Publish my Discord username, ID, key fingerprint and current Creator endorsement for anyone with the fingerprint.</label><button>Register my key</button></form>')+
