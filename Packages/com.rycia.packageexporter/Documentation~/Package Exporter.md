@@ -146,7 +146,7 @@ New and duplicated packages export a standard .unitypackage by default. For guid
 
 1. Check the required packages and their public HTTPS VPM listings. Checked optional VPM packages appear in the importer, selected by default. The recipient can untick extras before approving downloads. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
 2. Export and test in a clean VRChat SDK project using the recipient's Unity version. Send the single .unitypackage. It contains the generated editor script and a verified copy of the content. It does not bundle third-party packages.
-3. Tell the recipient to **import both files** and choose a Poiyomi edition if prompted. Review the signing notice, names, versions and sources in the scrollable grid. Package downloads wait for **Yes, install these dependencies**. For manual installation, choose **Copy package list and sources**, then **No, I'll install them myself**.
+3. Tell the recipient to **import both files** and choose a Poiyomi edition if prompted. Review the signing notice, names, versions and sources in the scrollable grid. Package downloads wait for **Yes, install dependencies**. For manual installation, choose **Copy package list and sources**, then **No, I’ll install them myself**.
 4. If a request fails, use **Retry** for that package. Setup stops if a selected download or verification fails. Manual items are reported separately. To try again, go to the top bar under **Rycia > Package Importer > Run (package name)**.
 5. Review the contents in Unity. **Remove setup** removes the importer and its packed copy. **Keep setup** retains the menu entry. Both choices leave installed packages and imported content in place.
 
@@ -191,7 +191,7 @@ The importer deliberately treats declared ranges as minimums. It can select Audi
 
 Setup skips FinalIK Stub when it detects FinalIK. For Pro, sign in and download the shaders through **Poi > Package Manager**. The importer remains open without blocking that window. Continue becomes available after Unity loads the Pro shader. Setup also checks the installed file list when available. A downloader alone cannot pass verification.
 
-If you change your mind, cancel the active download and choose **Nevermind, I'll download Poiyomi Toon**. Review Toon and its dependencies. The importer stages them before moving the unfinished Pro downloader to a backup in Library and updating the VPM manifest. This option only applies when setup added the downloader, the creator allows Toon and no other package requires Pro. Choosing Toon does not convert Pro materials.
+If you change your mind, cancel the active download and choose **Switch to Poiyomi Toon**. Review Toon and its dependencies. The importer stages them before moving the unfinished Pro downloader to a backup in Library and updating the VPM manifest. This option only applies when setup added the downloader, the creator allows Toon and no other package requires Pro. Choosing Toon does not convert Pro materials.
 
 Before importing content and again before reporting success, setup checks the installation against Unity's registered packages and their package.json files. The final screen lists verified versions. Update the exporter and re-export to include these checks in existing distributions.
 

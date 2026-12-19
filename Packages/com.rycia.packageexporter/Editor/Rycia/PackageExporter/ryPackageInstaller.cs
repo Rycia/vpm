@@ -297,9 +297,10 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         window.titleContent = new GUIContent("Rycia's Package Importer");
         window.question = prompt;
         var grid = prompt.rows?.Length > 0;
-        var size = new Vector2(grid ? 780 : 560, grid ? 530 : 230);
         var main = EditorGUIUtility.GetMainWindowPosition();
-        window.minSize = new Vector2(grid ? 530 : 440, 160);
+        window.minSize = new Vector2(350, 190);
+        var size = new Vector2(Mathf.Clamp(grid ? 820 : 560, 350, Mathf.Max(350, main.width - 40)),
+            Mathf.Clamp(grid ? 530 : 245, 190, Mathf.Max(190, main.height - 70)));
         window.position = new Rect(main.center - size / 2, size);
         window.ShowModal();
         return prompt.answer;
@@ -319,111 +320,228 @@ internal sealed class RyciaPackageImporter___SHORT__ : EditorWindow
         return ShowQuestion(new Question {
             message = (revised ? "Additional dependencies found! Review the updated list before installation." :
                 "Install these packages and import the content?") + notes, rows = rows,
-            buttons = new[] { "Yes, install them for me.", "No, I'll install them myself." }
+            buttons = new[] { "Yes, install dependencies", "No, I’ll install them myself" }
         }) == 0;
     }
 
-    // Unity can restore the last grid's window size on the next short question.
-    // Fit once, after the editor skin is available, then respect manual resizing.
-    private void FitQuestion()
+    private GUIStyle section, detail, gridText, action, secondary, toggleText, centered;
+    private const float Margin = 14f;
+    private const float Gap = 6f;
+
+    private void PrepareStyles()
     {
-        fitted = true;
-        heading = new GUIStyle(EditorStyles.boldLabel) { fontSize = 18, wordWrap = true };
-        paragraph = new GUIStyle(EditorStyles.wordWrappedLabel) { fontSize = 17, wordWrap = true };
-        var main = EditorGUIUtility.GetMainWindowPosition();
-        var rows = question.rows;
-        var width = Mathf.Clamp(rows?.Length > 0 ? 780f : 560f, minSize.x, Mathf.Max(minSize.x, main.width - 40));
-        var textWidth = width - 52f;
-        var height = 88f + heading.CalcHeight(new GUIContent(Title), textWidth)
-            + paragraph.CalcHeight(new GUIContent(question.message), textWidth);
-        if (question.rows != null || Stage == "paused") height += Signed ? 108f : 68f;
-        if (question.choices != null) height += 50f * question.choices.Count;
-        if (rows != null)
+        if (heading != null) return;
+        GUIStyle Text(int size, bool bold = false) => new GUIStyle(bold ? EditorStyles.boldLabel : EditorStyles.label)
         {
-            height += Signed ? 192f : 158f;
-            if (rows.Length > 0) height += 50f + rows.Length * 40f;
+            fontSize = size, wordWrap = true, fixedHeight = 0, richText = false,
+            alignment = TextAnchor.UpperLeft, margin = new RectOffset(), padding = new RectOffset(1, 1, 2, 2)
+        };
+        heading = Text(20, true);
+        paragraph = Text(17);
+        section = Text(15, true);
+        detail = Text(14);
+        gridText = Text(13);
+        centered = new GUIStyle(gridText) { alignment = TextAnchor.UpperCenter };
+        toggleText = new GUIStyle(detail) { alignment = TextAnchor.MiddleLeft };
+        action = new GUIStyle(GUI.skin.button)
+        {
+            fontSize = 14, wordWrap = true, fixedHeight = 0, richText = false,
+            padding = new RectOffset(7, 7, 5, 5), margin = new RectOffset()
+        };
+        secondary = new GUIStyle(action) { fontSize = 13 };
+    }
+
+    private static Color Tint(float alpha) => EditorGUIUtility.isProSkin
+        ? new Color(1, 1, 1, alpha) : new Color(0, 0, 0, alpha);
+
+    private static string Wrap(string text) => (text ?? "").Replace("/", "/\u200b").Replace(".", ".\u200b")
+        .Replace("_", "_\u200b").Replace("-", "-\u200b");
+
+    private static float Height(GUIStyle style, string text, float width) =>
+        Mathf.Ceil(style.CalcHeight(new GUIContent(text), Mathf.Max(1, width))) + 2;
+
+    private static Rect Row(float height) =>
+        GUILayoutUtility.GetRect(0, 100000, height, height, GUILayout.ExpandWidth(true));
+
+    private static void Label(string text, GUIStyle style, float width)
+    {
+        GUI.Label(Row(Height(style, text, width)), text, style);
+    }
+
+    private void Section(string title, float width)
+    {
+        GUILayout.Space(12);
+        EditorGUI.DrawRect(Row(1), Tint(.18f));
+        GUILayout.Space(8);
+        Label(title, section, width);
+        GUILayout.Space(4);
+    }
+
+    private bool Check(string text, string tooltip, bool value, float width)
+    {
+        var rect = Row(Mathf.Max(27, Height(toggleText, text, width - 26) + 6));
+        var icon = new Rect(rect.x + 2, rect.center.y - 9, 18, 18);
+        if (GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none)) value = !value;
+        value = EditorGUI.Toggle(icon, value);
+        rect.xMin += 26;
+        GUI.Label(rect, new GUIContent(text, tooltip), toggleText);
+        return value;
+    }
+
+    private void DrawTrust(float width)
+    {
+        var text = Wrap(SignatureStatus);
+        var panel = Row(Height(detail, text, width - 24) + 16);
+        var accent = TrustLevel == MessageType.Error ? new Color(.94f, .32f, .26f) :
+            TrustLevel == MessageType.Warning ? new Color(.96f, .63f, .14f) : new Color(.2f, .62f, .86f);
+        EditorGUI.DrawRect(panel, Tint(.06f));
+        EditorGUI.DrawRect(new Rect(panel.x, panel.y, 3, panel.height), accent);
+        GUI.Label(new Rect(panel.x + 12, panel.y + 8, panel.width - 24, panel.height - 16), text, detail);
+        if (!Signed || question.rows == null || KeyFingerprint == null) return;
+        GUILayout.Space(Gap);
+        const string lookup = "Check Discord identity", copy = "Copy key fingerprint";
+        float cell = RegistrySigned ? (width - Gap) / 2 : width;
+        var rect = Row(Mathf.Max(28, Height(secondary, lookup, cell), Height(secondary, copy, cell)));
+        if (RegistrySigned)
+        {
+            var half = (rect.width - Gap) / 2;
+            if (GUI.Button(new Rect(rect.x, rect.y, half, rect.height), new GUIContent(lookup,
+                "Open the registry with this key fingerprint. No package data is sent."), secondary))
+                Application.OpenURL("https://rycia-creators.ryciasoulblight.workers.dev/keys/" + KeyFingerprint);
+            rect.xMin += half + Gap;
         }
-        var limit = Mathf.Max(minSize.y, Mathf.Min(600f, main.height - 90f));
-        var size = new Vector2(width, Mathf.Clamp(Mathf.Ceil(height), minSize.y, limit));
-        position = new Rect(main.center - size / 2, size);
+        if (GUI.Button(rect, copy, secondary)) EditorGUIUtility.systemCopyBuffer = KeyFingerprint;
+    }
+
+    private void DrawPackages(float width)
+    {
+        Section("Packages to install (" + question.rows.Length + ")", width);
+        bool table = width >= 570;
+        float inner = width - 16, nameWidth = Mathf.Floor(inner * .38f), versionWidth = Mathf.Floor(inner * .21f);
+        float sourceWidth = inner - nameWidth - versionWidth - 16;
+        if (table)
+        {
+            var header = Row(26);
+            GUI.Label(new Rect(header.x + 8, header.y, nameWidth, 26), "Package", section);
+            GUI.Label(new Rect(header.x + 16 + nameWidth, header.y, versionWidth, 26), "Version", centered);
+            GUI.Label(new Rect(header.x + 24 + nameWidth + versionWidth, header.y, sourceWidth, 26), "Source / VPM listing", section);
+        }
+        int index = 0;
+        foreach (var cells in question.rows)
+        {
+            var parts = cells[0].Split(new[] { '\n' }, 2);
+            var name = Wrap(parts[0]);
+            var info = parts.Length > 1 ? Wrap(parts[1]) : "";
+            var version = table ? Wrap(cells[1]) : "Version " + Wrap(cells[1]);
+            var source = Wrap(cells[2]);
+            var column = table ? nameWidth : inner;
+            float titleHeight = Height(section, name, column);
+            float infoHeight = info.Length == 0 ? 0 : Height(gridText, info, column);
+            float versionHeight = Height(table ? centered : gridText, version, table ? versionWidth : inner);
+            float sourceHeight = Height(gridText, source, table ? sourceWidth : inner);
+            float height = table ? Mathf.Max(titleHeight + infoHeight, versionHeight, sourceHeight)
+                : titleHeight + infoHeight + versionHeight + sourceHeight;
+            var rect = Row(height + 14);
+            EditorGUI.DrawRect(rect, Tint(index++ % 2 == 0 ? .075f : .025f));
+            var x = rect.x + 8;
+            var y = rect.y + 7;
+            GUI.Label(new Rect(x, y, column, titleHeight), name, section);
+            if (infoHeight > 0) GUI.Label(new Rect(x, y + titleHeight, column, infoHeight), info, gridText);
+            if (table) x += nameWidth + 8;
+            else y += titleHeight + infoHeight;
+            GUI.Label(new Rect(x, y, table ? versionWidth : inner, versionHeight), version, table ? centered : gridText);
+            if (table) x += versionWidth + 8;
+            else y += versionHeight;
+            GUI.Label(new Rect(x, y, table ? sourceWidth : inner, sourceHeight), new GUIContent(source, cells[2]), gridText);
+        }
+        GUILayout.Space(Gap);
+        if (GUI.Button(Row(29), "Copy package list and sources", secondary))
+            EditorGUIUtility.systemCopyBuffer = string.Join("\n\n", question.rows.Select(r => string.Join("\n", r)));
+    }
+
+    private void DrawQuestion(float width)
+    {
+        Label(Wrap(Title), heading, width);
+        GUILayout.Space(10);
+        if (question.rows != null || Stage == "paused")
+        {
+            DrawTrust(width);
+            GUILayout.Space(10);
+        }
+        Label(question.message, paragraph, width);
+        if (question.choices != null)
+        {
+            Section("Optional packages", width);
+            foreach (var id in question.choices.Keys.ToArray())
+            {
+                var pin = Pins[id];
+                var label = ((string)pin["name"] ?? id) + "  " + pin["version"];
+                question.choices[id] = Check(Wrap(label), id + "\n" + pin["url"], question.choices[id], width);
+                var identifier = Wrap(id);
+                var rect = Row(Height(gridText, identifier, width - 26));
+                rect.xMin += 26;
+                GUI.Label(rect, identifier, gridText);
+                GUILayout.Space(4);
+            }
+        }
+        if (question.rows == null) return;
+        if (question.rows.Length > 0) DrawPackages(width);
+        var assets = (JObject)Recipe["assets"];
+        Section("Package contents (" + assets.Count + ")", width);
+        Label(Wrap(Path.GetFileName(PackedFile)), detail, width);
+        Label("The importer checks the packed file before importing it, after dependency setup finishes.", detail, width);
+        GUILayout.Space(Gap);
+        if (GUI.Button(Row(29), "Copy file list and SHA-256", secondary))
+            EditorGUIUtility.systemCopyBuffer = "SHA-256: " + Recipe["hash"] + "\n\n" + string.Join("\n", assets.Properties().Select(p => (string)p.Value));
+        var review = SessionState.GetBool(Key + ".review", true);
+        var next = Check("Review files in Unity before importing content", "Open Unity’s file selection before importing.", review, width);
+        if (next != review) SessionState.SetBool(Key + ".review", next);
+        Section("Before you continue", width);
+        Label("Only install packages from creators you trust. Packages can run editor code and harm your computer.", detail, width);
+        GUILayout.Space(Gap);
+        Label(Restart, detail, width);
     }
 
     private void OnGUI()
     {
+        PrepareStyles();
         if (waitingForPro) { DrawPro(); return; }
         if (question == null) { Close(); return; }
-        if (!fitted) FitQuestion();
-        using (new EditorGUILayout.VerticalScope(EditorStyles.inspectorDefaultMargins))
+        float width = Mathf.Max(100, position.width - Margin * 2);
+        float cell = (width - Gap * (question.buttons.Length - 1)) / question.buttons.Length;
+        float buttonHeight = 35;
+        foreach (var button in question.buttons)
+            buttonHeight = Mathf.Max(buttonHeight, Height(action, button, cell));
+        float footer = buttonHeight + 24;
+        float viewHeight = Mathf.Max(30, position.height - footer - Margin);
+        GUILayout.BeginArea(new Rect(Margin, Margin, width, viewHeight));
+        scroll = GUILayout.BeginScrollView(scroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+        // Reserve the scrollbar gutter during layout so wrapping stays stable as it appears.
+        float contentWidth = Mathf.Max(80, width - Mathf.Max(18, GUI.skin.verticalScrollbar.fixedWidth + 4));
+        GUILayout.BeginVertical(GUILayout.Width(contentWidth), GUILayout.ExpandHeight(false));
+        DrawQuestion(contentWidth);
+        GUILayout.Space(6);
+        GUILayout.EndVertical();
+        float contentHeight = GUILayoutUtility.GetLastRect().height;
+        GUILayout.EndScrollView();
+        GUILayout.EndArea();
+        EditorGUI.DrawRect(new Rect(Margin, position.height - footer, width, 1), Tint(.2f));
+        for (int i = 0; i < question.buttons.Length; i++)
         {
-            GUILayout.Space(8);
-            scroll = EditorGUILayout.BeginScrollView(scroll, false, false);
-            GUILayout.Label(Title, heading);
-            if (question.rows != null || Stage == "paused")
-                EditorGUILayout.HelpBox(SignatureStatus, TrustLevel);
-            if (Signed && question.rows != null && KeyFingerprint != null)
-            {
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    if (RegistrySigned && GUILayout.Button(new GUIContent("Check Discord identity", "Open the registry with this key fingerprint. No package data is sent.")))
-                        Application.OpenURL("https://rycia-creators.ryciasoulblight.workers.dev/keys/" + KeyFingerprint);
-                    if (GUILayout.Button("Copy key fingerprint")) EditorGUIUtility.systemCopyBuffer = KeyFingerprint;
-                }
-            }
-            GUILayout.Space(5);
-            GUILayout.Label(question.message, paragraph);
-            GUILayout.Space(8);
-            if (question.choices != null)
-                foreach (var id in question.choices.Keys.ToArray())
-                {
-                    var pin = Pins[id];
-                    question.choices[id] = EditorGUILayout.ToggleLeft(new GUIContent(
-                        ((string)pin["name"] ?? id) + "  " + pin["version"], id + "\n" + pin["url"]), question.choices[id]);
-                    EditorGUILayout.LabelField(id, EditorStyles.miniLabel);
-                }
-            if (question.rows?.Length > 0)
-            {
-                var width = position.width - 68f;
-                var header = new GUIStyle(EditorStyles.boldLabel) { wordWrap = true };
-                void Line(string[] cells, GUIStyle style)
-                {
-                    using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
-                    {
-                        GUILayout.Label(cells[0].Replace(".", ".\u200b"), style, GUILayout.Width(width * .35f));
-                        GUILayout.Label(cells[1], style, GUILayout.Width(width * .22f));
-                        GUILayout.Label(cells[2].Replace("/", "/\u200b").Replace(".", ".\u200b"), style, GUILayout.Width(width * .43f));
-                    }
-                }
-                Line(new[] { "Package", "Version", "Source / VPM listing" }, header);
-                foreach (var row in question.rows) Line(row, EditorStyles.wordWrappedLabel);
-                if (GUILayout.Button("Copy package list and sources", GUILayout.Width(225)))
-                    EditorGUIUtility.systemCopyBuffer = string.Join("\n\n", question.rows.Select(r => string.Join("\n", r)));
-            }
-            if (question.rows != null)
-            {
-                GUILayout.Space(8);
-                var assets = (JObject)Recipe["assets"];
-                EditorGUILayout.LabelField(Path.GetFileName(PackedFile) + "  •  " + assets.Count + " items", EditorStyles.wordWrappedLabel);
-                GUILayout.Label("This package is stored separately until dependency installation finishes. The importer verifies its contents match what's expected before importing it.", EditorStyles.wordWrappedMiniLabel);
-                if (GUILayout.Button("Copy File List & SHA-256", GUILayout.Width(225)))
-                    EditorGUIUtility.systemCopyBuffer = "SHA-256: " + Recipe["hash"] + "\n\n" + string.Join("\n", assets.Properties().Select(p => (string)p.Value));
-                var review = SessionState.GetBool(Key + ".review", true);
-                SessionState.SetBool(Key + ".review", EditorGUILayout.ToggleLeft("Review files in Unity before importing content", review));
-                EditorGUILayout.HelpBox("Only install packages from creators you trust. Packages can run editor code and harm your computer.\n\n" + Restart, MessageType.Info);
-            }
-            EditorGUILayout.EndScrollView();
-            GUILayout.Space(6);
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                var width = (position.width - 28f) / question.buttons.Length - 4f;
-                for (int i = 0; i < question.buttons.Length; i++)
-                    if (GUILayout.Button(question.buttons[i], GUILayout.Width(width), GUILayout.Height(30)))
-                    {
-                        question.answer = i;
-                        Close();
-                        GUIUtility.ExitGUI();
-                    }
-            }
-            GUILayout.Space(8);
+            var rect = new Rect(Margin + i * (cell + Gap), position.height - footer + 11, cell, buttonHeight);
+            if (!GUI.Button(rect, question.buttons[i], action)) continue;
+            question.answer = i;
+            Close();
+            GUIUtility.ExitGUI();
+        }
+        // Fit once using the actual wrapped content. Subsequent resizes belong to the user.
+        if (!fitted && Event.current.type == EventType.Repaint && contentHeight > 0)
+        {
+            fitted = true;
+            var main = EditorGUIUtility.GetMainWindowPosition();
+            var size = new Vector2(position.width, Mathf.Clamp(Mathf.Ceil(contentHeight + footer + Margin + 4),
+                minSize.y, Mathf.Max(minSize.y, Mathf.Min(main.height - 70, 740))));
+            position = new Rect(main.center - size / 2, size);
         }
     }
 
@@ -692,7 +810,7 @@ internal static class RyciaPackageSigningPolicy
             }
             var choice = Ask("Could not prepare " + id + ".\n\n" + error.Message +
                 "\n\nRetry this package, or proceed without it. Missing dependencies can break the imported content.\n\n" +
-                Restart, "Retry", "Proceed Anyways", "Cancel");
+                Restart, "Retry", "Proceed anyway", "Cancel");
             if (choice == 0) return true;
             if (choice != 1) throw new OperationCanceledException();
             skipped[id] = "skipped by request";
@@ -1133,7 +1251,10 @@ internal static class RyciaPackageSigningPolicy
                 window = CreateInstance<RyciaPackageImporter___SHORT__>();
                 window.waitingForPro = true;
                 window.titleContent = new GUIContent("Rycia's Package Importer");
-                window.minSize = new Vector2(405, 245);
+                window.minSize = new Vector2(350, 250);
+                var main = EditorGUIUtility.GetMainWindowPosition();
+                var size = new Vector2(Mathf.Clamp(main.width - 40, 350, 520), Mathf.Clamp(main.height - 70, 250, 340));
+                window.position = new Rect(main.center - size / 2, size);
                 window.Show();
             }
             window.CheckPro();
@@ -1183,12 +1304,17 @@ internal static class RyciaPackageSigningPolicy
         using (new EditorGUILayout.VerticalScope(EditorStyles.inspectorDefaultMargins))
         {
             GUILayout.Space(12);
-            GUILayout.Label(Title, EditorStyles.boldLabel);
-            GUILayout.Label(proStatus ?? "Checking Poiyomi Pro...", new GUIStyle(EditorStyles.wordWrappedLabel) { fontSize = 16 });
-            GUILayout.FlexibleSpace();
+            scroll = EditorGUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
+            float width = Mathf.Max(120, position.width - 56);
+            Label(Wrap(Title), heading, width);
+            Section("Poiyomi Pro", width);
+            Label(proStatus ?? "Checking Poiyomi Pro...", paragraph, width);
+            EditorGUILayout.EndScrollView();
+            EditorGUI.DrawRect(Row(1), Tint(.2f));
+            GUILayout.Space(8);
             if (ready)
             {
-                if (GUILayout.Button("Poiyomi Pro verified - continue", GUILayout.Height(30)))
+                if (GUILayout.Button("Poiyomi Pro verified - continue", action, GUILayout.Height(35)))
                 {
                     CheckPro();
                     if (!ready) return;
@@ -1201,11 +1327,11 @@ internal static class RyciaPackageSigningPolicy
             }
             else
             {
-                if (GUILayout.Button("Open Poiyomi Package Manager", GUILayout.Height(26))) OpenOfficial();
+                if (GUILayout.Button("Open Poiyomi Package Manager", action, GUILayout.Height(35))) OpenOfficial();
                 if (!(bool)Recipe["proOnly"] && EditorPrefs.GetBool(Key + ".addedPro", false))
                 {
                     using (new EditorGUI.DisabledScope(!canSwitch))
-                        if (GUILayout.Button("Nevermind, I'll download Poiyomi Toon", GUILayout.Height(28)) && CanSwitch())
+                        if (GUILayout.Button("Switch to Poiyomi Toon", action, GUILayout.Height(35)) && CanSwitch())
                         {
                             waitingForPro = false;
                             Stage = "paused";
@@ -1213,10 +1339,10 @@ internal static class RyciaPackageSigningPolicy
                             EditorApplication.update += SwitchToToon;
                             GUIUtility.ExitGUI();
                         }
-                    if (!canSwitch) GUILayout.Label("Cancel any active Pro download before switching.", EditorStyles.miniLabel);
+                    if (!canSwitch) Label("Cancel the Pro download before switching.", detail, width);
                 }
             }
-            if (GUILayout.Button("Finish later", GUILayout.Height(24))) Close();
+            if (GUILayout.Button("Finish later", secondary, GUILayout.Height(30))) Close();
             GUILayout.Space(8);
         }
     }
