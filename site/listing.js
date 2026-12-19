@@ -9,11 +9,11 @@ const cards = [];
 const info = {
   "com.rycia.avatardependencies": {
     platform: "Avatars",
-    summary: "Install avatar editing, performance and face tracking tools. Enable the repositories in the guide first."
+    description: "An empty package that when installed, automatically installs common dependencies used by Rycia across avatar projects."
   },
   "com.rycia.worlddependencies": {
     platform: "Worlds",
-    summary: "Install world building tools including AudioLink, CyanTrigger and ProTV. Enable the repositories in the guide first."
+    description: "An empty package that when installed, automatically installs common dependencies used by Rycia across world projects."
   },
   "com.rycia.minitools": {
     icon: "minitools", platform: "Avatars or Worlds",
@@ -22,12 +22,12 @@ const info = {
   },
   "com.rycia.toolbox": {
     icon: "toolbox", platform: "Windows",
-    summary: "Organize your local asset library, preview packages and check what’s already installed before you import.",
+    description: "Organize your VRChat asset collection to a massive, scalable degree, without being bounded to the confines of File Explorer. Packed with metadata, API, and translation providers.",
     menu: "Rycia → Toolbox"
   },
   "com.rycia.packageexporter": {
     icon: "export", platform: "No SDK required",
-    summary: "Save export rules, check dependencies and create versioned Unity packages with installation guides.",
+    description: "A rule-based package exporter. Makes up for the drawbacks of the default exporter, with the ability to pack packages in a format intended for easy, automatic installation.",
     menu: "Rycia → Package Exporter"
   }
 };
@@ -83,7 +83,7 @@ function showPackage(list, extra) {
     const item = list[versions.selectedIndex];
     $("#name").textContent = item.displayName;
     $("#identifier").textContent = item.name;
-    $("#description").textContent = item.description;
+    $("#description").textContent = extra.description || item.description;
     $("#requirements").textContent = ["Unity " + item.unity + "+",extra.platform,extra.menu].filter(Boolean).join("   ·   ");
     $("#hash").textContent = item.zipSHA256 || "Unavailable";
     link($("#zip"),item.url);
@@ -117,7 +117,7 @@ function addPackage(list) {
   card.querySelector("use").setAttribute("href","#" + icon);
   card.querySelector("h3").textContent = item.displayName;
   card.querySelector("code").textContent = item.name;
-  card.querySelector("p").textContent = extra.summary || item.description;
+  card.querySelector("p").textContent = extra.description || extra.summary || item.description;
   card.querySelector(".version").textContent = "v" + (item.ryciaBuild || item.version);
   card.querySelector(".unity").textContent = "Unity " + item.unity + "+";
   card.querySelector(".platform").textContent = extra.platform || "";
