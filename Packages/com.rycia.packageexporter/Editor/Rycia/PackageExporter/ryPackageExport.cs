@@ -232,6 +232,7 @@ namespace Rycia.PackageExporter
         internal static void CleanupStaging()
         {
             if (running) return;
+            TryCleanup(SweepLegacyRepackFolders);
             var library = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(Application.dataPath), "Library"));
             var cache = new DirectoryInfo(Path.Combine(library.FullName, "RyciaPackageExporter"));
             TryCleanup(() =>
@@ -240,6 +241,38 @@ namespace Rycia.PackageExporter
                 TryCleanup(() => Sweep(new DirectoryInfo(ExportCache), false));
                 TryCleanup(() => Sweep(new DirectoryInfo(Path.Combine(cache.FullName, "Prefabs")), true));
             });
+        }
+
+        private static void SweepLegacyRepackFolders()
+        {
+            // Old releases created one folder directly under Assets per prefab.
+            var assets = new DirectoryInfo(Application.dataPath);
+            if (!LocalFolder(assets)) return;
+            foreach (var folder in assets.GetDirectories("__RyciaRepack_*"))
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(folder.Name, @"\A__RyciaRepack_[0-9a-f]{32}\z")) continue;
+                TryCleanup(() =>
+                {
+                    if (!LocalFolder(folder)) return;
+                    var meta = new FileInfo(folder.FullName + ".meta");
+                    if (meta.Exists && (meta.Attributes & FileAttributes.ReparsePoint) != 0) return;
+                    var entries = folder.GetFileSystemInfos();
+                    if (entries.Length > 2 || entries.Any(e => (e.Attributes &
+                        (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)) return;
+                    string prefab = null;
+                    foreach (var entry in entries)
+                    {
+                        var name = entry.Name;
+                        if (name.EndsWith(".meta", StringComparison.Ordinal)) name = name.Substring(0, name.Length - 5);
+                        if (!name.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) ||
+                            (prefab != null && prefab != name)) return;
+                        prefab = name;
+                    }
+                    var path = "Assets/" + folder.Name;
+                    if (!AssetDatabase.MoveAssetToTrash(path))
+                        Debug.LogWarning(Prefix + "Could not move old staging folder to trash. Will retry on open: " + path);
+                });
+            }
         }
 
         private static bool LocalFolder(DirectoryInfo folder) =>

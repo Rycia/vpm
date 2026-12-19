@@ -1,8 +1,8 @@
 {
   "name": "com.rycia.packageexporter",
   "displayName": "Rycia's Package Exporter",
-  "version": "2026.1218.7",
-  "ryciaBuild": "2026.12.18.7",
+  "version": "2026.1218.8",
+  "ryciaBuild": "2026.12.18.8",
   "unity": "2022.3",
   "description": "Create repeatable Unity package exports with ordered rules, dependency inspection, versioned filenames and optional installation guides.",
   "author": {
