@@ -75,10 +75,20 @@ export async function verifyProof(proof,id,challenge) {
 async function handle(req,env) {
   const url=new URL(req.url), path=url.pathname
   if(url.origin!==BASE) return response(null,404)
-  if(req.method==='GET' && path.startsWith('/keys/')) {
-    const fp=path.slice(6)
+  const api=path.startsWith('/api/keys/')
+  if(req.method==='GET' && (api || path.startsWith('/keys/'))) {
+    const fp=path.slice(api ? 10 : 6)
     if (!fingerprint.test(fp)) return response(null,404)
     const row=await env.DB.prepare('SELECT uid,username,revoked,endorsed_until FROM creator_keys WHERE fingerprint=?').bind(fp).first()
+    if(api) {
+      const status=!row ? 'unregistered' : row.revoked ? 'revoked' : 'linked'
+      const record={fingerprint:fp,status}
+      if(status==='linked') {
+        record.username=row.username
+        record.creatorSeconds=Math.max(0,row.endorsed_until-now())
+      }
+      return response(JSON.stringify(record),200,{'Content-Type':'application/json; charset=utf-8'})
+    }
     if(!row) return page('Unregistered signing key','<p>This key has no Discord identity on file.</p><code>'+fp+'</code>',404)
     if(row.revoked) return page('Revoked key','<p>Do not install packages signed with this key. Ask the creator for a new copy.</p><code>'+fp+'</code>')
     return page('Discord-linked signing key','<h2>@'+esc(row.username)+'</h2><p>Discord ID '+esc(row.uid)+'</p>'+badge(row)+'<hr><p>Compare the full SHA-256 fingerprint with the one shown by your importer.</p><code>'+fp+'</code><p>This record confirms who registered the key. It cannot check the file on your computer.</p>')

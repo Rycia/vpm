@@ -57,6 +57,13 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
     return html.match(/rycia1:\d+:([a-f0-9]{64})/)[1]
   }
   const code=await login()
+  const identity=async()=>{
+    const result=await get('/api/keys/'+fp)
+    assert.equal(result.headers.get('cache-control'),'no-store')
+    return result.json()
+  }
+  assert.deepEqual(await identity(),{fingerprint:fp,status:'unregistered'})
+  assert.equal((await get('/api/keys/bad')).status,404)
   const data={proof:proof(code),consent:'yes'}
   assert.equal((await post('/register',data,'https://example.org')).status,403)
   assert.equal((await post('/register',{proof:data.proof})).status,400)
@@ -67,11 +74,20 @@ test('OAuth state, consent, role checks, registration and revocation',async t=>{
   assert.equal((await post('/register',data)).status,400)
   const lookup=async()=> (await get('/keys/'+fp)).text()
   assert.match(await lookup(),/Creator · House of the Wolf/)
+  const linked=await identity()
+  assert.equal(linked.status,'linked')
+  assert.equal(linked.username,'test_user')
+  assert.ok(linked.creatorSeconds>0 && linked.creatorSeconds<=86400)
+  db.exec('UPDATE creator_keys SET endorsed_until=1')
+  assert.equal((await identity()).creatorSeconds,0)
+  assert.equal((await identity()).status,'linked')
   roles=['12345678901234567']
   await login()
   assert.doesNotMatch(await lookup(),/Creator · House of the Wolf/)
+  assert.equal((await identity()).creatorSeconds,0)
   assert.equal((await post('/revoke',{key:fp})).status,303)
   assert.match(await lookup(),/Revoked key/)
+  assert.deepEqual(await identity(),{fingerprint:fp,status:'revoked'})
   assert.doesNotMatch(await lookup(),/test_user/)
   assert.equal((await post('/register',{proof:proof(await login()),consent:'yes'})).status,400)
   db.close()

@@ -16,12 +16,31 @@ namespace Rycia.PackageExporter
         internal static JObject Sign(JObject recipe, string account)
         {
             if (!CosignTool.Available) throw new IOException("Install Sigstore Cosign in Installation before signing.");
+            return SignLocal(recipe, KeyFolder(account), CosignTool.Exe);
+        }
+
+        private static string KeyFolder(string account)
+        {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             if (string.IsNullOrEmpty(home)) throw new IOException("Local signing storage unavailable.");
             string scope;
             using (var sha = SHA256.Create())
                 scope = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(account ?? ""))).Replace("-", "");
-            return SignLocal(recipe, Path.Combine(home, "Rycia", "PackageExporter", "Keys", scope), CosignTool.Exe);
+            return Path.Combine(home, "Rycia", "PackageExporter", "Keys", scope);
+        }
+
+        // Looking up a profile must never create a key or unlock the private key.
+        internal static string Fingerprint(string account)
+        {
+            var folder = KeyFolder(account);
+            var metadata = Path.Combine(folder, "identity.json");
+            var key = File.Exists(Path.Combine(folder, "signer.key"));
+            if (!key && !File.Exists(metadata)) return null;
+            if (!key || !File.Exists(metadata)) throw new IOException("Incomplete signing key.");
+            var modulus = Convert.FromBase64String((string)JObject.Parse(File.ReadAllText(metadata))["modulus"]);
+            if (modulus.Length != 384) throw new InvalidDataException();
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(modulus)).Replace("-", "").ToLowerInvariant();
         }
 
         internal static JObject SignLocal(JObject recipe, string folder, string exe)

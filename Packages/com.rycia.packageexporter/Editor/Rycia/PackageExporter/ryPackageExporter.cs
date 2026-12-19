@@ -60,16 +60,28 @@ namespace Rycia.PackageExporter
             search = new SearchField(); date = DateTime.Today; dirty = namesDirty = true;
             ExporterAssetChanges.Changed += AssetsChanged;
             EditorApplication.update += Tick;
+            EditorApplication.focusChanged += EditorFocusChanged;
             Undo.undoRedoEvent += UndoRedo;
         }
         private void OnDisable()
         {
             ExporterAssetChanges.Changed -= AssetsChanged;
             EditorApplication.update -= Tick;
+            EditorApplication.focusChanged -= EditorFocusChanged;
             Undo.undoRedoEvent -= UndoRedo;
             Settings.Persist();
         }
-        private void OnFocus() { namesDirty = true; Repaint(); }
+        private void EditorFocusChanged(bool focused)
+        {
+            if (focused && visible) OnFocus();
+        }
+        private void OnFocus()
+        {
+            foreach (var profile in discordProfiles.Values)
+                if (profile.username == null || !profile.HasBadge(EditorApplication.timeSinceStartup)) profile.refreshAt = 0;
+            namesDirty = true;
+            Repaint();
+        }
         private void OnBecameVisible() { visible = true; }
         private void OnBecameInvisible() { visible = false; }
         private void AssetsChanged(string[] imported, string[] deleted, string[] moved, string[] old)

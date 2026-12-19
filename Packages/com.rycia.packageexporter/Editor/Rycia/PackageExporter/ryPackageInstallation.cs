@@ -130,10 +130,124 @@ namespace Rycia.PackageExporter
         [NonSerialized] private bool discordError;
         [NonSerialized] private GUIStyle discordButton;
 
+        internal sealed class DiscordIdentity
+        {
+            internal string username, message;
+            internal bool busy, revoked;
+            internal double refreshAt, creatorUntil;
+            internal bool HasBadge(double now) => username != null && now < creatorUntil;
+
+            internal void ReadRecord(string json, string fingerprint, double started)
+            {
+                var record = Newtonsoft.Json.Linq.JObject.Parse(json);
+                if ((string)record["fingerprint"] != fingerprint) throw new InvalidDataException();
+                switch ((string)record["status"])
+                {
+                    case "unregistered": message = "Discord not linked"; return;
+                    case "revoked": revoked = true; message = "Signing key revoked"; return;
+                    case "linked":
+                        var name = (string)record["username"];
+                        var seconds = (int)record["creatorSeconds"];
+                        if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Any(char.IsControl) ||
+                            seconds < 0 || seconds > 86400) throw new InvalidDataException();
+                        username = name;
+                        creatorUntil = started + seconds;
+                        return;
+                    default: throw new InvalidDataException();
+                }
+            }
+        }
+
+        [NonSerialized] private readonly System.Collections.Generic.Dictionary<string, DiscordIdentity> discordProfiles =
+            new System.Collections.Generic.Dictionary<string, DiscordIdentity>();
+        private const string DiscordRegistry = "https://rycia-creators.ryciasoulblight.workers.dev";
+        [NonSerialized] private double discordRepaintAt = double.PositiveInfinity;
+
+        private void OnInspectorUpdate()
+        {
+            if (!visible || EditorApplication.timeSinceStartup < discordRepaintAt) return;
+            discordRepaintAt = double.PositiveInfinity;
+            Repaint();
+        }
+
+        private async void CheckDiscord(string account, DiscordIdentity status)
+        {
+            if (status.busy) return;
+            var started = EditorApplication.timeSinceStartup;
+            status.busy = true;
+            status.refreshAt = started + 300;
+            status.username = status.message = null;
+            status.revoked = false;
+            try
+            {
+                string fingerprint;
+                try { fingerprint = PackageSigning.Fingerprint(account); }
+                catch (Exception) { status.message = "Cannot read signing key"; return; }
+                if (fingerprint == null) { status.message = "No signing key yet"; return; }
+                using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+                    { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 8192 })
+                {
+                    var json = await client.GetStringAsync(DiscordRegistry + "/api/keys/" + fingerprint);
+                    status.ReadRecord(json, fingerprint, started);
+                }
+            }
+            catch (Exception)
+            {
+                status.message = "Discord lookup unavailable";
+                status.refreshAt = started + 60;
+            }
+            finally
+            {
+                status.busy = false;
+                if (this != null) Repaint();
+            }
+        }
+
+        private DiscordIdentity DrawDiscordIdentity(string account)
+        {
+            account = account ?? "";
+            if (!discordProfiles.TryGetValue(account, out var status))
+                discordProfiles.Add(account, status = new DiscordIdentity());
+            var now = EditorApplication.timeSinceStartup;
+            if (Event.current.type == EventType.Layout && now >= status.refreshAt)
+                CheckDiscord(account, status);
+            if (!status.busy && status.refreshAt > now)
+                discordRepaintAt = Math.Min(discordRepaintAt, status.refreshAt);
+            if (status.HasBadge(now)) discordRepaintAt = Math.Min(discordRepaintAt, status.creatorUntil);
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            {
+                var text = status.busy ? "Checking Discord…" : status.username != null ? "Discord  @" + status.username : status.message;
+                GUILayout.Label(new GUIContent(text, text + "\nOnly the selected key's public fingerprint is sent to the registry."),
+                    EditorStyles.boldLabel, GUILayout.MinWidth(50), GUILayout.ExpandWidth(true));
+                if (status.HasBadge(now))
+                {
+                    var badge = GUILayoutUtility.GetRect(72, 18, GUILayout.ExpandWidth(false));
+                    EditorGUI.DrawRect(badge, new Color(.25f, .84f, .91f));
+                    GUI.Label(badge, new GUIContent("Creator", "Creator role confirmed by House of the Wolf within the last 24 hours."),
+                        new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.black } });
+                }
+                using (new EditorGUI.DisabledScope(status.busy))
+                    if (GUILayout.Button(new GUIContent("Refresh", "Check this signing key's public fingerprint again."), GUILayout.Width(62)))
+                        CheckDiscord(account, status);
+            }
+            if (status.revoked)
+                EditorGUILayout.HelpBox("This key was revoked. Do not distribute packages signed with it.", MessageType.Warning);
+            if (status.username != null && !status.HasBadge(now))
+                EditorGUILayout.LabelField("Discord linked. Sign in again through My keys to refresh your Creator role.", EditorStyles.wordWrappedMiniLabel);
+            return status;
+        }
+
         private void DrawDiscordRegistration(PackageConfiguration config, bool wrongAccount)
         {
             GUILayout.Space(5);
+            var identity = DrawDiscordIdentity(config.signingAccount);
             var open = discordPackage == config.id;
+            if (identity.username != null)
+            {
+                if (GUILayout.Button("My keys")) Application.OpenURL(DiscordRegistry + "/account");
+                if (open) discordPackage = null;
+                return;
+            }
             if (discordButton == null) discordButton = new GUIStyle(GUI.skin.button) { fontStyle = FontStyle.Bold, fontSize = 14 };
             var tint = GUI.backgroundColor;
             try
@@ -179,6 +293,8 @@ namespace Rycia.PackageExporter
                                 ["challenge"] = match.Groups[2].Value
                             }, config.signingAccount);
                             EditorGUIUtility.systemCopyBuffer = proof.ToString(Newtonsoft.Json.Formatting.None);
+                            // A signed proof alone does not establish a link. Check again on return from Discord.
+                            discordProfiles[config.signingAccount ?? ""] = new DiscordIdentity();
                             discordError = false;
                             discordChallenge = "";
                             discordResult = "Proof copied. Paste it into My keys and confirm registration. Your private key stays on this device.";
@@ -238,7 +354,7 @@ namespace Rycia.PackageExporter
                 var sign = EditorGUILayout.ToggleLeft("Sign Content & Installation Plan", config.signInstaller, EditorStyles.boldLabel);
                 if (sign != config.signInstaller) Change(() => config.signInstaller = sign, false);
                 if (!sign) return;
-                EditorGUILayout.LabelField("New downloads use exact versions and SHA-256 hashes approved at export. Compatible installed versions stay in place. Signing runs locally and never reaches the internet.", EditorStyles.wordWrappedLabel);
+                EditorGUILayout.LabelField("New downloads use exact versions and SHA-256 hashes approved at export. Compatible installed versions stay in place. Signing runs locally. The Discord status check sends only the selected key’s public fingerprint to the registry.", EditorStyles.wordWrappedLabel);
                 var user = SigningAccount.Current();
                 var bound = !string.IsNullOrEmpty(config.signingAccount);
                 DrawDiscordRegistration(config, bound && user?.Id != config.signingAccount);

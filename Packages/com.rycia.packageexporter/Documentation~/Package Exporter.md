@@ -171,7 +171,9 @@ Signed setups keep compatible installed versions. New downloads must match the s
 2. Open [Creator signing](https://vpm.rycia-soulblight.net/creators/), select **Get my signing key**, and sign in with Discord. Copy the one-time code within 15 minutes.
 3. In **Link Discord**, paste the code and choose **Copy signed proof**. Return to **My keys**, paste the proof and confirm publication. Your private key stays on your device.
 
-Anyone with the full fingerprint can look up your Discord username and ID. Only the Creator role in House of the Wolf adds an endorsement. Sign in again to refresh it after 24 hours. You can also permanently revoke a key from **My keys**.
+Return to **Installation** to see your linked Discord username. The exporter checks the public fingerprint of the selected signing key when the signing panel opens. Choose **Refresh** to check again. Windows device keys and VRChat signing profiles have separate registrations. Signing still works offline, but checking a link requires a connection.
+
+Anyone with the full fingerprint can look up your Discord username and ID. Only the Creator role in House of the Wolf adds a **Creator** badge. The badge expires 24 hours after the role check. Your username stays linked. Sign in again through **My keys** to refresh the role or permanently revoke a key.
 
 Recipients can select **Check Discord identity** in the importer and compare the full fingerprint. This check is optional. A revoked key is a reason to stop. A matching identity alone cannot guarantee a safe package. Always get the file directly from a trusted creator.
 
