@@ -17,7 +17,7 @@ namespace Rycia.Toolbox
     {
         public string platform,url,slug,shop,id;
         public bool ReferenceOnly=>platform is "Furality" or "Discord" or "VRCArena" or "GitHub";
-        public bool Directory=>platform is "Nexyy" or "AllVRC" or "shader.gay";
+        public bool Directory=>platform is "Kayceecore" or "Nexyy" or "AllVRC" or "shader.gay";
         public string[] titles=Array.Empty<string>();
         static bool Segment(string s)=>Regex.IsMatch(s,@"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,159}$");
         public static string Web(string input)
@@ -75,6 +75,7 @@ namespace Rycia.Toolbox
                 case "Gumroad" when source.shop!="": return "https://"+source.shop+".gumroad.com";
                 case "itch.io": return "https://"+source.shop+".itch.io";
                 case RyciaShop.Platform: return RyciaShop.Catalog;
+                case "Kayceecore": return "https://kayceecore.com/";
                 case "shader.gay": return "https://shader.gay/";
                 case "Neffertity": return "https://www.artbyneffertity.com/store";
                 default: return "";
@@ -99,6 +100,8 @@ namespace Rycia.Toolbox
             { source.platform="Furality"; source.url=RyciaShop.FuralityPortal; }
             else if (host=="discord.com" && Regex.IsMatch(uri.AbsolutePath.TrimEnd('/'),@"^/channels/\d{15,22}/\d{15,22}(/\d{15,22})?$"))
             { source.platform="Discord"; source.url="https://discord.com/"+string.Join("/",parts); }
+            else if (host=="kayceecore.com" && parts.Length==2 && parts[0]=="b" && Regex.IsMatch(slug,@"\A[A-Za-z0-9_-]{1,80}\z"))
+                source.platform="Kayceecore";
             else if (host=="shader.gay" && parts.Length==2 && parts[0]=="products") source.platform="shader.gay";
             else if (host=="allvrc.com" && parts.Length==2 && parts[0]=="products") source.platform="AllVRC";
             else if (host=="nexyy.com" && parts.Length==2 && !Regex.IsMatch(parts[0],@"(?i)^(api|auth|cdn-cgi|image-proxy|browse|login|sitemaps)$"))
@@ -260,6 +263,82 @@ namespace Rycia.Toolbox
             r.Add("Platforms",string.Join(", ",new[]{"windows","osx","linux","android"}.Where(p=>Str(game["p_"+p])=="True")));
             return r;
         }
+        // Public product metadata only. Never scan checkout forms, scripts or related-product cards for images.
+        internal static StoreResult Kayceecore(StoreLink link,string html,bool saved=false)
+        {
+            if (html.Length>8<<20 || link.platform!="Kayceecore" || html.Contains("cf-chl-") ||
+                html.Contains("challenge-platform/") || html.Contains("Attention Required! | Cloudflare")) throw new InvalidDataException();
+            var timeout=TimeSpan.FromMilliseconds(300);
+            const RegexOptions flags=RegexOptions.IgnoreCase|RegexOptions.Singleline;
+            var meta=new Dictionary<string,string>(Words.CI);
+            var images=new List<string>();
+            bool matched=false;
+            void Identity(string url)
+            {
+                if (string.IsNullOrWhiteSpace(url)) return;
+                if (url.StartsWith("/b/",StringComparison.Ordinal)) url="https://kayceecore.com"+url;
+                var other=StoreLink.Read(new Link{url=url});
+                if (other?.url!=link.url) throw new InvalidDataException();
+                matched=true;
+            }
+            void Image(string value)
+            {
+                if (value.StartsWith("//")) value="https:"+value;
+                if (!Uri.TryCreate(value,UriKind.Absolute,out var uri) || uri.Scheme!="https" || !uri.IsDefaultPort ||
+                    uri.UserInfo!="" || uri.Query!="" || uri.Fragment!="" || !GalleryIndex.KayceeHost(uri.Host) ||
+                    !Regex.IsMatch(uri.AbsolutePath,@"(?i)\.(jpe?g|png|gif|webp)$")) return;
+                images.Add(uri.AbsoluteUri);
+            }
+            foreach (Match tag in Regex.Matches(html,@"<(?:meta|link)\b[^>]{1,8192}>",flags,timeout))
+            {
+                string Attr(string key)=>RyciaShop.Attribute(tag.Value,key).Trim();
+                if (Words.CI.Equals(Attr("rel"),"canonical")) Identity(Attr("href"));
+                var key=Words.First(Attr("property"),Attr("name")).ToLowerInvariant();
+                var value=Attr("content");
+                if (key=="og:url") Identity(value);
+                if (key=="og:image" || key=="og:image:secure_url") Image(value);
+                if (key!="" && value!="" && !meta.ContainsKey(key)) meta[key]=value;
+            }
+            string Get(string key)=>meta.TryGetValue(key,out var value)?value:"";
+            JObject product=null;
+            foreach (Match script in Regex.Matches(html,@"<script\b([^>]{0,1024})>(.*?)</script\s*>",flags,timeout))
+            {
+                if (!Words.CI.Equals(RyciaShop.Attribute(script.Groups[1].Value,"type"),"application/ld+json")) continue;
+                JToken data;
+                try { data=Store.Parse<JToken>(script.Groups[2].Value); }
+                catch (Newtonsoft.Json.JsonException) { continue; }
+                IEnumerable<JToken> nodes=data is JObject root && root["@graph"] is JArray graph?graph.Children():
+                    data is JArray array?array.Children():new[]{data};
+                foreach (var node in nodes.OfType<JObject>().Where(n=>Words.CI.Equals(Str(n["@type"]),"Product")))
+                {
+                    var url=Str(node["url"]);
+                    if (url!="" && StoreLink.Read(new Link{url=url})?.url!=link.url) continue;
+                    Identity(url);
+                    product=node; break;
+                }
+                if (product!=null) break;
+            }
+            string name=Words.First(Str(product?["name"]),Get("og:title"),Get("twitter:title"));
+            if ((saved && !matched) || name=="" || (!matched && product==null && !Get("og:type").StartsWith("product",StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException();
+            if (product?["image"] is JArray gallery)
+                foreach (var entry in gallery) Image(Str(entry is JObject obj?obj["url"]:entry));
+            else Image(Str(product?["image"] is JObject picture?picture["url"]:product?["image"]));
+            Image(Get("twitter:image"));
+            var offer=product?["offers"] as JObject ?? (product?["offers"] as JArray)?.OfType<JObject>().FirstOrDefault();
+            string price=Words.First(Str(offer?["price"]),Get("product:price:amount"),Get("og:price:amount"));
+            string currency=Words.First(Str(offer?["priceCurrency"]),Get("product:price:currency"),Get("og:price:currency"));
+            var result=new StoreResult();
+            result.Add("Name",name);
+            result.Add("Creator","Kayceecore");
+            result.Add(Metadata.Description,StoreMarkdown.FromStore(Words.First(Str(product?["description"]),Get("og:description"),Get("description"),Get("twitter:description"))));
+            if (price!="") result.Add("Price",(price+" "+currency).Trim());
+            result.Add("Thumbnail",images.FirstOrDefault());
+            result.Add("Images",string.Join("\n",images.Distinct().Skip(1)));
+            result.adult=Words.CI.Equals(Get("rating"),"adult") || Regex.IsMatch(name,@"(?i)\bNSFW\b|18\+");
+            return result;
+        }
+
         public static StoreResult DirectoryPage(StoreLink link,string html)
         {
             var fields=new Dictionary<string,string>(Words.CI);
@@ -595,7 +674,7 @@ namespace Rycia.Toolbox
             string host=request.RequestUri.Host;
             if (throttle) await Pace(host,cancel).ConfigureAwait(false);
             request.Headers.UserAgent.ParseAdd("RyciaToolbox/1.0");
-            request.Headers.Accept.ParseAdd((host==RyciaShop.Host || host=="www.artbyneffertity.com" || host=="allvrc.com" || host=="nexyy.com" || host=="shader.gay")?"text/html":"application/json");
+            request.Headers.Accept.ParseAdd((host==RyciaShop.Host || host=="www.artbyneffertity.com" || host=="allvrc.com" || host=="nexyy.com" || host=="shader.gay" || host=="kayceecore.com")?"text/html":"application/json");
             string key="";
             if (host=="api.creators.jinxxy.com" || host=="api.gumroad.com" || host=="api.itch.io")
             {
@@ -606,7 +685,7 @@ namespace Rycia.Toolbox
                 if (j) request.Headers.Add("x-api-key",key);
                 else request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",key);
             }
-            else if (host!="booth.pm" && host!=RyciaShop.Host && host!="www.artbyneffertity.com" && host!="allvrc.com" && host!="nexyy.com" && host!="shader.gay") throw new InvalidDataException();
+            else if (host!="booth.pm" && host!=RyciaShop.Host && host!="www.artbyneffertity.com" && host!="allvrc.com" && host!="nexyy.com" && host!="shader.gay" && host!="kayceecore.com") throw new InvalidDataException();
 
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(TimeSpan.FromSeconds(18));
@@ -619,6 +698,8 @@ namespace Rycia.Toolbox
                 var after=retry?.Date?.UtcDateTime ?? DateTime.UtcNow.Add(retry?.Delta??TimeSpan.FromMinutes(1));
                 lock (next) next[host]=after;
             }
+            if (host=="kayceecore.com" && (code==401 || code==403 || (code>=300 && code<400)))
+                throw new Issue("Payhip did not provide the public page. Open Kayceecore in your browser and import the saved product HTML.");
             if (code!=200) throw new Issue(code switch {
                 401 or 403=>"Access denied. Check account and product permissions.",
                 404=>"Product not found or unavailable to this account.",
@@ -646,6 +727,9 @@ namespace Rycia.Toolbox
         {
             try
             {
+                if (link.platform=="Kayceecore" && StoreLink.Read(new Link{url=link.url})?.url==link.url &&
+                    link.url.StartsWith("https://kayceecore.com/b/",StringComparison.Ordinal))
+                    return StoreFields.Kayceecore(link,await ReadText(link.url,cancel).ConfigureAwait(false));
                 if (link.Directory && StoreLink.Read(new Link {url=link.url})?.platform==link.platform)
                     return StoreFields.DirectoryPage(link,await ReadText(link.url,cancel).ConfigureAwait(false));
                 if (link.platform=="itch.io")

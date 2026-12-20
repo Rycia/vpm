@@ -529,7 +529,7 @@ namespace Rycia.Toolbox
         public static readonly string[] Ranks={"Excellent","Good","Medium","Poor","Very Poor","Unknown"};
         public static readonly string[] Compatibility={"Avatars only","Worlds only","Universal","Unknown"};
         public static readonly string[] Licenses={"Licensed","License Missing","License Not Required","License Status Unknown"};
-        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,AllVRC,Nexyy,shader.gay,Lemon Squeezy,Discord,Furality,Patreon,GitHub,Unity Asset Store,Other";
+        public const string Platforms="Booth,Jinxxy,Gumroad,Rycia,itch.io,Neffertity,VRCArena,VRCMods,AllVRC,Nexyy,Kayceecore,shader.gay,Lemon Squeezy,Discord,Furality,Patreon,GitHub,Unity Asset Store,Other";
         public static readonly string[] Targets={"PC","Android","iOS"};
         static readonly string[] Thresholds=Ranks.Select((r,i)=>i<4 ? r+" or better" : r).ToArray();
         static readonly Dictionary<string,(string target,string threshold)> Performance=Targets

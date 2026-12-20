@@ -220,6 +220,12 @@ Each file contains only a list of verified product links. One shared exact URL j
 
 Expand a supported store link. Copy the description as Markdown, click **Paste Markdown**, check **Preview**, then choose **Add to draft** and **Save**. For other fields, choose **Enter source details** and select a field. Dates use `YYYY-MM-DD`. Only save text you have permission to keep.
 
+### Kayceecore
+
+In **Edit Mode → References → Product**, add the direct product URL, such as [KAGE](https://kayceecore.com/b/izSB5). Select **Refresh store info**, review the draft and save. Toolbox reads the title, creator, description, price and preview images when available. No API key is needed. Library-wide sync skips Kayceecore pages.
+
+If the store blocks the request, expand the link and choose **Open Kayceecore**. Save the public product page in your browser as HTML only, then choose **Import saved HTML…**. Use a UTF-8 file up to 8 MB. Toolbox checks that the page identifies the linked product and reads its metadata without running scripts. Preview images still need an internet connection. If the page lacks a usable description, use **Paste Markdown** to add one manually.
+
 ### shader.gay listings
 
 Add the exact shader.gay product URL under **References → Product**, click **Refresh store info**, review the draft and save. Supported pages can provide a title, creator, description, preview images, a showcase video, documentation and separate purchase links and prices for Lemon Squeezy and Gumroad. Prices come from the publisher’s page. Check the final amount at checkout.

@@ -198,12 +198,23 @@ namespace Rycia.Toolbox
             if (source==null)
             {
                 Field(l.type=="Product"?"Platform":"Label",ref l.platform,"Optional display name for this link.");
-                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad, Rycia, itch.io, Neffertity, AllVRC, Nexyy and shader.gay. Paste a Discord channel, thread or message URL here as a private reference.");
+                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad, Rycia, itch.io, Neffertity, AllVRC, Nexyy, Kayceecore and shader.gay. Paste a Discord channel, thread or message URL here as a private reference.");
                 return;
             }
             fetchReports.TryGetValue(source.url,out var report);
             if (report!=null) Text(report.error==""?"Refreshed in this draft.":report.error);
             if (source.platform=="itch.io" && report?.access.Length>0) ItchDownloads(report);
+            if (source.platform=="Kayceecore")
+            {
+                Text("Use Refresh store info for this listing. If Payhip blocks access, save the public product page as HTML in your browser and import it here.");
+                using var actions=new EditorGUILayout.HorizontalScope();
+                if (Button("Open Kayceecore")) Application.OpenURL(source.url);
+                if (Button("Import saved HTML…","Read public metadata only. The page must identify this product. Preview images are requested separately."))
+                {
+                    string path=EditorUtility.OpenFilePanelWithFilters("Saved Kayceecore product page","",new[]{"HTML","html,htm"});
+                    if (path!="") RefreshStores(false,source,path);
+                }
+            }
             if (source.ReferenceOnly)
             {
                 Text(source.platform=="Discord"?"Private reference. Opens in Discord when you choose. Excluded from store requests and database exports.":
@@ -272,7 +283,7 @@ namespace Rycia.Toolbox
             LinkSection(d,"Other","Other","Additional references, community pages or support channels.");
             if (d.storeFacts.Count>0 && Fold("storeHistory","Compare Store Information",true))
             {
-                Text("Default order   Jinxxy  ›  Gumroad  ›  BOOTH  ›  Rycia  ›  itch.io  ›  Neffertity. Release dates use the most sources, then the earliest date. Use a version to keep it selected across refreshes. Auto restores store priority.");
+                Text("Default order   Jinxxy  ›  Gumroad  ›  BOOTH  ›  Rycia  ›  itch.io  ›  Neffertity  ›  Kayceecore. Release dates use the most sources, then the earliest date. Use a version to keep it selected across refreshes. Auto restores store priority.");
                 foreach (string field in Fields(d))
                 {
                     var count=d.storeFacts.Count(f=>f.field==field && f.origins.Count>0);
@@ -493,11 +504,11 @@ namespace Rycia.Toolbox
             return selected;
         }
 
-        void RefreshStores(bool mediaOnly=false)
+        void RefreshStores(bool mediaOnly=false,StoreLink saved=null,string htmlPath=null)
         {
             if (Busy) return;
             var draft=edit;
-            var sources=RyciaShop.Sources(draft).Where(s=>!s.ReferenceOnly).ToArray();
+            var sources=saved!=null?new[]{saved}:RyciaShop.Sources(draft).Where(s=>!s.ReferenceOnly).ToArray();
             if (sources.Length==0 || sources.Length>12)
             { Info("Provide 1–12 supported product links for this location."); return; }
             if (sources.Any(s=>s.platform=="Nexyy") && !EditorUtility.DisplayDialog("Nexyy requires age 18+",
@@ -517,7 +528,12 @@ namespace Rycia.Toolbox
                 {
                     token.ThrowIfCancellationRequested();
                     activity="Reading "+source.platform+"  ·  "+(reports.Count+1)+" / "+sources.Length;
-                    reports.Add((source,client.Fetch(source,token).GetAwaiter().GetResult()));
+                    if (saved==null) reports.Add((source,client.Fetch(source,token).GetAwaiter().GetResult()));
+                    else
+                    {
+                        try { reports.Add((source,StoreFields.Kayceecore(source,Store.Read(htmlPath),true))); }
+                        catch { reports.Add((source,new StoreResult{error="Could not verify the saved Kayceecore page. Choose the matching public product HTML (UTF-8, up to 8 MB) or paste the description manually."})); }
+                    }
                 }
                 return ()=>{
                     if (draft!=edit) return;

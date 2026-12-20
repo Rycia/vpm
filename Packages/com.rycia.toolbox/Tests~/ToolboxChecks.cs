@@ -431,6 +431,34 @@ namespace Rycia.Toolbox
             Expect(Options()["Custom"].SequenceEqual(new[]{"Stitched"}),"Sidebar restores allowed product tags");
         }
 
+        static void CheckKaycee()
+        {
+            var link=new Link {url="www.kayceecore.com/b/izSB5/?gi=tracking#ref"};
+            StoreLink.Normalize(link);
+            var source=StoreLink.Read(link);
+            Expect(link.url=="https://kayceecore.com/b/izSB5" && source.platform=="Kayceecore" && source.Directory &&
+                StoreLink.CreatorPage(link)=="https://kayceecore.com/","Kayceecore exact product URL, private tracking removed");
+            Expect(new[]{"kayceecore.com","kayceecore.com/collection/avatars","kayceecore.com/d/abc","kayceecore.com/b/abc/checkout","kayceecore.com.example/b/abc"}
+                .All(url=>StoreLink.Read(new Link{url=url})==null),"Kayceecore rejects unrelated URLs");
+            const string html=@"<link rel='canonical' href='https://kayceecore.com/b/izSB5'>
+                <meta property='og:title' content='Example &amp; Outfit'><meta property='og:image' content='https://assets.payhip.com/cover.png'>
+                <script type='application/ld+json'>{""@type"":""Product"",""description"":""A model"",""image"":[""https://assets.payhip.com/back.webp"",""https://bad.example/p.png""],""offers"":{""price"":12,""priceCurrency"":""USD""}}</script>";
+            var stub=new StoreStub {send=request=>request.RequestUri.AbsoluteUri==link.url && request.Headers.Authorization==null &&
+                !request.Headers.Contains("x-api-key")?html:null};
+            using var client=new StoreClient(new Settings(),stub);
+            var result=client.Fetch(source,default).Result;
+            Expect(result.values["Name"]=="Example & Outfit" && result.values["Price"]=="12 USD" &&
+                result.values[Metadata.Description]=="A model" && result.values["Creator"]=="Kayceecore","Kayceecore public metadata without credentials");
+            Expect(GalleryIndex.MediaUrls(source.platform,result).Count()==2,"Kayceecore trusts only store preview images");
+            Expect(StoreFields.Kayceecore(source,html,true).values.Count==result.values.Count,"Kayceecore offline HTML import");
+            foreach (string invalid in new[]{html.Replace("izSB5","izsb5"),"<meta property='og:title' content='Other'>","<title>Attention Required! | Cloudflare</title>"})
+            {
+                bool rejected=false;
+                try { StoreFields.Kayceecore(source,invalid,true); } catch (InvalidDataException) { rejected=true; }
+                Expect(rejected,"Kayceecore mismatched or unverified HTML rejected");
+            }
+            Expect(PackageLinks.Parse(new string('a',64),"{\"links\":[\""+link.url+"\"]}").links.Single()==link.url,"Kayceecore hash database reference");
+        }
         static void CheckStorePage(string dir)
         {
             var samples=new Dictionary<string,string>{
@@ -1242,6 +1270,7 @@ namespace Rycia.Toolbox
             CheckStoreLinks(dir);
             CheckVisibilityAndTitles(dir);
             CheckStorePage(dir);
+            CheckKaycee();
             Expect(new Settings().capitalizeTitles && new Settings().ampersandTitles &&
                 !Store.Parse<Settings>("{\"capitalizeTitles\":false}").capitalizeTitles,"New title defaults preserve explicit settings");
             Expect(ToolboxLanguage.Translate("Save",ToolboxLanguage.Resolve("Auto","ja"))=="保存" &&

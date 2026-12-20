@@ -18,6 +18,7 @@ $directory = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../database'))
 $patterns = @(
     'furality\.online/accounts',
     'www\.vrcarena\.com/assets/[\w.-]+',
+    'kayceecore\.com/b/[a-zA-Z0-9_-]{1,80}',
     'allvrc\.com/products/[\w.-]+',
     'nexyy\.com/[\w.-]+/[\w.-]+',
     'github\.com/[\w.-]+/[\w.-]+',

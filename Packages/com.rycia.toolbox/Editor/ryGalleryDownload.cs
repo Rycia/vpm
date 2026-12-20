@@ -60,12 +60,15 @@ namespace Rycia.Toolbox
             return null;
         }
 
+        internal static bool KayceeHost(string host)=>host is "kayceecore.com" or "payhip.com" ||
+            host.EndsWith(".payhip.com",StringComparison.OrdinalIgnoreCase) || host.EndsWith(".payhipusercontent.com",StringComparison.OrdinalIgnoreCase);
         internal static bool NefferHost(string host)=>host=="images.squarespace-cdn.com" ||
             host=="static1.squarespace.com" || host=="images.squarespace.com" || host=="www.artbyneffertity.com";
         public static IEnumerable<string> MediaUrls(string platform,StoreResult result)
         {
             bool Trusted(string host)=>platform switch {
                 RyciaShop.Platform=>host==RyciaShop.Host,
+                "Kayceecore"=>KayceeHost(host),
                 "shader.gay"=>host=="shader.gay",
                 "AllVRC"=>host=="allvrc.com" || host.EndsWith(".allvrc.com"),
                 "Nexyy"=>host=="nexyy.com" || host.EndsWith(".nexyy.com"),

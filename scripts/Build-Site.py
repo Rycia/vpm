@@ -14,7 +14,7 @@ PRODUCT = re.compile(
     r"https://(?:furality\.online/accounts|www\.vrcarena\.com/assets/[\w.-]+|(?:github|jinxxy)\.com/[\w.-]+/[\w.-]+"
     r"|rycia-soulblight\.net/shop/[\w-]+|www\.artbyneffertity\.com/store/(?:vr/)?[\w.-]+"
     r"|booth\.pm/items/[0-9]{1,18}|(?:[\w-]+\.)?gumroad\.com/l/[\w.-]+"
-    r"|allvrc\.com/products/[\w.-]+|nexyy\.com/[\w.-]+/[\w.-]+"
+    r"|kayceecore\.com/b/[\w-]{1,80}|allvrc\.com/products/[\w.-]+|nexyy\.com/[\w.-]+/[\w.-]+"
     r"|gum\.co/[\w.-]+|[\w-]+\.itch\.io/[\w.-]+)", re.ASCII
 )
 
@@ -101,7 +101,7 @@ def write_directory(destination):
     # The 1.5 reader rejects an entire response if a single provider is unknown.
     legacy = {}
     for key, row in records.items():
-        urls = [u for u in row["links"] if not u.startswith(("https://www.vrcarena.com/", "https://github.com/", "https://allvrc.com/", "https://nexyy.com/", "https://furality.online/"))]
+        urls = [u for u in row["links"] if not u.startswith(("https://www.vrcarena.com/", "https://github.com/", "https://allvrc.com/", "https://nexyy.com/", "https://furality.online/", "https://kayceecore.com/"))]
         if urls:
             legacy[key] = urls
     payload = json.dumps(legacy, separators=(",", ":")).encode("ascii")

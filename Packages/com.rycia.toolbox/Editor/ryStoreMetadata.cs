@@ -14,7 +14,7 @@ namespace Rycia.Toolbox
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
         public string markdown;
         public bool manual, current=true;
-        [Newtonsoft.Json.JsonIgnore] public int Rank => platform switch { "Jinxxy"=>0, "Gumroad"=>1, "BOOTH"=>2, RyciaShop.Platform=>3, "itch.io"=>4, "Neffertity"=>5, _=>6 };
+        [Newtonsoft.Json.JsonIgnore] public int Rank => platform switch { "Jinxxy"=>0, "Gumroad"=>1, "BOOTH"=>2, RyciaShop.Platform=>3, "itch.io"=>4, "Neffertity"=>5, "Kayceecore"=>6, _=>7 };
     }
 
     internal sealed class StoreFact
