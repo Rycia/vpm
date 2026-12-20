@@ -17,8 +17,8 @@ const info = {
   },
   "com.rycia.minitools": {
     icon: "minitools", platform: "Avatars or Worlds",
-    summary: "Copy armature transforms and blendshape values in either SDK. Bulk optimize textures in avatar projects.",
-    menu: "Rycia → Objects · Rycia → Materials & Textures (Avatars only)"
+    summary: "Lock selected shaders, copy hierarchy paths, armature transforms and blendshape weights, or optimize avatar textures.",
+    menu: "Rycia → Objects · Rycia → Materials & Textures · Right-click → Rycia"
   },
   "com.rycia.toolbox": {
     icon: "toolbox", platform: "Windows",

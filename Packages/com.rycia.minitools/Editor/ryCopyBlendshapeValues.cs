@@ -67,6 +67,7 @@ namespace Rycia.Editor
                 return;
             }
 
+            var weights = Rycia.Minitools.ObjectShortcuts.Snapshot(baseMesh);
             int processedTargets = 0;
             int totalShapesCopied = 0;
 
@@ -74,27 +75,7 @@ namespace Rycia.Editor
             {
                 if (target == null || target.sharedMesh == null) continue;
 
-                // Register undo so you can Ctrl+Z the blendshape changes
-                Undo.RecordObject(target, "Copy Blendshapes");
-
-                Mesh bMesh = baseMesh.sharedMesh;
-                Mesh tMesh = target.sharedMesh;
-                int shapesCopiedForTarget = 0;
-
-                for (int i = 0; i < bMesh.blendShapeCount; i++)
-                {
-                    string shapeName = bMesh.GetBlendShapeName(i);
-                    float shapeWeight = baseMesh.GetBlendShapeWeight(i);
-
-                    // Check if the target mesh actually has a blendshape with this exact name
-                    int targetIndex = tMesh.GetBlendShapeIndex(shapeName);
-                    if (targetIndex != -1)
-                    {
-                        target.SetBlendShapeWeight(targetIndex, shapeWeight);
-                        shapesCopiedForTarget++;
-                    }
-                }
-
+                int shapesCopiedForTarget = Rycia.Minitools.ObjectShortcuts.Apply(target, weights);
                 if (shapesCopiedForTarget > 0)
                 {
                     processedTargets++;

@@ -23,6 +23,9 @@ Install **Rycia's Minitools** (`com.rycia.minitools`) in an avatar or world proj
 
 | Open in Unity | What it does | SDK |
 | --- | --- | --- |
+| [Rycia → Materials & Textures → Shaders](Packages/com.rycia.minitools/Documentation~/Minitools.md#lock-relock-or-unlock-selected-shaders) | Lock, relock or unlock materials used by selected objects, folders and assets, including animation and VRCFury swaps. Also available by right-clicking the selection. | Either SDK with a compatible Thry shader |
+| [Right-click → Rycia → Copy Full Path](Packages/com.rycia.minitools/Documentation~/Minitools.md#copy-full-path) | Copy a Hierarchy object's full path. | Avatars or Worlds |
+| [Right-click → Rycia → Blendshapes](Packages/com.rycia.minitools/Documentation~/Minitools.md#copy-and-paste-blendshape-weights) | Copy and paste weights between Skinned Mesh Renderers by exact name. | Avatars or Worlds |
 | [Rycia → Materials & Textures → Bulk Optimize Textures](Packages/com.rycia.minitools/Documentation~/Minitools.md#bulk-texture-optimizer) | Apply avatar texture import rules and mobile overrides. Check the selection first. An unsupported or empty selection searches the entire project. | Avatars |
 | [Rycia → Objects → Copy Armature Transforms](Packages/com.rycia.minitools/Documentation~/Minitools.md#copy-armature-transforms) | Copy position, rotation or scale between matching bones. | Avatars or Worlds |
 | [Rycia → Objects → Copy Blendshape Values](Packages/com.rycia.minitools/Documentation~/Minitools.md#copy-blendshape-values) | Transfer matching weights from one mesh to multiple targets. | Avatars or Worlds |

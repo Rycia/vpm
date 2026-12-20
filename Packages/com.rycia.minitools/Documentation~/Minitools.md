@@ -12,11 +12,45 @@ If you have an older bundle containing these scripts, update it first. Keeping b
 
 | Unity menu | Avatars | Worlds |
 | --- | :---: | :---: |
+| [Rycia → Materials & Textures → Shaders](#lock-relock-or-unlock-selected-shaders) | With optimizer | With optimizer |
+| [Right-click → Rycia → Copy Full Path](#copy-full-path) | Yes | Yes |
+| [Right-click → Rycia → Blendshapes → Copy or Paste](#copy-and-paste-blendshape-weights) | Yes | Yes |
 | [Rycia → Materials & Textures → Bulk Optimize Textures](#bulk-texture-optimizer) | Yes | No |
 | [Rycia → Objects → Copy Armature Transforms](#copy-armature-transforms) | Yes | Yes |
 | [Rycia → Objects → Copy Blendshape Values](#copy-blendshape-values) | Yes | Yes |
 
-Unity checks for `com.vrchat.avatars` and `com.vrchat.worlds` when scripts compile. Minitools installs neither SDK. With only the Base SDK or no SDK, all three commands stay hidden. If a command is missing, check the project's installed SDK and resolve any Unity Console compilation errors.
+Unity checks for `com.vrchat.avatars` and `com.vrchat.worlds` when scripts compile. Minitools installs neither SDK. With only the Base SDK or no SDK, the commands stay hidden. If a command is missing, check the project's installed SDK and resolve any Unity Console compilation errors.
+
+## Lock, relock or unlock selected shaders
+
+To prepare one avatar for upload, right-click its root in the Hierarchy and choose **Rycia → Shaders → Lock**. Check the material count and confirm. The same submenu works on selections in the Project window. You can select several objects or assets together.
+
+| Hierarchy or Project context menu | Main menu under Rycia → Materials & Textures → Shaders | Result |
+| --- | --- | --- |
+| Rycia → Shaders → Lock | Lock Selected | Locks eligible unlocked materials. |
+| Rycia → Shaders → Relock | Relock Selected | Rebuilds locked shaders and locks eligible unlocked materials. |
+| Rycia → Shaders → Unlock | Unlock Selected | Unlocks locked materials for editing. |
+
+The shader menus appear when Unity detects a compatible Thry optimizer and a supported shader, such as Poiyomi. Minitools works without either installed.
+
+- **Hierarchy** selections include inactive descendants, renderer slots, component references and prefab instance overrides. Selecting one child keeps the scan inside that subtree and its referenced assets.
+- **Project** selections can include materials, prefabs, clips, controllers and folders. Folders include subfolders. To process objects in a scene, open it and select their roots in the Hierarchy.
+- Minitools follows serialized references, including VRCFury material swaps, controllers, animation overrides and object-reference keyframes. It processes a shared material once. Materials created only at build time have no existing asset to edit.
+
+**Shared materials change everywhere they are used**, even when a referenced material lives outside the selected folder. Duplicate a shared material and reassign it first if you need independent settings. The commands skip unsupported shaders, embedded or non-editable materials and material variants. To change a variant's parent, select that parent explicitly. Check the Console for results.
+
+## Copy Full Path
+
+Right-click an object in the Hierarchy and choose **Rycia → Copy Full Path**. The system clipboard receives the complete hierarchy path, including the root, such as `Avatar/Armature/Hips`.
+
+## Copy and paste blendshape weights
+
+1. Right-click the source **Skinned Mesh Renderer** component header in the Inspector and choose **Rycia → Blendshapes → Copy**.
+2. Right-click the target renderer header and choose **Rycia → Blendshapes → Paste**. These shortcuts also work on Hierarchy objects with a Skinned Mesh Renderer.
+
+Copy takes a snapshot of the weights. Paste matches exact, case-sensitive names regardless of index. Zero weights transfer, missing names are skipped and target-only weights are preserved. Use Unity Undo to revert. The snapshot lasts until you copy again or Unity reloads scripts. It leaves the system clipboard free for paths.
+
+For several clothing meshes at once, use the [Copy Blendshape Values window](#copy-blendshape-values).
 
 ## Bulk Texture Optimizer
 
