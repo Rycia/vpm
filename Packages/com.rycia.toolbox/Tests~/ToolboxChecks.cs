@@ -304,6 +304,24 @@ namespace Rycia.Toolbox
                     "Tag packing and right-side toggle at width "+width);
             }
             Expect(ProductLayout.Tags(new[]{120f,135f,145f},320,false,out bool excess).Count==3 && !excess,"Exactly two tag lines need no toggle");
+            foreach (int width in new[]{360,619,620,759,760,1318,1920})
+            {
+                var columns=ProductLayout.Columns(width,true);
+                Expect(columns.details>=300 && columns.gallery>=250 && (width<760
+                    ? columns.details==columns.gallery
+                    : columns.gallery<=480 && columns.gallery+columns.details+24<=width-56),
+                    "Product page has room for gallery and actions at "+width);
+                var noMedia=ProductLayout.Columns(width,false);
+                Expect(noMedia.gallery<=82 && noMedia.details>=columns.details,"Without a gallery the overview uses the available width at "+width);
+            }
+            Expect(ProductLayout.ShowSummary(340,220,100) && !ProductLayout.ShowSummary(330,220,100),
+                "A long package name takes priority over the optional summary");
+            var overview=new Listing{main=new Part{data=new Product{category="Avatars",compatibility="Avatars only"}},dependency="Dependencies Unknown"};
+            Expect(ProductLayout.OverviewTag("AudioLink",overview) && ProductLayout.OverviewTag("Missing Files",overview) &&
+                !ProductLayout.OverviewTag("Avatars",overview) && !ProductLayout.OverviewTag("Platform Unknown",overview) &&
+                !ProductLayout.OverviewTag(overview.dependency,overview),"Overview chips retain features and warnings without repeating status");
+            var reserved=ProductLayout.Tags(new[]{180f,240f},320,false,out _,reserveToggle:true);
+            Expect(reserved.Count==2 && reserved.Last().width<=220,"All tags button stays clear of a long second-row tag");
             Expect(d.storeFacts.Single(f=>f.field=="Description").origins.Count==2 && Metadata.Preferred(d,"Price").Best.platform=="Gumroad","Ignore markup, punctuation and case while preserving both sources");
             stub.send=req=>{
                 if (req.RequestUri.Host!="api.creators.jinxxy.com" || req.Headers.GetValues("x-api-key").Single()!=secret || req.Headers.Authorization!=null) return null;

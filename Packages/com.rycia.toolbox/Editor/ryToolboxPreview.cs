@@ -176,9 +176,21 @@ namespace Rycia.Toolbox
                 catch { return ()=> { if (page==product) previewMessage=Unsupported; }; }
             });
         }
+        void ModelRow(string path,string action,Action run,string installed=null)
+        {
+            using var row=new EditorGUILayout.HorizontalScope();
+            if (Button(action,path,95)) run();
+            float room=position.width-(installed==null?195:302);
+            GUILayout.Label(new GUIContent(FitLabel(Path.GetFileName(path),EditorStyles.label,room),path),
+                EditorStyles.label,GUILayout.MinWidth(1));
+            GUILayout.FlexibleSpace();
+            if (installed!=null && Button("Project mesh","Show the imported mesh, which may be a different version",100))
+                ProjectPreview(installed);
+        }
+
         void PreviewGUI()
         {
-            Text("Approximate mesh preview  ·  Neutral lighting and material. Poses, transforms, custom shaders and prefab behaviour are omitted.");
+            GUILayout.Label("Mesh only. Preview uses neutral lighting and materials without poses, transforms or prefab behaviour.",EditorStyles.wordWrappedMiniLabel);
             Text(previewMessage);
             if (viewer.Ready)
             {
@@ -196,14 +208,14 @@ namespace Rycia.Toolbox
                     .Where(f=>Regex.IsMatch(f,@"(?i)\.(obj|fbx)$") && File.Exists(f)).Take(40))
                 {
                     count++;
-                    if (Button("Generate preview  ·  "+Path.GetFileName(path))) Generate(null,null,path);
+                    ModelRow(path,"Generate",()=>Generate(null,null,path));
                 }
             }
             foreach (var p in page.packages)
             {
                 if (p.inspection==null)
                 {
-                    if (Button("Inspect models  ·  "+Path.GetFileName(p.path))) Queue(new[]{p},false);
+                    ModelRow(p.path,"Inspect models",()=>Queue(new[]{p},false));
                     continue;
                 }
                 var models=p.inspection.files.Where(m=>m.Model).OrderByDescending(m=>m.path==page.Data.model).ToList();
@@ -221,31 +233,26 @@ namespace Rycia.Toolbox
                             if (model!=null)
                             {
                                 hits++;
-                                if (Button("Generate referenced model  ·  "+Path.GetFileName(model.path))) Generate(p,model);
+                                ModelRow(model.path,"Generate",()=>Generate(p,model));
                             }
                             else
                             {
                                 string projectPath=AssetDatabase.GUIDToAssetPath(id);
                                 if (string.IsNullOrEmpty(projectPath) || !Regex.IsMatch(projectPath,@"(?i)\.(obj|fbx)$")) continue;
                                 hits++;
-                                if (Button("Project mesh  ·  "+Path.GetFileName(projectPath))) ProjectPreview(projectPath);
+                                ModelRow(projectPath,"Project mesh",()=>ProjectPreview(projectPath));
                             }
                         }
                         if (hits==0) Text("No supported mesh reference was found in the inspected portion of this prefab.");
                     }
                 }
                 if (models.Count==0) continue;
-                Heading(Path.GetFileName(p.path));
+                GUILayout.Label(Path.GetFileName(p.path),EditorStyles.wordWrappedLabel);
                 foreach (var model in models.Take(60))
                 {
                     count++;
-                    using var row=new EditorGUILayout.HorizontalScope();
-                    if (Button("Generate  ·  "+Path.GetFileName(model.path),model.path)) Generate(p,model);
                     string installed=AssetDatabase.GUIDToAssetPath(model.guid);
-                    if (!string.IsNullOrEmpty(installed) && Button("Project mesh","Show the imported mesh, which may be a different version",100))
-                    {
-                        ProjectPreview(installed);
-                    }
+                    ModelRow(model.path,"Generate",()=>Generate(p,model),string.IsNullOrEmpty(installed)?null:installed);
                 }
             }
             if (count==0) Text("Inspect a package or choose an OBJ or binary FBX in Edit Mode. Prefab-only archives cannot be rendered directly.");

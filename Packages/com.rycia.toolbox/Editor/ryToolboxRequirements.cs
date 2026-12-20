@@ -81,12 +81,12 @@ namespace Rycia.Toolbox
                 Text(string.Join("  ·  ",new[]{guide.unity==""?"":"Unity "+guide.unity,
                     guide.exported==""?"":"Exported "+guide.exported}.Where(t=>t!="")));
                 if (guide.prerelease) Text("Prereleases listed. Enable prerelease packages in your package manager.");
-                if (Button("Reveal dependency guide")) Reveal(guide.guide);
+                if (Button("Reveal dependency guide",guide.guide,180)) Reveal(guide.guide);
             }
             if (list!=null)
             {
                 Text("ALCOM · "+Path.GetFileName(list.list)+Inherited(list));
-                if (Button("Reveal repository file","Use Import Repository List in ALCOM and review the sources before adding them.")) Reveal(list.list);
+                if (Button("Reveal repository file","Use Import Repository List in ALCOM and review the sources before adding them.",180)) Reveal(list.list);
             }
             var urls=(guide?.repos??new List<string>()).Concat(list?.listedRepos??new List<string>()).Distinct().ToList();
             if (urls.Count>0)

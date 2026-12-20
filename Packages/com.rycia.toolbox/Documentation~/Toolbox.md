@@ -107,7 +107,11 @@ Add **Prefabs** and **Avatars** as separate library paths with their matching de
 
 ## Product view and editing
 
-The header shows credits, installation status and up to two rows of tags. **Show more…** reveals the remaining tags and **Show less…** folds them away. On wide windows, the description starts beside the gallery and continues below it. Select **Add one?** to enter a missing description. Scroll through **Dependencies**, **Packages**, **3D Preview** and **Information**. Under Information, **Available from** opens individual products, **Creators’ Stores** opens storefronts and **Store** compares metadata. Open a dependency row for the installed version, alternatives and source. Expand **VCC / ALCOM repositories** to check individual listings.
+The product header shows the creator, installation status and up to two rows of feature tags. **All tags** reveals the complete list, including library and status tags. **Show less…** folds it away. On wide windows the description starts beside the gallery and continues below it. Choose a source beside **Description** when several versions are available, or select **Add one?** to write a missing description.
+
+- Expand **Dependencies** to review requirements, installed versions, alternatives and sources. Open **VCC / ALCOM repositories** to check individual listings. **Archive suggestions & references** contains possible matches, which can include unrelated products.
+- **Packages** starts open. Click a filename to inspect its contents, compare files or copy its path. **Import…**, **Update…** and **Reinstall…** are available directly on each row. Use **Installation folders** below the rows to locate moved copies. When a product has several versions, the version selector filters both packages and dependencies.
+- Expand **3D Model Preview** to inspect geometry, or **Information** for links, licensing, notes and files. **Available from** opens individual products, **Creators’ Stores** opens storefronts and **Store** compares metadata.
 
 ### Packages inside ZIP files
 

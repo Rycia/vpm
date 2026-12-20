@@ -30,8 +30,29 @@ namespace Rycia.Toolbox
 
     internal static class ProductLayout
     {
+        // Reserve room for the scrollbar and the inset around the product.
+        public static (float gallery,float details) Columns(float width,bool media)
+        {
+            float inner=Math.Max(240,width-56);
+            if (width<760) return (media?inner:0,inner);
+            float gallery=media?Math.Clamp((float)Math.Floor(inner*.36f),254,480):82;
+            return (gallery,inner-gallery-24);
+        }
+
+        public static bool ShowSummary(float width,float title,float summary)=>
+            summary>0 && title+summary+18<=width;
+
+        // Keep bookkeeping tags in the expanded list and in search, out of the overview.
+        public static bool OverviewTag(string tag,Listing item)=>
+            !Words.CI.Equals(tag,item.main.Category) && !Words.CI.Equals(tag,item.main.Compatibility)
+            && !Words.CI.Equals(tag,item.status) && !Words.CI.Equals(tag,item.dependency)
+            && !Words.CI.Equals(tag,item.license) &&
+            tag is not ("Favorites" or "In Project" or "Not In Project" or "Recently Added"
+                or "Installed Version Unknown" or "Platform Unknown" or "Performance unavailable"
+                or "Rendering Compatibility Unknown" or "Unknown Source" or "Update Available");
+
         // Plan before drawing so Layout and Repaint reserve the same number of rows.
-        public static List<(float x,int line,float width)> Tags(float[] widths,float available,bool expanded,out bool overflow,bool showToggle=true)
+        public static List<(float x,int line,float width)> Tags(float[] widths,float available,bool expanded,out bool overflow,bool showToggle=true,bool reserveToggle=false)
         {
             var positions=new List<(float,int,float)>();
             void Pack(bool reserve)
@@ -51,7 +72,7 @@ namespace Rycia.Toolbox
             }
             Pack(false);
             overflow=positions.Count>0 && positions[positions.Count-1].Item2>1;
-            if (overflow && showToggle) Pack(true);
+            if (showToggle && (overflow || reserveToggle)) Pack(true);
             return positions;
         }
 

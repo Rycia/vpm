@@ -438,9 +438,10 @@ namespace Rycia.Toolbox
             var source=value;
             value=Translated(value);
             bool full=value.Length<=550 || folds.Contains("full"+id);
-            using (new EditorGUILayout.HorizontalScope())
+            if (!productDescription)
             {
-                if (!productDescription && value.Length>550 && Button(full?"Show less…":"Full description…","Toggle the full description.",122))
+                using var row=new EditorGUILayout.HorizontalScope();
+                if (value.Length>550 && Button(full?"Show less…":"Full description…","Toggle the full description.",122))
                 {
                     if (full) folds.Remove("full"+id); else folds.Add("full"+id);
                     GUIUtility.ExitGUI();

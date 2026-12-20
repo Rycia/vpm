@@ -108,8 +108,10 @@ namespace Rycia.Toolbox
             {
                 StopBatch();
                 Rebuild();
-                Info($"Store fetch finished. {job.updated} locations updated, {job.links} links, {job.images} images, {job.skipped} skipped, {job.failures} unavailable requests or conflicts."+
-                    (job.directory?.stale==true?" Some directory requests failed.":""));
+                string result=$"Store fetch finished. {job.updated} locations updated, {job.links} links, {job.images} images, {job.skipped} skipped.";
+                if (job.failures>0 || job.directory?.stale==true)
+                    Info(result+$" {job.failures} unavailable requests or conflicts."+(job.directory?.stale==true?" Some directory requests failed.":""));
+                else { scanSummary=result; summaryUntil=0; Repaint(); }
                 return;
             }
             var part=job.queue.Dequeue();
