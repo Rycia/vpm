@@ -1169,6 +1169,15 @@ namespace Rycia.Toolbox
             var files=loose.parts.SelectMany(PackageLinks.LookupFiles).ToArray();
             Expect(files.Length==3 && files.Count(f=>f.path.EndsWith(".fbx"))==2 && files.Single(f=>f.members!=null).members.Length==2 &&
                 files.Select(f=>PackageLinks.Digest(f,default)).Distinct().Count()==3,"Loose model folders ignore shared shaders and PNG sets use one key");
+            var bundle=new Part {data=new Product {name="Outfit"}};
+            foreach (var name in new[]{"SHADER_poi_Toon_7.3.50","PoiToonShader5.6.2","PoiyomiToon7.3.050","lilToon_1.4.0",
+                "1_Mochies.Unity.Shaders.v1.46.Free","3_com.mmmaellon.smartobjectsync-2.5.0","UnlitWF_20231106","Final_IK_v1.9_Stub"})
+                bundle.packages.Add(new Package {owner=bundle,path=name+".unitypackage",sha256="dependency"});
+            Expect(PackageLinks.LookupFiles(bundle).Count()==bundle.packages.Count,"Dependency-only releases remain eligible");
+            var primary=new Package {owner=bundle,path="Outfit for Poiyomi.unitypackage",sha256="outfit"};
+            bundle.packages.Add(primary);
+            Expect(PackageLinks.LookupFiles(bundle).Single()==primary && PackageLinks.Identity(bundle)=="",
+                "Mixed listings ignore bundled dependencies for store links and automatic grouping");
             string index=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"package-links");
             if (Directory.Exists(index))
             {

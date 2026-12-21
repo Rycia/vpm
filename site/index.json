@@ -1072,6 +1072,41 @@
           "vpmDependencies": {},
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.toolbox-2026.1220.3.zip",
           "zipSHA256": "c14363e839da41d944563a7ac8d390247d36b9d071fe7b298556a1bfab56b6e6"
+        },
+        "2026.1220.4": {
+          "name": "com.rycia.toolbox",
+          "displayName": "Rycia's Toolbox",
+          "version": "2026.1220.4",
+          "ryciaBuild": "2026.12.20.4",
+          "unity": "2022.3",
+          "description": "Organize your VRChat asset collection to a massive, scalable degree, without being bounded to the confines of File Explorer. Packed with metadata, API, and translation providers.",
+          "author": {
+            "name": "Rycia",
+            "url": "https://rycia-soulblight.net/"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.toolbox/Documentation~/Toolbox.md",
+          "changelogUrl": "https://github.com/Rycia/vpm/releases",
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.toolbox"
+          },
+          "keywords": [
+            "vrchat",
+            "editor",
+            "assets",
+            "toolbox"
+          ],
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1",
+            "com.unity.modules.audio": "1.0.0",
+            "com.unity.modules.video": "1.0.0",
+            "com.unity.modules.imgui": "1.0.0",
+            "com.unity.modules.imageconversion": "1.0.0"
+          },
+          "vpmDependencies": {},
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.toolbox-2026.1220.4.zip",
+          "zipSHA256": "f500599d299f8682503ce15b9290d13c384080cb509e4407547616fcf7ddf216"
         }
       }
     },

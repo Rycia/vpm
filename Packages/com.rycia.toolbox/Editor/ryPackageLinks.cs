@@ -122,11 +122,20 @@ namespace Rycia.Toolbox
             Words.CI.Equals(file.Extension,".fbx") || (Words.CI.Equals(file.Extension,".png") &&
             !Regex.IsMatch(file.Name,@"(?i)^(?:thumb(?:nail)?|cover|preview|banner|logo|icon|gallery|screenshot|poster)(?:[\W_\d]|$)"));
 
-        // Importable archives stay in the Packages list. A bundled shader must never
-        // supply the identity, store pages or contribution hash of a loose model.
-        public static bool Bundled(Package p) => p.owner!=null && p.owner.Category!="Shaders" &&
-            Regex.IsMatch(Path.GetFileName(p.path)??"", @"(?i)^(?:poi[ _-]?(?:toon|pro)|poiyomi|liltoon)(?:[\W_\d]|$)") &&
-            p.owner.looseAssets.Any(a=>Words.CI.Equals(Path.GetExtension(a.path),".fbx"));
+        // Match distribution names, not incidental mentions in clothing or prefab names.
+        static readonly Regex DependencyArchive=new(
+            @"^(?:(?:\d+|shader)[ _.-]+)*(?:poi(?:yomi)?[ _-]?(?:toon|pro)(?:shader)?|poiyomi|liltoon|mochies[ ._-]+unity[ ._-]+shaders|unlitwf|com\.mmmaellon\.smartobjectsync|final[ _-]?ik[ _.-]*v?[\d.]+[ _-]+stub)(?:[\W_\d]|$)",
+            RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        static bool IsDependency(Package p)=>DependencyArchive.IsMatch(Path.GetFileName(p.path)??"");
+
+        // Keep standalone dependencies eligible, including folders of multiple shader versions.
+        public static bool Bundled(Package p)
+        {
+            var part=p.owner;
+            if (part==null || !IsDependency(p) || part.Category=="Shaders") return false;
+            return part.packages.Any(other=>!IsDependency(other)) ||
+                part.looseAssets.Any(a=>Words.CI.Equals(Path.GetExtension(a.path),".fbx"));
+        }
 
         public static void PrepareLooseFiles(Part part)
         {

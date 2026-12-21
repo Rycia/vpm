@@ -612,7 +612,7 @@ namespace Rycia.Toolbox
             {
                 var v=p.info;
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
-                string name=(PackageLinks.Bundled(p)?"Bundled shader  ·  ":"")+(v.nsfw?"NSFW  ·  ":"")+(CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path);
+                string name=(PackageLinks.Bundled(p)?"Bundled dependency  ·  ":"")+(v.nsfw?"NSFW  ·  ":"")+(CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path);
                 string size=EditorUtility.FormatBytes(p.size);
                 string summary=(v.version==""?"":"v"+v.version+"  ·  ")+size;
                 string action=p.exact?"Reinstall…":page.update && Versions.Newer(v.version,page.installed)?"Update…":p.Present?"Reinstall…":"Import…";
