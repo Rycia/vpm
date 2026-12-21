@@ -1,8 +1,8 @@
 {
   "name": "com.rycia.toolbox",
   "displayName": "Rycia's Toolbox",
-  "version": "2026.1220.2",
-  "ryciaBuild": "2026.12.20.2",
+  "version": "2026.1220.3",
+  "ryciaBuild": "2026.12.20.3",
   "unity": "2022.3",
   "description": "Organize your VRChat asset collection to a massive, scalable degree, without being bounded to the confines of File Explorer. Packed with metadata, API, and translation providers.",
   "author": {

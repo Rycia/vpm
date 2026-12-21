@@ -1155,6 +1155,20 @@ namespace Rycia.Toolbox
 
         static void CheckPackageLinks(string dir)
         {
+            string root=Path.Combine(dir,"loose-models");
+            foreach (var folder in new[]{"Model A","Model B","Textures"})
+            {
+                var path=Directory.CreateDirectory(Path.Combine(root,folder)).FullName;
+                bool png=folder=="Textures";
+                File.WriteAllText(Path.Combine(path,png?"one.png":"model.fbx"),folder);
+                File.WriteAllText(Path.Combine(path,png?"two.png":"poi_Toon_9.unitypackage"),"shared");
+            }
+            var config=new Settings();
+            config.roots.Add(new Root {path=root});
+            var loose=new Scanner(config,new List<Part>(),default,_=>{},indexFile:Path.Combine(dir,"loose-index")).Run();
+            var files=loose.parts.SelectMany(PackageLinks.LookupFiles).ToArray();
+            Expect(files.Length==3 && files.Count(f=>f.path.EndsWith(".fbx"))==2 && files.Single(f=>f.members!=null).members.Length==2 &&
+                files.Select(f=>PackageLinks.Digest(f,default)).Distinct().Count()==3,"Loose model folders ignore shared shaders and PNG sets use one key");
             string index=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"package-links");
             if (Directory.Exists(index))
             {

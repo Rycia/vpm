@@ -596,13 +596,23 @@ namespace Rycia.Toolbox
                 Text("Compressed. Extract before inspecting or importing.");
                 if (expanded) foreach (var name in archive.names.Take(8)) Text(name);
             }
-            if (page.packages.Count==0) { if (!page.HasRestricted && archives.Length==0) Text("No Unity packages found. See Information for local files."); return; }
+            var loose=page.parts.Where(part=>part.looseFingerprint!=null).ToArray();
+            foreach (var part in loose)
+            {
+                var asset=part.looseFingerprint;
+                var files=asset.members??new[]{asset};
+                using var row=new EditorGUILayout.HorizontalScope(EditorStyles.helpBox);
+                Text($"Local assets  ·  {files.Length} {Path.GetExtension(files[0].path).TrimStart('.').ToUpperInvariant()} file(s)");
+                GUILayout.FlexibleSpace();
+                if (Button("Reveal","Show the source folder in Explorer or Finder.",70)) EditorUtility.RevealInFinder(part.Folder);
+            }
+            if (page.packages.Count==0) { if (loose.Length==0 && !page.HasRestricted && archives.Length==0) Text("No Unity packages found. See Information for local files."); return; }
             bool compact=position.width<620;
             foreach (var p in selected)
             {
                 var v=p.info;
                 using var panel=new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
-                string name=(v.nsfw?"NSFW  ·  ":"")+(CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path);
+                string name=(PackageLinks.Bundled(p)?"Bundled shader  ·  ":"")+(v.nsfw?"NSFW  ·  ":"")+(CI.Equals(page.main.Resolve(page.Data.preferred),p.path)?"★  ":"")+Path.GetFileName(p.path);
                 string size=EditorUtility.FormatBytes(p.size);
                 string summary=(v.version==""?"":"v"+v.version+"  ·  ")+size;
                 string action=p.exact?"Reinstall…":page.update && Versions.Newer(v.version,page.installed)?"Update…":p.Present?"Reinstall…":"Import…";

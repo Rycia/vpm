@@ -73,7 +73,7 @@ namespace Rycia.Toolbox
         void StartFingerprints(bool force)
         {
             // Read same-size candidates first. Large first scans never block browsing or editing.
-            var packages=scan.parts.Where(p=>!p.unavailable).SelectMany(p=>p.packages)
+            var packages=scan.parts.Where(p=>!p.unavailable).SelectMany(PackageLinks.LookupFiles)
                 .GroupBy(p=>p.size).OrderByDescending(g=>g.Count()).SelectMany(g=>g).ToArray();
             if (packages.Length==0) return;
             bool lookup=settings.lookupPackageLinks;
@@ -123,12 +123,12 @@ namespace Rycia.Toolbox
             }
             foreach (var part in found.ToArray())
             {
-                var hashes=part.packages.Where(p=>job.checkedFiles.Contains(p) && (!p.info.nsfw || filter.ShowAdult)).Select(p=>p.sha256).ToArray();
+                var hashes=PackageLinks.LookupFiles(part).Where(p=>job.checkedFiles.Contains(p) && (!p.info.nsfw || filter.ShowAdult)).Select(p=>p.sha256).ToArray();
                 if (part.data.skipAutoLinks || part.data.links.Any(l=>l.type=="Product" && !string.IsNullOrWhiteSpace(l.url)) ||
                     !filter.Allowed(catalog.Find(part.data.id))) { found.Remove(part); continue; }
                 // A cached SHA can predate this lookup. Wait until all files in this location
                 // have been checked, so a first match cannot suppress later product links.
-                if (!done && part.packages.Any(p=>!job.checkedFiles.Contains(p))) continue;
+                if (!done && PackageLinks.LookupFiles(part).Any(p=>!job.checkedFiles.Contains(p))) continue;
                 found.Remove(part);
                 if (!job.directory.Lookup(hashes).Any()) continue;
                 var copy=Store.Copy(part.data);
@@ -170,7 +170,7 @@ namespace Rycia.Toolbox
                     return true;
                 }
             }
-            if (!settings.lookupPackageLinks || !settings.fillAfterImport || !p.Current() ||
+            if (!settings.lookupPackageLinks || !settings.fillAfterImport || PackageLinks.Bundled(p) || !p.Current() ||
                 (p.info.nsfw && !filter.ShowAdult) || !filter.Allowed(catalog.Find(p.owner.data.id))) return false;
             var config=Store.Copy(settings);
             var copy=Store.Copy(p.owner.data);
@@ -210,8 +210,8 @@ namespace Rycia.Toolbox
         {
             if (Busy) return;
             var draft=edit;
-            var packages=editingPart.packages.Where(p=>!p.info.nsfw || filter.ShowAdult).ToArray();
-            if (packages.Length==0) { Info("No visible Unity packages to match in this location."); return; }
+            var packages=PackageLinks.LookupFiles(editingPart).Where(p=>!p.info.nsfw || filter.ShowAdult).ToArray();
+            if (packages.Length==0) { Info("No visible packages, FBX models or PNG sets to match in this location."); return; }
             Begin("Fetching store links",token=>{
                 var directory=PackageLinks.Load(true,token);
                 var hashes=packages.Select(p=>PackageLinks.Digest(p,token,true)).Where(h=>h!=null).ToArray();

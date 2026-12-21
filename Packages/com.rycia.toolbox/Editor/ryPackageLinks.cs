@@ -51,7 +51,8 @@ namespace Rycia.Toolbox
                 throw new InvalidDataException();
             foreach (string url in row.links)
                 if (url.Length>1024 || !url.StartsWith("https://",StringComparison.Ordinal) ||
-                    url.StartsWith("https://discord.com/") || url.StartsWith("https://www.patreon.com/") || url.StartsWith("https://sim.red/") || StoreLink.Read(new Link{url=url})?.url!=url) throw new InvalidDataException();
+                    url.StartsWith("https://discord.com/") || (url.StartsWith("https://www.patreon.com/") &&
+                    !Regex.IsMatch(url,@"\Ahttps://www\.patreon\.com/posts/[1-9][0-9]{0,18}\z")) || StoreLink.Read(new Link{url=url})?.url!=url) throw new InvalidDataException();
             return row;
         }
         static string Read(string file,int limit,CancellationToken token,HttpMessageHandler transport)
@@ -117,11 +118,39 @@ namespace Rycia.Toolbox
             foreach (string url in Lookup(hashes)) StoreLink.AddProducts(product,url);
             return product.links.Count-count;
         }
+        public static bool LooseAsset(FileInfo file) =>
+            Words.CI.Equals(file.Extension,".fbx") || (Words.CI.Equals(file.Extension,".png") &&
+            !Regex.IsMatch(file.Name,@"(?i)^(?:thumb(?:nail)?|cover|preview|banner|logo|icon|gallery|screenshot|poster)(?:[\W_\d]|$)"));
+
+        // Importable archives stay in the Packages list. A bundled shader must never
+        // supply the identity, store pages or contribution hash of a loose model.
+        public static bool Bundled(Package p) => p.owner!=null && p.owner.Category!="Shaders" &&
+            Regex.IsMatch(Path.GetFileName(p.path)??"", @"(?i)^(?:poi[ _-]?(?:toon|pro)|poiyomi|liltoon)(?:[\W_\d]|$)") &&
+            p.owner.looseAssets.Any(a=>Words.CI.Equals(Path.GetExtension(a.path),".fbx"));
+
+        public static void PrepareLooseFiles(Part part)
+        {
+            part.looseFingerprint=null;
+            if (part.looseAssets.Count==0 || part.packages.Any(p=>!Bundled(p))) return;
+            var files=part.looseAssets.Where(a=>Words.CI.Equals(Path.GetExtension(a.path),".fbx")).ToArray();
+            if (files.Length==0) files=part.looseAssets.ToArray();
+            part.looseFingerprint=files.Length==1 ? files[0] : new Package {owner=part,info=new Variant(),
+                members=files,size=files.Sum(f=>f.size),path=part.Folder};
+        }
+        public static IEnumerable<Package> LookupFiles(Part part) => part.looseFingerprint!=null
+            ? new[]{part.looseFingerprint} : part.packages.Where(p=>!Bundled(p));
+
         // Keep looking up the same archive cheap across domain reloads, including interrupted scans.
         public static string Digest(Package p,CancellationToken token,bool force=false,string cache=null)
         {
             token.ThrowIfCancellationRequested();
             if (p.size<=0 || !p.Current()) return null;
+            if (p.members!=null)
+            {
+                var hashes=p.members.Select(m=>Digest(m,token,force)).ToArray();
+                if (hashes.Contains(null) || !p.Current()) return null;
+                return Store.Hash(string.Join("\n",hashes.OrderBy(h=>h,StringComparer.Ordinal)));
+            }
             cache??=Store.Cached("LibraryIndex","unitypackage-sha256|"+p.Signature);
             if (!force && File.Exists(cache))
             {
@@ -150,7 +179,7 @@ namespace Rycia.Toolbox
         public static string Identity(Part p)
         {
             if (p.unavailable || p.data.keepSeparate || p.data.selection.Count!=0 || p.data.merged.Count!=0 ||
-                p.missingPackages || p.packages.Count==0 || p.packages.Any(pkg=>string.IsNullOrEmpty(pkg.sha256))) return "";
+                p.missingPackages || p.packages.Count==0 || p.packages.Any(pkg=>Bundled(pkg) || string.IsNullOrEmpty(pkg.sha256))) return "";
             return string.Join("|",p.packages.Select(pkg=>pkg.versionGroup??pkg.sha256).Distinct().OrderBy(s=>s,StringComparer.Ordinal));
         }
         public static void FillBlanks(Product d,StoreLink source,StoreResult result)

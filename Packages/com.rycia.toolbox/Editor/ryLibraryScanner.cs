@@ -19,6 +19,8 @@ namespace Rycia.Toolbox
         public List<string> files = new();
         public List<ToolboxZip> archives=new();
         public List<Package> packages = new();
+        public readonly List<Package> looseAssets=new();
+        public Package looseFingerprint;
         public readonly List<ExportGuide> guides=new();
         public readonly Dictionary<string,string> imageHashes=new(CI);
         public HashSet<string> moving=new(CI);
@@ -33,6 +35,7 @@ namespace Rycia.Toolbox
     internal sealed class Package
     {
         public Part owner;
+        public Package[] members;
         public Variant info;
         public PackageRequirements requirements=new();
         public string path, suggestedVersion, suggestedVariant, sha256, versionGroup;
@@ -46,6 +49,7 @@ namespace Rycia.Toolbox
         public bool Present => status=="Installed" || status==InstallReport.Modified;
         public bool Current()
         {
+            if (members!=null) return members.All(m=>m.Current());
             var f = new FileInfo(path);
             return f.Exists && f.Length == size && f.LastWriteTimeUtc.Ticks == stamp;
         }
@@ -134,6 +138,7 @@ namespace Rycia.Toolbox
             foreach (var part in result.parts)
             {
                 cancel.ThrowIfCancellationRequested();
+                PackageLinks.PrepareLooseFiles(part);
                 ExportGuide.Discover(part,result,cancel);
                 part.images=part.images.OrderBy(Images.Priority).ToList();
                 foreach (var path in part.images.Concat(part.data.ImageReferences().Select(part.Resolve)).Where(Motion.Candidate))
@@ -320,7 +325,8 @@ namespace Rycia.Toolbox
                 var packages = files.Where(f => CI.Equals(f.Extension,".unitypackage") || archives.ContainsKey(f.FullName)).ToList();
                 var groups = packages.GroupBy(f => Group(f.Name),CI).ToList();
                 if (!empty && !damaged && !organizational && folder == null && (bracket ||
-                    (depth>0 && parent==null && groups.Count==1 && parts.Count==0)))
+                    (depth>0 && parent==null && parts.Count==0 &&
+                     (groups.Count==1 || (groups.Count==0 && files.Any(PackageLinks.LooseAsset))))))
                     folder = Create(dir,root,parent,dir.Name,"","Rycia.assetinfo");
                 if (folder != null) parts.AddIfMissing(folder);
 
@@ -432,6 +438,9 @@ namespace Rycia.Toolbox
                 return;
             }
             part.files.Add(f.FullName);
+            if (PackageLinks.LooseAsset(f))
+                part.looseAssets.Add(new Package {owner=part,path=f.FullName,size=f.Length,stamp=f.LastWriteTimeUtc.Ticks,
+                    info=new Variant {path=part.Rel(f.FullName)}});
             string stem=Path.GetFileNameWithoutExtension(f.Name);
             string ext=f.Extension.ToLowerInvariant();
             if (Media.Video(f.FullName)) part.videos.Add(f.FullName);

@@ -18,7 +18,7 @@ namespace Rycia.Toolbox
         public readonly List<string> images=new(),downloads=new();
         public static StoreLink Link(Uri uri)
         {
-            var route=Regex.Match(uri.AbsolutePath,@"\A/(?:[a-z]{2}(?:-[A-Za-z]{2})?/)?(?:c/[A-Za-z0-9_.-]+/)?(posts|shop)/((?:[A-Za-z0-9_%.-]+-)?([1-9][0-9]{0,18}))/?\z");
+            var route=Regex.Match(uri.AbsolutePath,@"\A/(?:[a-z]{2}(?:-[A-Za-z]{2})?/)?(?:(?:c/)?[A-Za-z0-9_.-]+/)?(posts|shop)/((?:[A-Za-z0-9_%.-]+-)?([1-9][0-9]{0,18}))/?\z");
             if (!route.Success || uri.AbsolutePath.Length>500 || Regex.IsMatch(uri.AbsolutePath,@"(?i)%(2f|5c|00)")) return null;
             bool post=route.Groups[1].Value=="posts";
             string id=route.Groups[3].Value;

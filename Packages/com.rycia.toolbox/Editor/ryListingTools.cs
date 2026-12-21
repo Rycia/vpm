@@ -57,7 +57,7 @@ namespace Rycia.Toolbox
             {
                 var urls=part.data.links.Select(StoreLink.Read).Where(l=>l!=null && l.platform is not ("Discord" or "Patreon" or "RedSim")).Select(l=>l.url)
                     .Distinct(Words.CI).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
-                foreach (var p in part.packages)
+                foreach (var p in part.packages.Where(p=>!PackageLinks.Bundled(p)))
                 {
                     token.ThrowIfCancellationRequested();
                     bool excluded=p.info.omitFromExport || (!showAdult && p.info.nsfw);
