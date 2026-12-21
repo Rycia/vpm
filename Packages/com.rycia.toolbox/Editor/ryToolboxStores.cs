@@ -11,7 +11,7 @@ namespace Rycia.Toolbox
 {
     public sealed partial class ryToolbox
     {
-        [NonSerialized] string translationEmail="",jinxxyInput="",gumroadInput="",itchInput="";
+        [NonSerialized] string translationEmail="",jinxxyInput="",gumroadInput="",itchInput="",patreonInput="";
         readonly Dictionary<string,StoreResult> fetchReports=new();
         readonly Dictionary<string,StoreFact> reading=new();
         Link manualLink;
@@ -35,6 +35,14 @@ namespace Rycia.Toolbox
             Text("Create a personal key under Settings > API keys. Keep it private. Refresh checks your projects, owned keys and file lists. Downloads require a separate click.");
             if (Button("itch.io API keys")) Application.OpenURL("https://itch.io/user/settings/api-keys");
             Credential("itch.io API key",ref itchInput,ref s.itchProtected);
+            Heading("Patreon  ·  authorized posts");
+            Text("Register a v2 client and paste your Creator’s Access Token, or an OAuth access token with campaigns.posts. Membership checks also use identity and identity.memberships. Keep tokens private. Never paste a client secret, refresh token or browser cookie.");
+            if (Button("Patreon developer portal","Create or manage a v2 API client.",194)) Application.OpenURL("https://www.patreon.com/portal/registration/register-clients");
+            Credential("Patreon token",ref patreonInput,ref s.patreonProtected);
+            Text("Refresh reads individual linked posts. Restricted text stays in the current draft view. Access depends on Patreon permissions.");
+            Heading("RedSim  ·  sim.red");
+            Text("Paste an English or Japanese asset page in References. No key required.");
+            if (Button("Browse RED_SIM assets","Open the official catalog.",194)) Application.OpenURL("https://sim.red/en/");
             Heading("Rycia  ·  rycia-soulblight.net");
             Text("For credited Rycia products, Refresh store info checks the public shop by title. An explicit /shop/ product link overrides the match. No key required.");
             Heading("BOOTH  ·  public listings");
@@ -61,10 +69,12 @@ namespace Rycia.Toolbox
                 }
                 var j=Seal(jinxxyInput,s.jinxxyProtected);
                 var g=Seal(gumroadInput,s.gumroadProtected);
+                var patreon=Seal(patreonInput,s.patreonProtected);
                 var itch=Seal(itchInput,s.itchProtected);
                 if (!string.IsNullOrWhiteSpace(translationEmail) && !MyMemory.ValidEmail(translationEmail.Trim()))
                 { Info("Enter a valid MyMemory email address or leave the field empty."); return false; }
                 s.translationEmailProtected=Seal(translationEmail,s.translationEmailProtected);
+                s.patreonProtected=patreon;
                 s.itchProtected=itch; s.jinxxyProtected=j; s.gumroadProtected=g;
                 return true;
             }
@@ -190,6 +200,98 @@ namespace Rycia.Toolbox
             }
         }
 
+        void PatreonControls(StoreLink source,StoreResult report)
+        {
+            bool shop=source.id=="";
+            var post=report?.patreon;
+            if (post==null)
+                Text(shop?"Shop purchases open in Patreon. Add a direct post link for API metadata.":
+                    "Refresh store info with an authorized token. For locked content, use your browser to download files.");
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (Button(shop?"Open shop item":"Open post","View attachments and downloads in your signed-in browser.",124))
+                    Application.OpenURL(source.url);
+                if (editingPart.data.selection.Count==0 && Button("Add downloaded file…","Copy a ZIP or Unity package to this product folder now. The original stays in place.",150))
+                    PatreonPackage(null,null);
+                GUILayout.FlexibleSpace();
+            }
+            if (post==null) return;
+            if (post.creator!="")
+                if (GUILayout.Button(post.creator,EditorStyles.linkLabel)) Application.OpenURL(post.creator);
+            if (post.campaign!="")
+            {
+                if (Button("Check membership","Request your Patreon memberships. Only this campaign’s status and tiers are displayed in this draft.",155))
+                {
+                    var config=Store.Copy(settings);
+                    Begin("Checking Patreon membership",token=>{
+                        using var client=new StoreClient(config);
+                        string status=client.PatreonMembership(post,token).GetAwaiter().GetResult();
+                        return ()=>post.membership=status;
+                    });
+                    GUIUtility.ExitGUI();
+                }
+                if (post.membership!="") Text(post.membership+"  ·  Check the post for file access and licensing.");
+            }
+            if (post.privateText!="" && Fold("patreon"+source.id,"Restricted text  ·  view in this draft only"))
+                Text(post.privateText);
+            int index=0;
+            foreach (string url in post.downloads)
+            {
+                var uri=new Uri(url);
+                if (!Patreon.Cdn(uri))
+                {
+                    if (Button("Open attachment "+(++index),"Download on Patreon using the signed-in browser.",168)) Application.OpenURL(url);
+                    continue;
+                }
+                using var row=new EditorGUILayout.HorizontalScope();
+                if (Button("Download…","Save this linked file outside Unity. No token is sent to the file host.",100))
+                    PatreonPackage(post,url);
+                Text(Path.GetFileName(uri.AbsolutePath));
+            }
+        }
+
+        void PatreonPackage(Patreon post,string url)
+        {
+            string project=Directory.GetCurrentDirectory();
+            string local=post==null?EditorUtility.OpenFilePanelWithFilters("Choose a downloaded Patreon file","",
+                new[]{"Unity packages and ZIP files","unitypackage,zip"}):"";
+            if (post==null && local=="") return;
+            string name=Path.GetFileName(post==null?local:new Uri(url).AbsolutePath);
+            string target=EditorUtility.SaveFilePanel("Save a new file outside Unity",editingPart.Folder,name,"");
+            if (target=="") return;
+            if (File.Exists(target) || Under(Path.GetFullPath(target),project) || !CI.Equals(Path.GetExtension(name),Path.GetExtension(target)))
+            { Info("Choose a new filename outside Unity with the same extension."); return; }
+            Begin(post==null?"Copying downloaded package":"Downloading from Patreon",token=>{
+                try
+                {
+                    if (post==null) Patreon.CopyPackage(local,target,project,token);
+                    else post.Download(url,target,project,token);
+                }
+                catch (Exception) when (!token.IsCancellationRequested)
+                { return ()=>Info("File unavailable or invalid. Check the ZIP or Unity package and try downloading from the post."); }
+                return ()=>Info("File saved independently of your draft. Rescan the library after editing to see it.");
+            });
+            GUIUtility.ExitGUI();
+        }
+
+        void RedSimOffers(Product draft,StoreResult report)
+        {
+            if (report==null || !report.values.TryGetValue("Purchase pages",out var pages)) return;
+            Text("Compare the edition before adding a store. A listing may sell a separate preset pack.");
+            foreach (var url in pages.Split('\n'))
+            {
+                var offer=StoreLink.Read(new Link{url=url});
+                if (offer==null) continue;
+                using var row=new EditorGUILayout.HorizontalScope();
+                if (Button("View "+offer.platform,url,107)) Application.OpenURL(url);
+                bool linked=draft.links.Any(l=>CI.Equals(StoreLink.Read(l)?.url,offer.url));
+                using (new EditorGUI.DisabledScope(linked))
+                    if (Button(linked?"Added":"+ Add link","Append this exact product page to References.",90))
+                    { StoreLink.AddProducts(draft,url); Changed(); GUIUtility.ExitGUI(); }
+                Text(url);
+            }
+        }
+
         void LinkFields(Product d,Link l)
         {
             using (new EditorGUI.DisabledScope(manualLink==l))
@@ -198,12 +300,18 @@ namespace Rycia.Toolbox
             if (source==null)
             {
                 Field(l.type=="Product"?"Platform":"Label",ref l.platform,"Optional display name for this link.");
-                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad, Rycia, itch.io, Neffertity, AllVRC, Nexyy, Kayceecore and shader.gay. Paste a Discord channel, thread or message URL here as a private reference.");
+                if (l.type=="Product" && l.url!="") Text("Store refresh supports BOOTH, Jinxxy, Gumroad, Rycia, itch.io, Neffertity, AllVRC, Nexyy, Kayceecore, Patreon, RedSim and shader.gay. Paste a Discord channel, thread or message URL here as a private reference.");
                 return;
             }
             fetchReports.TryGetValue(source.url,out var report);
             if (report!=null) Text(report.error==""?"Refreshed in this draft.":report.error);
             if (source.platform=="itch.io" && report?.access.Length>0) ItchDownloads(report);
+            if (source.platform=="Patreon") PatreonControls(source,report);
+            if (source.platform=="RedSim")
+            {
+                if (Button("Open RedSim","View this asset in the RED_SIM catalog.",122)) Application.OpenURL(source.url);
+                RedSimOffers(d,report);
+            }
             if (source.platform=="Kayceecore")
             {
                 Text("Use Refresh store info for this listing. If Payhip blocks access, save the public product page as HTML in your browser and import it here.");
@@ -215,7 +323,7 @@ namespace Rycia.Toolbox
                     if (path!="") RefreshStores(false,source,path);
                 }
             }
-            if (source.ReferenceOnly)
+            if (source.ReferenceOnly && source.platform!="Patreon")
             {
                 Text(source.platform=="Discord"?"Private reference. Opens in Discord when you choose. Excluded from store requests and database exports.":
                     "Reference only. Enter your own details below and add direct purchase URLs as separate Product entries.");
@@ -283,7 +391,7 @@ namespace Rycia.Toolbox
             LinkSection(d,"Other","Other","Additional references, community pages or support channels.");
             if (d.storeFacts.Count>0 && Fold("storeHistory","Compare Store Information",true))
             {
-                Text("Default order   Jinxxy  ›  Gumroad  ›  BOOTH  ›  Rycia  ›  itch.io  ›  Neffertity  ›  Kayceecore. Release dates use the most sources, then the earliest date. Use a version to keep it selected across refreshes. Auto restores store priority.");
+                Text("Default order   Jinxxy  ›  Gumroad  ›  BOOTH  ›  Rycia  ›  itch.io  ›  Neffertity  ›  Kayceecore  ›  Patreon  ›  RedSim. Release dates use the most sources, then the earliest date. Use a version to keep it selected across refreshes. Auto restores store priority.");
                 foreach (string field in Fields(d))
                 {
                     var count=d.storeFacts.Count(f=>f.field==field && f.origins.Count>0);
@@ -510,6 +618,8 @@ namespace Rycia.Toolbox
             if (Busy) return;
             var draft=edit;
             var sources=saved!=null?new[]{saved}:RyciaShop.Sources(draft).Where(s=>!s.ReferenceOnly).ToArray();
+            if (sources.Length==0 && draft.links.Any(l=>StoreLink.Read(l)?.platform=="Patreon"))
+            { Info("Patreon shop items open in your browser. For API metadata, add a direct /posts/ link."); return; }
             if (sources.Length==0 || sources.Length>12)
             { Info("Provide 1–12 supported product links for this location."); return; }
             if (sources.Any(s=>s.platform=="Nexyy") && !EditorUtility.DisplayDialog("Nexyy requires age 18+",
@@ -544,7 +654,7 @@ namespace Rycia.Toolbox
                     foreach (var (source,result) in reports)
                     {
                         fetchReports[source.url]=result;
-                        if (result.error!="" || result.choices.Count>0)
+                        if (result.error!="" || result.choices.Count>0 || source.platform is "RedSim" or "Patreon")
                             foreach (var link in draft.links.Where(l=>StoreLink.Read(l)?.url==source.url)) openLinks.Add(link);
                         if (result.values.Count==0) continue;
                         if (result.adult)
@@ -552,7 +662,7 @@ namespace Rycia.Toolbox
                             if (!SessionState.GetBool(AgeKey,false))
                             {
                                 if (!EditorUtility.DisplayDialog(Title,source.platform+" flags this product as potentially sensitive. Are you 18 or older?","Yes, I’m 18 or older","No"))
-                                { result.error="Adult content skipped."; continue; }
+                                { result.patreon=null; result.error="Adult content skipped."; continue; }
                                 SessionState.SetBool(AgeKey,true);
                                 filter.adultConfirmed=true;
                             }
@@ -562,6 +672,11 @@ namespace Rycia.Toolbox
                         try
                         {
                             if (source.platform=="shader.gay") StoreFields.ApplyShaderLinks(draft,result,mediaOnly);
+                            if (source.platform is "RedSim" or "Patreon")
+                            {
+                                StoreFields.ApplyStoreVideos(draft,result);
+                                if (!mediaOnly && source.platform=="RedSim") RedSim.AddReferences(draft,result);
+                            }
                             if (mediaOnly)
                             {
                                 if (result.values.TryGetValue("Videos",out string videos) && !string.IsNullOrWhiteSpace(videos))

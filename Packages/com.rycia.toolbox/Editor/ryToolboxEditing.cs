@@ -46,7 +46,7 @@ namespace Rycia.Toolbox
             if (!Editing) return;
             if (cropDraft!=null || !string.IsNullOrWhiteSpace(creatorInput) || !string.IsNullOrWhiteSpace(categoryEntry) || !string.IsNullOrWhiteSpace(tagEntry) ||
                 pendingImages.Count>0 || (manualLink!=null && !string.IsNullOrWhiteSpace(manualValue)) ||
-                !string.IsNullOrWhiteSpace(jinxxyInput+gumroadInput+itchInput+translationEmail) ||
+                !string.IsNullOrWhiteSpace(jinxxyInput+gumroadInput+itchInput+patreonInput+translationEmail) ||
                 (edit?.purchases.Any(p=>p.attachments.Any(a=>a.pending!=""))??false) || Snapshot()!=baseline)
                 Changed();
             else hasUnsavedChanges=dirty=false;
@@ -77,7 +77,7 @@ namespace Rycia.Toolbox
             creatorInput=manualSearch="";
             pressedMedia=lastMedia=null;
             hasUnsavedChanges=dirty=false;
-            translationEmail=jinxxyInput=gumroadInput=itchInput=manualValue=imageAddress="";
+            translationEmail=jinxxyInput=gumroadInput=itchInput=patreonInput=manualValue=imageAddress="";
             ClearDownloads();
             expandedEntries.Clear(); baseline=null;
             openLinks.Clear(); folds.Remove("previewTextsource"); folds.Remove("previewTextlocal"); markdownCache.Clear();

@@ -152,7 +152,7 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
 
     internal sealed class Settings : Record
     {
-        public string jinxxyProtected = "", gumroadProtected = "", itchProtected = "";
+        public string jinxxyProtected = "", gumroadProtected = "", itchProtected = "", patreonProtected = "";
         public bool capitalizeTitles=true, ampersandTitles=true;
         public string language="Auto";
         public bool lookupPackageLinks=true, fillAfterImport=true;
@@ -636,7 +636,7 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
             if (record is Product product) product.Validate();
             if (record is Settings settings)
             {
-                if ((settings.jinxxyProtected != "" || settings.gumroadProtected != "" || settings.itchProtected != "" || settings.translationEmailProtected != "") && record.file != Config) throw new InvalidDataException();
+                if ((settings.jinxxyProtected != "" || settings.gumroadProtected != "" || settings.itchProtected != "" || settings.patreonProtected != "" || settings.translationEmailProtected != "") && record.file != Config) throw new InvalidDataException();
                 settings.Validate();
                 Directory.CreateDirectory(Path.GetDirectoryName(record.file));
             }

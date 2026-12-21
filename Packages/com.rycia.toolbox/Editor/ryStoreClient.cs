@@ -16,8 +16,8 @@ namespace Rycia.Toolbox
     internal sealed class StoreLink
     {
         public string platform,url,slug,shop,id;
-        public bool ReferenceOnly=>platform is "Furality" or "Discord" or "VRCArena" or "GitHub";
-        public bool Directory=>platform is "Kayceecore" or "Nexyy" or "AllVRC" or "shader.gay";
+        public bool ReferenceOnly=>platform=="Patreon" && id=="" || platform is "Furality" or "Discord" or "VRCArena" or "GitHub";
+        public bool Directory=>platform is "Patreon" or "RedSim" or "Kayceecore" or "Nexyy" or "AllVRC" or "shader.gay";
         public string[] titles=Array.Empty<string>();
         static bool Segment(string s)=>Regex.IsMatch(s,@"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,159}$");
         public static string Web(string input)
@@ -75,6 +75,7 @@ namespace Rycia.Toolbox
                 case "Gumroad" when source.shop!="": return "https://"+source.shop+".gumroad.com";
                 case "itch.io": return "https://"+source.shop+".itch.io";
                 case RyciaShop.Platform: return RyciaShop.Catalog;
+                case "RedSim": return RedSim.Catalog;
                 case "Kayceecore": return "https://kayceecore.com/";
                 case "shader.gay": return "https://shader.gay/";
                 case "Neffertity": return "https://www.artbyneffertity.com/store";
@@ -92,6 +93,7 @@ namespace Rycia.Toolbox
                 uri.Scheme!="https" || uri.UserInfo!="" || !uri.IsDefaultPort || link.url.Contains("\\")) return null;
             string host=uri.IdnHost.ToLowerInvariant();
             if (host.StartsWith("www.",StringComparison.Ordinal)) host=host.Substring(4);
+            if (host=="patreon.com") return Patreon.Link(uri);
             var parts=uri.AbsolutePath.Trim('/').Split('/');
             if (!parts.All(Segment)) return null;
             string slug=parts.Last();
@@ -100,6 +102,9 @@ namespace Rycia.Toolbox
             { source.platform="Furality"; source.url=RyciaShop.FuralityPortal; }
             else if (host=="discord.com" && Regex.IsMatch(uri.AbsolutePath.TrimEnd('/'),@"^/channels/\d{15,22}/\d{15,22}(/\d{15,22})?$"))
             { source.platform="Discord"; source.url="https://discord.com/"+string.Join("/",parts); }
+            else if (host=="sim.red" && parts.Length==3 && (parts[0]=="en" || parts[0]=="jp") && parts[1]=="assets" &&
+                Regex.IsMatch(slug,@"\A[a-z0-9][a-z0-9-]{0,100}\z"))
+            { source.platform="RedSim"; source.url+="/"; }
             else if (host=="kayceecore.com" && parts.Length==2 && parts[0]=="b" && Regex.IsMatch(slug,@"\A[A-Za-z0-9_-]{1,80}\z"))
                 source.platform="Kayceecore";
             else if (host=="shader.gay" && parts.Length==2 && parts[0]=="products") source.platform="shader.gay";
@@ -146,6 +151,7 @@ namespace Rycia.Toolbox
         public string error="";
         public readonly List<ItchFile> downloads=new();
         public string access="";
+        public Patreon patreon;
         public readonly List<(string id,string name)> choices=new();
         public bool adult;
         public void Add(string field,string value)
@@ -394,13 +400,19 @@ namespace Rycia.Toolbox
             return result;
         }
 
-        public static void ApplyShaderLinks(Product draft,StoreResult result,bool mediaOnly)
+        public static void ApplyStoreVideos(Product draft,StoreResult result)
         {
-            string[] Lines(string field)=>result.values.TryGetValue(field,out var value)?value.Split('\n'):Array.Empty<string>();
-            foreach (string url in Lines("Videos"))
+            if (!result.values.TryGetValue("Videos",out var videos)) return;
+            foreach (string url in videos.Split('\n'))
                 if (Media.YouTube(url)!=null && !draft.tutorials.Any(t=>Media.YouTube(t.url)==Media.YouTube(url)))
                     draft.tutorials.Add(new Tutorial{url=url,title=result.values.TryGetValue("Showcase",out var title)?title:"Showcase"});
+        }
+
+        public static void ApplyShaderLinks(Product draft,StoreResult result,bool mediaOnly)
+        {
+            ApplyStoreVideos(draft,result);
             if (mediaOnly) return;
+            string[] Lines(string field)=>result.values.TryGetValue(field,out var value)?value.Split('\n'):Array.Empty<string>();
             foreach (string field in new[]{"Documentation","Purchase pages"})
                 foreach (string url in Lines(field))
                 {
@@ -644,7 +656,11 @@ namespace Rycia.Toolbox
         }
         public void Dispose()=>http.Dispose();
 
-        sealed class Issue : Exception { public Issue(string safe):base(safe) {} }
+        sealed class Issue : Exception
+        {
+            public readonly int httpStatus;
+            public Issue(string safe,int status=0):base(safe) { httpStatus=status; }
+        }
         static async Task Pace(string host,CancellationToken token)
         {
             while (true)
@@ -674,18 +690,22 @@ namespace Rycia.Toolbox
             string host=request.RequestUri.Host;
             if (throttle) await Pace(host,cancel).ConfigureAwait(false);
             request.Headers.UserAgent.ParseAdd("RyciaToolbox/1.0");
-            request.Headers.Accept.ParseAdd((host==RyciaShop.Host || host=="www.artbyneffertity.com" || host=="allvrc.com" || host=="nexyy.com" || host=="shader.gay" || host=="kayceecore.com")?"text/html":"application/json");
+            request.Headers.Accept.ParseAdd((host==RyciaShop.Host || host=="www.artbyneffertity.com" || host=="allvrc.com" || host=="nexyy.com" || host=="shader.gay" || host=="sim.red" || host=="kayceecore.com")?"text/html":"application/json");
             string key="";
-            if (host=="api.creators.jinxxy.com" || host=="api.gumroad.com" || host=="api.itch.io")
+            bool patreon=host=="www.patreon.com" && request.RequestUri.Scheme=="https" &&
+                request.RequestUri.IsDefaultPort && request.RequestUri.UserInfo=="" &&
+                request.RequestUri.AbsolutePath.StartsWith("/api/oauth2/v2/",StringComparison.Ordinal);
+            if (patreon || host=="api.creators.jinxxy.com" || host=="api.gumroad.com" || host=="api.itch.io")
             {
                 bool j=host=="api.creators.jinxxy.com";
-                try { key=StoreCredentials.Open(j?settings.jinxxyProtected:host=="api.itch.io"?settings.itchProtected:settings.gumroadProtected); }
+                try { key=StoreCredentials.Open(patreon?settings.patreonProtected:j?settings.jinxxyProtected:host=="api.itch.io"?settings.itchProtected:settings.gumroadProtected); }
                 catch { throw new Issue("Cannot unlock this credential. Re-enter it in Settings."); }
+                if (key=="" && patreon) throw new Issue("Add a Patreon access token in Store Connections or enter the details manually.");
                 if (key=="") throw new Issue("Creator access required. Add a credential in Settings or enter details manually.");
                 if (j) request.Headers.Add("x-api-key",key);
                 else request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",key);
             }
-            else if (host!="booth.pm" && host!=RyciaShop.Host && host!="www.artbyneffertity.com" && host!="allvrc.com" && host!="nexyy.com" && host!="shader.gay" && host!="kayceecore.com") throw new InvalidDataException();
+            else if (host!="booth.pm" && host!=RyciaShop.Host && host!="www.artbyneffertity.com" && host!="allvrc.com" && host!="nexyy.com" && host!="shader.gay" && host!="sim.red" && host!="kayceecore.com") throw new InvalidDataException();
 
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(TimeSpan.FromSeconds(18));
@@ -698,6 +718,8 @@ namespace Rycia.Toolbox
                 var after=retry?.Date?.UtcDateTime ?? DateTime.UtcNow.Add(retry?.Delta??TimeSpan.FromMinutes(1));
                 lock (next) next[host]=after;
             }
+            if (patreon && (code==401 || code==403))
+                throw new Issue("Patreon denied access. Check token expiry and permissions. You can still open the post in your browser.");
             if (host=="kayceecore.com" && (code==401 || code==403 || (code>=300 && code<400)))
                 throw new Issue("Payhip did not provide the public page. Open Kayceecore in your browser and import the saved product HTML.");
             if (code!=200) throw new Issue(code switch {
@@ -705,7 +727,7 @@ namespace Rycia.Toolbox
                 404=>"Product not found or unavailable to this account.",
                 429=>"Rate limited. Wait before retrying.",
                 _=>"Store returned HTTP "+code+". No redirects followed."
-            });
+            },code);
             const int limit=4<<20;
             if (response.Content.Headers.ContentLength>limit) throw new InvalidDataException();
             using var stream=await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
@@ -727,6 +749,13 @@ namespace Rycia.Toolbox
         {
             try
             {
+                if (link.platform=="RedSim")
+                {
+                    var asset=StoreLink.Read(new Link{url=link.url});
+                    if (asset?.platform!="RedSim" || asset.url!=link.url) throw new InvalidDataException();
+                    return RedSim.Parse(asset,await ReadText(asset.url,cancel).ConfigureAwait(false));
+                }
+                if (link.platform=="Patreon") return await PatreonPost(link,cancel).ConfigureAwait(false);
                 if (link.platform=="Kayceecore" && StoreLink.Read(new Link{url=link.url})?.url==link.url &&
                     link.url.StartsWith("https://kayceecore.com/b/",StringComparison.Ordinal))
                     return StoreFields.Kayceecore(link,await ReadText(link.url,cancel).ConfigureAwait(false));

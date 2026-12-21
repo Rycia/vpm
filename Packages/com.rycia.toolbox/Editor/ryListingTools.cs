@@ -55,7 +55,7 @@ namespace Rycia.Toolbox
             skipped=0;
             foreach (var part in parts.Where(p=>!p.unavailable && !p.placeholder))
             {
-                var urls=part.data.links.Select(StoreLink.Read).Where(l=>l!=null && l.platform!="Discord").Select(l=>l.url)
+                var urls=part.data.links.Select(StoreLink.Read).Where(l=>l!=null && l.platform is not ("Discord" or "Patreon" or "RedSim")).Select(l=>l.url)
                     .Distinct(Words.CI).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
                 foreach (var p in part.packages)
                 {

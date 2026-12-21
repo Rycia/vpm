@@ -68,6 +68,7 @@ namespace Rycia.Toolbox
         {
             bool Trusted(string host)=>platform switch {
                 RyciaShop.Platform=>host==RyciaShop.Host,
+                "RedSim"=>host=="sim.red",
                 "Kayceecore"=>KayceeHost(host),
                 "shader.gay"=>host=="shader.gay",
                 "AllVRC"=>host=="allvrc.com" || host.EndsWith(".allvrc.com"),
@@ -78,6 +79,8 @@ namespace Rycia.Toolbox
                 "Jinxxy"=>host.EndsWith(".jinxxy-cdn.com"),
                 _=>false
             };
+            if (platform=="Patreon" && result.patreon!=null)
+                foreach (var image in result.patreon.images) yield return image;
             foreach (string key in new[]{"Thumbnail","Images"})
                 if (result.values.TryGetValue(key,out string lines))
                     foreach (string line in lines.Split('\n'))

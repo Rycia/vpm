@@ -449,6 +449,99 @@ namespace Rycia.Toolbox
             Expect(Options()["Custom"].SequenceEqual(new[]{"Stitched"}),"Sidebar restores allowed product tags");
         }
 
+        static void CheckPatreonAndRedSim(string dir)
+        {
+            StoreLink Read(string address)=>StoreLink.Read(new Link{url=address});
+            var post=Read("patreon.com/posts/asset-demo-123?secret=gone");
+            Expect(post.platform=="Patreon" && post.Directory && post.url=="https://www.patreon.com/posts/123" &&
+                Read("www.patreon.com/c/creator/posts/123").url==post.url && Read("patreon.com/shop/coat-42").ReferenceOnly,
+                "Patreon direct posts deduplicate and shop items stay browser-only");
+            Expect(Read("patreon.com.evil.test/posts/123")==null && Read("patreon.com/posts/abc")==null &&
+                Read("patreon.com/file?h=123&i=999")==null,"Reject Patreon lookalikes and file grants as product references");
+            var stub=new StoreStub();
+            var config=new Settings();
+            using var client=new StoreClient(config,stub);
+            StoreResult Fetch(StoreLink link)=>client.Fetch(link,CancellationToken.None).GetAwaiter().GetResult();
+            int calls=0;
+            stub.send=req=>{calls++;return null;};
+            Expect(Fetch(post).error!="" && calls==0,"Do not attempt Patreon requests without a token");
+            const string secret="test-bearer-123456";
+            config.patreonProtected=StoreCredentials.Seal(secret);
+            Expect(!Store.Json(config).Contains(secret) && StoreCredentials.Open(Store.Copy(config).patreonProtected)==secret,"Patreon token protected for local settings");
+            string json=@"{data:{id:'123',type:'post',attributes:{title:'Test',content:'<p>Hello <b>friend</b></p><img src=""https://c10.patreonusercontent.com/art.png?key=private""><img src=""https://other.test/a.jpg""><a href=""https://c10.patreonusercontent.com/art.zip?key=private"">Get</a>',published_at:'2025-02-13T00:00:00Z',is_public:true,tiers:[1],embed_url:'https://youtu.be/abcdefghijk'},relationships:{campaign:{data:{id:'9',type:'campaign'}}}},included:[{type:'campaign',id:'8',attributes:{name:'Wrong'}},{type:'campaign',id:'9',attributes:{name:'Right',vanity:'right',is_nsfw:true}}]}";
+            stub.send=req=>req.RequestUri.GetLeftPart(UriPartial.Path)=="https://www.patreon.com/api/oauth2/v2/posts/123" &&
+                req.Headers.Authorization?.ToString()=="Bearer "+secret && !req.RequestUri.Query.Contains(secret)?json:null;
+            var result=Fetch(post);
+            Expect(result.error=="" && result.values["Creator"]=="Right" && result.adult && result.values["Post published"]=="2025-02-13" &&
+                !result.values.ContainsKey("Released") && result.values["Description"].Contains("**friend**") && result.values["Videos"].EndsWith("abcdefghijk"),
+                "Patreon post metadata matches exact campaign, post date, markup and video");
+            Expect(!Store.Json(result.values).Contains("private") && GalleryIndex.MediaUrls("Patreon",result).Single().Contains("art.png") &&
+                result.patreon.downloads.Count==1,"Separate temporary Patreon media from saved metadata");
+            json=json.Replace("is_public:true","is_public:false");
+            var restricted=Fetch(post);
+            Expect(!restricted.values.ContainsKey("Description") && restricted.patreon.privateText.Contains("friend") &&
+                !GalleryIndex.MediaUrls("Patreon",restricted).Any() && !restricted.values.ContainsKey("Videos"),"Keep gated text out of the sidecar, translator and automatic gallery");
+            json=json.Replace("id:'123'","id:'124'");
+            Expect(Fetch(post).error!="","Reject mismatched Patreon posts");
+            stub.send=req=>req.RequestUri.AbsolutePath.EndsWith("/identity")?
+                "{data:{relationships:{memberships:{data:[{id:'2',type:'member'}]}}},included:[{type:'member',id:'2',attributes:{patron_status:'active_patron'},relationships:{campaign:{data:{id:'9'}},currently_entitled_tiers:{data:[{id:'44'}]}}},{type:'tier',id:'44',attributes:{title:'Gold'}}]}":null;
+            Expect(client.PatreonMembership(result.patreon,default).GetAwaiter().GetResult()=="Active membership  ·  Gold","Membership and active tiers are scoped to the linked campaign");
+
+            string target=Path.Combine(dir,"from-patreon.zip"),project=Path.Combine(dir,"sample-project");
+            string address=result.patreon.downloads.Single();
+            bool rejected=false;
+            try { result.patreon.Download(address,target,project,default,new ImageStub(Encoding.UTF8.GetBytes("<html>Not a file</html>"))); }
+            catch (InvalidDataException) { rejected=true; }
+            Expect(rejected && !File.Exists(target) && !Directory.GetFiles(dir,"*.partial").Any(),"Reject login page downloads without publishing a file");
+            byte[] zip;
+            using (var stream=new MemoryStream())
+            {
+                using (var archive=new ZipArchive(stream,ZipArchiveMode.Create,true)) archive.CreateEntry("sample");
+                zip=stream.ToArray();
+            }
+            result.patreon.Download(address,target,project,default,new ImageStub(zip));
+            Expect(File.ReadAllBytes(target).SequenceEqual(zip),"Explicit Patreon CDN transfer uses no authorization header and preserves bytes");
+            rejected=false;
+            try { Patreon.CopyPackage(target,target,project,default); } catch(IOException){rejected=true;}
+            Expect(rejected,"Never overwrite a local download");
+            Directory.CreateDirectory(project);
+            rejected=false;
+            try { Patreon.CopyPackage(target,Path.Combine(project,"file.zip"),project,default); } catch(IOException){rejected=true;}
+            Expect(rejected && !File.Exists(Path.Combine(project,"file.zip")),"Patreon transfer refuses the active Unity project");
+            string copied=Path.Combine(dir,"copy.zip");
+            Patreon.CopyPackage(target,copied,project,default);
+            Expect(File.Exists(target) && File.ReadAllBytes(copied).SequenceEqual(zip),"Add a browser download without moving the original");
+            var red=Read("sim.red/en/assets/coat?src=example");
+            Expect(red.url=="https://sim.red/en/assets/coat/" && Read("sim.red/jp/assets/coat/").platform=="RedSim" && Read("sim.red/en/")==null,"RedSim recognizes both asset locales and ignores the catalog root");
+            stub.send=req=>req.RequestUri.AbsoluteUri==red.url && req.Headers.Authorization==null?
+                @"<section class=""asset-stage""><h1>Coat</h1><img src=""../../../media/assets/coat/cover.jpg""><img src=""/media/assets/other/cover.png""><a class=""icon-link--store"" href=""https://www.patreon.com/posts/coat-123""></a></section><section id=""panel-description""><p>Demo</p></section><section id=""panel-license""><a class=""support-link"" href=""https://booth.pm/downloadables/999"">License</a></section>":null;
+            var redResult=Fetch(red);
+            Expect(redResult.error=="" && redResult.values["Description"]=="Demo" && redResult.values["Purchase pages"]==post.url &&
+                GalleryIndex.MediaUrls(red.platform,redResult).Single()=="https://sim.red/media/assets/coat/cover.jpg","RedSim limits previews and store candidates to the asset");
+            var draft=new Product();
+            RedSim.AddReferences(draft,redResult);
+            RedSim.AddReferences(draft,redResult);
+            Expect(draft.links.Single().type=="License","RedSim license links deduplicate and offers require review");
+            if (Environment.GetEnvironmentVariable("TOOLBOX_REDSIM_LIVE")=="1")
+            {
+                using var live=new StoreClient(new Settings());
+                var asset=live.Fetch(Read("https://sim.red/en/assets/gpu-infinite-grass/"),default).GetAwaiter().GetResult();
+                Expect(asset.error=="" && asset.values["Name"]=="GPU Infinite Grass" &&
+                    asset.values["Purchase pages"].Contains("https://www.patreon.com/posts/150937086") &&
+                    GalleryIndex.MediaUrls("RedSim",asset).Count()>=2,"Live RedSim lookup through Toolbox HTTPS client "+asset.error);
+            }
+            var samples=Environment.GetEnvironmentVariable("TOOLBOX_REDSIM_SAMPLES");
+            if (string.IsNullOrEmpty(samples)) return;
+            foreach (string slug in new[]{"gpu-infinite-grass","flexicurve"})
+            {
+                var sample=Read("https://sim.red/en/assets/"+slug+"/");
+                var parsed=RedSim.Parse(sample,File.ReadAllText(Path.Combine(samples,slug+".html")));
+                Expect(parsed.values["Purchase pages"].Split('\n').Length==3 && parsed.values.ContainsKey("Price") &&
+                    parsed.values.ContainsKey("Terms") && parsed.values.ContainsKey("Setup guide") &&
+                    GalleryIndex.MediaUrls(sample.platform,parsed).Count()>=7 && parsed.values.ContainsKey("License URL"),"Real RedSim catalog markup for "+slug);
+            }
+        }
+
         static void CheckKaycee()
         {
             var link=new Link {url="www.kayceecore.com/b/izSB5/?gi=tracking#ref"};
@@ -1289,6 +1382,7 @@ namespace Rycia.Toolbox
             CheckVisibilityAndTitles(dir);
             CheckStorePage(dir);
             CheckKaycee();
+            CheckPatreonAndRedSim(dir);
             Expect(new Settings().capitalizeTitles && new Settings().ampersandTitles &&
                 !Store.Parse<Settings>("{\"capitalizeTitles\":false}").capitalizeTitles,"New title defaults preserve explicit settings");
             Expect(ToolboxLanguage.Translate("Save",ToolboxLanguage.Resolve("Auto","ja"))=="保存" &&

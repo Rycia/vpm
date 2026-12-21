@@ -51,7 +51,7 @@ namespace Rycia.Toolbox
                 throw new InvalidDataException();
             foreach (string url in row.links)
                 if (url.Length>1024 || !url.StartsWith("https://",StringComparison.Ordinal) ||
-                    url.StartsWith("https://discord.com/") || StoreLink.Read(new Link{url=url})?.url!=url) throw new InvalidDataException();
+                    url.StartsWith("https://discord.com/") || url.StartsWith("https://www.patreon.com/") || url.StartsWith("https://sim.red/") || StoreLink.Read(new Link{url=url})?.url!=url) throw new InvalidDataException();
             return row;
         }
         static string Read(string file,int limit,CancellationToken token,HttpMessageHandler transport)

@@ -166,6 +166,8 @@ Discord server channels, threads and message links also belong under **Product**
 | Jinxxy | Keep the product link and enter permitted details manually. | Use a [creator API key](#jinxxy) to look up products in your own store. |
 | Gumroad | Keep the product link and enter permitted details manually. | Use a [personal access token](#gumroad) to look up products in your own catalog. |
 | itch.io | Keep the project link and add your own details. | Use your [itch.io account](#itchio) to fetch matching creator and owned projects, public details, available uploads and update information. |
+| Patreon | Open posts and shop items in your browser and add files you downloaded. | [Connect Patreon](#patreon) to refresh individual posts and optionally check membership. |
+| RedSim | Use a direct [RED_SIM](#redsim) asset URL for previews, details, setup instructions, terms and store offers. | No key is needed. |
 | Neffertity | Refresh an explicit public `artbyneffertity.com/store/…` link for its public product gallery, title, summary and price. | No key is needed. This lookup reads only public product preview metadata. |
 
 ### Add a link and save product details
@@ -224,6 +226,24 @@ Each file contains only a list of verified product links. One shared exact URL j
 
 Expand a supported store link. Copy the description as Markdown, click **Paste Markdown**, check **Preview**, then choose **Add to draft** and **Save**. For other fields, choose **Enter source details** and select a field. Dates use `YYYY-MM-DD`. Only save text you have permission to keep.
 
+### Patreon
+
+Add a direct `patreon.com/posts/…` link in **Edit Mode → References → Product**. Use **Refresh store info** and expand that link. The post title, creator, publication date, visibility, tier IDs and any public description, supported inline images or YouTube preview come from data Patreon returns. A post can announce an update, so its publication date stays separate from the product release date.
+
+- To connect, create a v2 client in the [Patreon developer portal](https://www.patreon.com/portal/registration/register-clients). In **Settings → Store Connections → Patreon token**, paste your Creator’s Access Token and save. You can also use an authorized v2 OAuth access token with `campaigns.posts`. Keep client secrets, refresh tokens and cookies out of the Toolbox. Replace expired tokens in Settings.
+- **Check membership** requests your memberships and displays the matched campaign status and current tiers in this draft. This needs `identity` and `identity.memberships`. A membership does not guarantee that the API can read a post or that you own a particular file.
+- **Download…** appears only for direct ZIP or Unity package links on Patreon’s media host that are present in the authorized post body. Pick a new destination outside the project. Toolbox checks the file signature, never imports the file and never overwrites an existing download. Only use files from creators you trust.
+- For protected attachments and shop purchases, choose **Open post** or **Open shop item**. Sign in and download through Patreon, then choose **Add downloaded file…** to copy a ZIP or Unity package into the product folder. File transfers are immediate and survive cancelling the draft. Rescan after editing. For split listings, use the parent folder and assign the package in **Files & Listings**.
+- The [v2 post API](https://docs.patreon.com/#post-v2) does not list all native attachments or shop purchases. The Toolbox does not scrape pages or reuse your browser session. Restricted body text, membership results and temporary media links stay in memory during review. Restricted text is excluded from automatic translation. Saved metadata and public preview images are local product data. Keep your library private.
+
+### RedSim
+
+Paste an individual English or Japanese asset page from [SIM.RED](https://sim.red/en/) into **References → Product**. For example, use [GPU Infinite Grass](https://sim.red/en/assets/gpu-infinite-grass/). Choose **Refresh store info**, review the draft and save. The Toolbox reads the description, specifications, setup notes, price, license summary, screenshots and available demos. **Information → Store** keeps the source details. Check the linked license for current terms.
+
+Expand the RedSim link to review storefront offers. Choose **View** to verify the edition before **+ Add link**. Some pages describe both a free tool and a paid preset pack. The Toolbox keeps these offers separate until you choose. Refresh again to fetch the newly added sources with their own permissions.
+
+Both RedSim and Patreon are manual lookups. Bulk sync, automatic import requests and public hash contributions skip these links.
+
 ### Kayceecore
 
 In **Edit Mode → References → Product**, add the direct product URL, such as [KAGE](https://kayceecore.com/b/izSB5). Select **Refresh store info**, review the draft and save. Toolbox reads the title, creator, description, price and preview images when available. No API key is needed. Library-wide sync skips Kayceecore pages.
@@ -263,7 +283,7 @@ When two stores use identical wording with different formatting, expand **Compar
 
 ### When stores disagree
 
-The default order for each available field is **Jinxxy → Gumroad → BOOTH → Rycia → itch.io → Neffertity**. The Jinxxy product ID identifies the listing. A description has to be available before it can take priority. A manually recorded Jinxxy description also counts. If only Rycia supplies text, the Rycia description stays visible. If two descriptions contain the same words in the same order, ordinary differences in formatting, punctuation and capitalization share one entry with both sources. Different wording stays available with its source and date.
+The default order for each available field is **Jinxxy → Gumroad → BOOTH → Rycia → itch.io → Neffertity → Kayceecore → Patreon → RedSim**. The Jinxxy product ID identifies the listing. A description has to be available before it can take priority. A manually recorded Jinxxy description also counts. If only Rycia supplies text, the Rycia description stays visible. If two descriptions contain the same words in the same order, ordinary differences in formatting, punctuation and capitalization share one entry with both sources. Different wording stays available with its source and date.
 
 - **Released** uses one vote per store. Two stores agreeing on 2024 beat one reporting 2022. If votes tie, the earliest date wins. A store’s listing creation date is separate from a release date.
 - **Use this version** pins a value across refreshes. **Auto** restores the default order. Switching versions while reading the Information section changes only the view.
@@ -305,11 +325,11 @@ Access reports and download key IDs stay in memory. Only the metadata you choose
 
 | Data | Where it goes | What to protect |
 | --- | --- | --- |
-| Jinxxy and itch.io keys and Gumroad token | Encrypted with [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) in the local configuration file shown in **Library Settings**. Shared across your Unity projects for this Windows profile. | Protect your Windows sign-in and only run trusted editor scripts. Software running as you may be able to decrypt the credentials. Expect to re-enter them on another PC or Windows account. |
+| Jinxxy and itch.io keys, Gumroad and Patreon tokens | Encrypted with [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) in the local configuration file shown in **Library Settings**. Shared across your Unity projects for this Windows profile. | Protect your Windows sign-in and only run trusted editor scripts. Software running as you may be able to decrypt the credentials. Expect to re-enter them on another PC or Windows account. |
 | Product license keys, purchase details, notes and store history | Readable JSON in `.assetinfo` beside your product. | Masking a license key on screen only hides it from view. Exclude sidecars from public folders, Git, exports and support attachments. |
 | Receipt files and screenshots | Unencrypted copies in the local purchases folder. | Keep these private. Check for names, email addresses and order numbers before sharing a screenshot. |
 
-**What gets sent on refresh?** Store lookups use HTTPS. The Jinxxy key goes only to `api.creators.jinxxy.com`, the Gumroad token only to `api.gumroad.com` and the itch.io key only to `api.itch.io`. Requests use product identifiers or catalog queries. They exclude license keys, receipts, library files, browser cookies and URL query strings from pasted links. The Toolbox blocks redirects and uses the creator APIs for Jinxxy and Gumroad. Automatic store requests are limited to matched imports when enabled.
+**What gets sent on refresh?** Store lookups use HTTPS. The Jinxxy key goes only to `api.creators.jinxxy.com`, the Gumroad token only to `api.gumroad.com`, the Patreon token only to `www.patreon.com/api/oauth2/v2/` and the itch.io key only to `api.itch.io`. Requests use product identifiers or catalog queries. They exclude license keys, receipts, library files, browser cookies and URL query strings from pasted links. The Toolbox blocks redirects and uses the creator APIs for Jinxxy and Gumroad. Automatic store requests are limited to matched imports when enabled.
 
 **Replace or remove a credential.** Paste a replacement and click **Save**. Leaving a field blank keeps its saved value. To remove it locally, click **Clear saved** beside the field and then **Save**. If a credential may have leaked, revoke it at the issuing store and generate a replacement. Clearing the local copy alone leaves the store credential active.
 
