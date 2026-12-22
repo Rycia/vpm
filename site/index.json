@@ -2307,6 +2307,44 @@
           "vpmDependencies": {},
           "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.minitools-2026.1219.8.zip",
           "zipSHA256": "ec9a7564f50c3981223fe189dcc8d0593f76df82ff14de63357c1bb7687b68f7"
+        },
+        "2026.1221.1": {
+          "name": "com.rycia.minitools",
+          "displayName": "Rycia's Minitools",
+          "version": "2026.1221.1",
+          "ryciaBuild": "2026.12.21.1",
+          "unity": "2022.3",
+          "description": "A collection of useful tools too small to warrant their own package.",
+          "author": {
+            "name": "Rycia",
+            "url": "https://rycia-soulblight.net/"
+          },
+          "documentationUrl": "https://github.com/Rycia/vpm/blob/main/Packages/com.rycia.minitools/Documentation~/Minitools.md",
+          "repository": {
+            "type": "git",
+            "url": "https://github.com/Rycia/vpm.git",
+            "directory": "Packages/com.rycia.minitools"
+          },
+          "keywords": [
+            "editor",
+            "vrchat",
+            "avatars",
+            "worlds",
+            "textures",
+            "optimizer",
+            "armature",
+            "blendshapes",
+            "shaders",
+            "poiyomi",
+            "materials"
+          ],
+          "dependencies": {
+            "com.unity.modules.animation": "1.0.0",
+            "com.unity.modules.imgui": "1.0.0"
+          },
+          "vpmDependencies": {},
+          "url": "https://vpm.rycia-soulblight.net/downloads/com.rycia.minitools-2026.1221.1.zip",
+          "zipSHA256": "590c23d91208beb8a35a0042599fd0706cb1660a9212628f193daea389574b53"
         }
       }
     },

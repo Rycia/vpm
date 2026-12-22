@@ -21,6 +21,16 @@ If you have an older bundle containing these scripts, update it first. Keeping b
 
 Unity checks for `com.vrchat.avatars` and `com.vrchat.worlds` when scripts compile. Minitools installs neither SDK. With only the Base SDK or no SDK, the commands stay hidden. If a command is missing, check the project's installed SDK and resolve any Unity Console compilation errors.
 
+## Hierarchy menu cleanup
+
+In avatar and world projects, Minitools automatically hides three commands from the Hierarchy right-click menu when present.
+
+- UI Toolkit → UI Document
+- XR → Convert Main Camera To XR Rig
+- Demigiant → DOTween Manager
+
+Unity shares these commands with the main **GameObject** menu, where they may appear disabled. Other commands in the same submenus remain available. Existing scene objects and installed packages are unchanged.
+
 ## Lock, relock or unlock selected shaders
 
 To prepare one avatar for upload, right-click its root in the Hierarchy and choose **Rycia → Shaders → Lock**. Check the material count and confirm. The same submenu works on selections in the Project window. You can select several objects or assets together.

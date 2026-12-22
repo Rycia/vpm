@@ -8,7 +8,7 @@ $source=Join-Path $root "Packages/$Id"
 $allowed=@{
     'com.rycia.avatardependencies'='^(package\.json(\.meta)?|Documentation~/Setup\.md)$'
     'com.rycia.worlddependencies'='^(package\.json(\.meta)?|Documentation~/Setup\.md)$'
-    'com.rycia.minitools'='^(package\.json(\.meta)?|Editor\.meta|Editor/((MinitoolsMenu|ryCopyArmatureTransforms|ryCopyBlendshapeValues|ryObjectShortcuts|rySelectionMaterials|ryShaderCommands|ryTexturesBulkOptimize)\.cs|Rycia\.Minitools\.Editor\.asmdef)(\.meta)?|Documentation~/Minitools\.md)$'
+    'com.rycia.minitools'='^(package\.json(\.meta)?|Editor\.meta|Editor/((MinitoolsMenu|ryCopyArmatureTransforms|ryCopyBlendshapeValues|ryHierarchyMenu|ryObjectShortcuts|rySelectionMaterials|ryShaderCommands|ryTexturesBulkOptimize)\.cs|Rycia\.Minitools\.Editor\.asmdef)(\.meta)?|Documentation~/Minitools\.md)$'
     'com.rycia.toolbox'='^(package\.json(\.meta)?|Editor\.meta|Editor/[\w.]+\.(cs|asmdef)(\.meta)?|Documentation~/Toolbox\.md)$'
     'com.rycia.packageexporter'='^(package\.json(\.meta)?|Editor(\/Rycia(\/PackageExporter)?)?\.meta|Editor/Rycia/PackageExporter/(ryPackage[A-Za-z]+\.cs|Rycia\.PackageExporter\.Editor\.asmdef)(\.meta)?|Documentation~/(Package Exporter\.md|Examples/ExampleAvatar v1( Dependencies\.txt|\.alcomrepositories)))$'
 }
