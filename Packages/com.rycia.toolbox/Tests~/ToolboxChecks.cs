@@ -830,6 +830,12 @@ namespace Rycia.Toolbox
 
         static void CheckDropdowns()
         {
+            Expect(Metadata.Editable.All(field=>!string.IsNullOrWhiteSpace(ProductLayout.StoreExample(field))) &&
+                ProductLayout.StoreExample("Variants")!=ProductLayout.Example("Variants"),
+                "Store field hints distinguish listing options from dependency scope");
+            Expect(new[]{"Added","Purchased","Released","Updated","Release date"}.All(label=>ProductLayout.Example(label)=="YYYY-MM-DD") &&
+                ProductLayout.Example("Title")!=ProductLayout.Example("Sort Title") &&
+                ProductLayout.Example("Version range")==">=1.5 <2","Product hints distinguish dates, title overrides and version ranges");
             var map=TagMap.Default;
             Expect(ProductLayout.OptionLabel(map.Display(map.Key("")))=="Unknown" &&
                 ProductLayout.OptionLabel(map.Display(map.Key("Quest")))=="Android" &&

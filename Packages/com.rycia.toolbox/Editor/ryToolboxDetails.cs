@@ -255,6 +255,7 @@ namespace Rycia.Toolbox
                 using var row=new EditorGUILayout.HorizontalScope();
                 GUILayout.Label("Package version",details.heading,GUILayout.ExpandWidth(false));
                 versionFilter=Choice(versionFilter,new[]{"All versions"}.Concat(versions),GUILayout.MaxWidth(190));
+                Hover("Limit packages and their requirements to a release. All versions restores the full list.");
                 GUILayout.FlexibleSpace();
             }
             var selected=page.packages.Where(p=>versionFilter=="All versions" || First(p.info.version,"Unknown")==versionFilter).ToList();
@@ -328,6 +329,7 @@ namespace Rycia.Toolbox
                     {
                         var choices=options.Select((f,i)=>new GUIContent(ProductLayout.OptionLabel((i+1)+"   "+Source(f)))).ToArray();
                         int index=EditorGUILayout.Popup(options.IndexOf(selected),choices,W(Mathf.Min(235,width-208)));
+                        Hover("Read another store’s description without changing the saved default.");
                         selected=reading[key]=options[index];
                     }
                     else if (width>370)
@@ -465,7 +467,7 @@ namespace Rycia.Toolbox
                 famFiles=Array.Empty<object>(); famSession=null; famNote="Account changed. Check FAM again."; return;
             }
             Text(famNote);
-            famQuery=ryToolbox.Hint(EditorGUILayout.TextField("Find in FAM",famQuery),EditorGUIUtility.labelWidth);
+            famQuery=ryToolbox.Hint(EditorGUILayout.TextField("Find in FAM",famQuery),EditorGUIUtility.labelWidth,"Asset name or event…","Search Furality Asset Manager by file name or convention ID.");
             var terms=Titles.Tokens(famQuery);
             string Name(object file)=>Member(file,"Name") as string??"";
             string EventName(object file)=>Member(file,"ConventionId")?.ToString()??"";
@@ -696,7 +698,7 @@ namespace Rycia.Toolbox
                 }
             }
             Heading(pkg.inspection.files.Count+" package entries");
-            treeSearch=ryToolbox.Hint(EditorGUILayout.TextField(treeSearch,EditorStyles.toolbarSearchField),15,"Search…");
+            treeSearch=ryToolbox.Hint(EditorGUILayout.TextField(treeSearch,EditorStyles.toolbarSearchField),15,"Search package files…","Filter the inspected package tree by asset path without importing files.");
             int budget=250;
             void Node(Member f,int depth)
             {

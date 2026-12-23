@@ -17,7 +17,12 @@ namespace Rycia.Toolbox
         {
             bool show=revealed.Contains(key);
             if (writable)
-                key.value=Hint(show ? EditorGUILayout.TextField("Key",key.value) : EditorGUILayout.PasswordField("Key",key.value),EditorGUIUtility.labelWidth);
+            {
+                const string help="Stored in readable form in the local .assetinfo file. Keep it private. Reveal shows the full key.";
+                var label=Tip("Key",help);
+                key.value=Hint(show ? EditorGUILayout.TextField(label,key.value) : EditorGUILayout.PasswordField(label,key.value),
+                    EditorGUIUtility.labelWidth,"Paste a license key…",help);
+            }
             else if (show) EditorGUILayout.SelectableLabel(key.value,H(19));
             else GUILayout.Label("••••  ••••  ••••  ••••");
             using var row=new EditorGUILayout.HorizontalScope();
@@ -143,6 +148,7 @@ namespace Rycia.Toolbox
                 using var zoomRow=new EditorGUILayout.HorizontalScope();
                 GUILayout.Label(Tr("Preview size"),W(90));
                 mediaSize=GUILayout.HorizontalSlider(mediaSize,52,192,GUILayout.MaxWidth(210));
+                Hover("Resize the media previews in this editor without changing the source images.");
             }
             var primary=d.Covers().Select(editingPart.Rel).Where(p=>gallery.shown.Contains(p,CI)).Distinct(CI).ToList();
             if (primary.Count==0 && gallery.Primary(editingPart,d) is string fallback) primary.Add(fallback);
@@ -181,7 +187,7 @@ namespace Rycia.Toolbox
                 }
             }
             Rows(d.tutorials,"Videos & Tutorials",t=>{
-                Field("Title",ref t.title);
+                Field("Title",ref t.title,"Name shown for this tutorial in the gallery.","Tutorial title");
                 Field("Video",ref t.url,"YouTube, direct HTTPS video URL (MP4, WebM, AV1, etc.) or local file. Playback depends on installed codecs.");
                 if (Button("Choose video…"))
                 {
@@ -200,7 +206,7 @@ namespace Rycia.Toolbox
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.Label(Tip("3D Model Preview","Relative path to an OBJ or FBX file, or a model inside an inspected package."),SectionTitle,W(139),H(22));
-                d.model=ryToolbox.Hint(EditorGUILayout.TextField(d.model??"",GUILayout.MinWidth(30),H(21)));
+                d.model=ryToolbox.Hint(EditorGUILayout.TextField(d.model??"",GUILayout.MinWidth(30),H(21)),0,"Models/Avatar.fbx","Choose a local OBJ or FBX file or enter its path relative to the product folder.");
                 if (GUILayout.Button(Tip("Choose model file...","Select a local OBJ or FBX model."),W(132),H(21)))
                 {
                     var file=EditorUtility.OpenFilePanelWithFilters("Choose model file",editingPart.Folder,new[]{"Models","obj,fbx"});
@@ -250,9 +256,9 @@ namespace Rycia.Toolbox
                 if (e.rawType==EventType.MouseUp) { GUIUtility.hotControl=0; e.Use(); }
             }
             Picture(page,rect,editingPart.Resolve(path),768,previewCrop:c,pending:pending);
-            c.zoom=EditorGUILayout.Slider(Tr("Zoom"),c.zoom,1,10);
-            c.x=EditorGUILayout.Slider(Tr("Horizontal"),c.x,-1,1);
-            c.y=EditorGUILayout.Slider(Tr("Vertical"),c.y,-1,1);
+            c.zoom=EditorGUILayout.Slider(Tip("Zoom","Enlarge the image inside the thumbnail crop. The original file stays unchanged."),c.zoom,1,10);
+            c.x=EditorGUILayout.Slider(Tip("Horizontal","Adjust the horizontal crop position."),c.x,-1,1);
+            c.y=EditorGUILayout.Slider(Tip("Vertical","Adjust the vertical crop position."),c.y,-1,1);
             using var buttons=new EditorGUILayout.HorizontalScope();
             bool apply=Button("Apply","Use this framing after saving the product. The source image stays intact.");
             bool reset=Button("Reset","Remove framing and restore the default preview.");
@@ -475,6 +481,7 @@ namespace Rycia.Toolbox
                 var platforms=new[]{""}.Concat(Filter.Targets).Append("Cross-platform").Append(map.Key(v.platform)).Distinct(CI).ToList();
                 int current=platforms.FindIndex(t=>CI.Equals(t,map.Key(v.platform)));
                 int picked=EditorGUILayout.Popup("Platform",current,platforms.Select(t=>ProductLayout.OptionLabel(map.Display(t),Tr("Unknown"))).ToArray());
+                Hover("Target platform for this package. Unknown leaves the platform tag unset.");
                 if (picked!=current) v.platform=platforms[picked];
                 Area("Package notes",ref v.notes);
                 if (Button(edit.preferred==v.path ? "Clear preference" : "Use as preferred package"))

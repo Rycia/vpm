@@ -52,7 +52,11 @@ namespace Rycia.Toolbox
         void Credential(string title,ref string input,ref string stored)
         {
             using var row=new EditorGUILayout.HorizontalScope();
-            input=ryToolbox.Hint(EditorGUILayout.PasswordField(Tip(title,"Paste to replace. Save settings to apply."),input??""),EditorGUIUtility.labelWidth);
+            bool email=title=="Optional email";
+            string help=(email?"MyMemory receives this contact email with translation requests for a higher daily allowance."
+                :"Use your own "+title+". Save settings to apply it locally.")+" Leave empty to keep the saved value.";
+            string hint=stored!=""?"Saved · enter a replacement…":email?"you@example.com":"Paste "+title+"…";
+            input=Hint(EditorGUILayout.PasswordField(Tip(title,help),input??""),EditorGUIUtility.labelWidth,hint,help);
             if (stored!="" && Button("Clear saved","Remove this credential when settings are saved.",90))
             { input=stored=""; Changed(); }
         }
@@ -155,7 +159,7 @@ namespace Rycia.Toolbox
                     var rect=GUILayoutUtility.GetRect(0,10000,20,20,GUILayout.ExpandWidth(true));
                     bool changed=GUI.changed;
                     // EditorGUI.Foldout constrains labels to EditorGUIUtility.labelWidth.
-                    bool next=GUI.Toggle(rect,expanded,Tip(summary,address),EditorStyles.foldoutHeader);
+                    bool next=GUI.Toggle(rect,expanded,Tip(summary,First(address,"Expand to enter the address and edit this reference.")),EditorStyles.foldoutHeader);
                     GUI.changed=changed;
                     if (next!=expanded)
                     {
@@ -295,7 +299,8 @@ namespace Rycia.Toolbox
         void LinkFields(Product d,Link l)
         {
             using (new EditorGUI.DisabledScope(manualLink==l))
-                Field("URL",ref l.url,l.type=="Product"?"Use the direct product page, such as jinxxy.com/Shop/Item. Keep private order and download URLs out of this field.":"Paste the web address for this link.");
+                Field("URL",ref l.url,l.type=="Product"?"Use the direct product page, such as jinxxy.com/Shop/Item. Keep private order and download URLs out of this field.":"Paste the web address for this link.",
+                    l.type=="Product"?"jinxxy.com/Shop/Item":"https://example.com/…");
             var source=StoreLink.Read(l);
             if (source==null)
             {
@@ -337,6 +342,7 @@ namespace Rycia.Toolbox
                 {
                     var labels=report.choices.Select(x=>ProductLayout.OptionLabel(First(x.name,Tr("Unknown"))+"  ·  "+x.id)).Prepend("Choose your product…").ToArray();
                     int chosen=EditorGUILayout.Popup("My products",report.choices.FindIndex(x=>x.id==l.jinxxyId)+1,labels);
+                    Hover("Choose the exact Jinxxy listing to fill its product ID in this draft.");
                     if (chosen>0) l.jinxxyId=report.choices[chosen-1].id;
                 }
             }
@@ -357,8 +363,10 @@ namespace Rycia.Toolbox
             {
                 Text("Use only information you have permission to save. Dates use YYYY-MM-DD.");
                 manualField=EditorGUILayout.Popup("Source field",manualField,Metadata.Editable);
+                Hover("Choose the field this value belongs to on the selected store page.");
                 if (Metadata.Editable[manualField]==Metadata.Description) EditDescription(ref manualValue,"source");
-                else manualValue=ryToolbox.Hint(EditorGUILayout.TextArea(manualValue,EditorStyles.textArea,GUILayout.MinHeight(65)));
+                else manualValue=ryToolbox.Hint(EditorGUILayout.TextArea(manualValue,EditorStyles.textArea,GUILayout.MinHeight(65)),0,
+                    ProductLayout.StoreExample(Metadata.Editable[manualField]),"Enter the selected store’s value. Add to draft lets you review it before saving.");
                 using var row=new EditorGUILayout.HorizontalScope();
                 using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(manualValue)))
                     if (Button("Add to draft"))
@@ -436,7 +444,7 @@ namespace Rycia.Toolbox
             bool preview=folds.Contains("previewText"+id);
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label("Description",EditorStyles.miniBoldLabel);
+                GUILayout.Label(Tip("Description",Help("Description")),EditorStyles.miniBoldLabel);
                 GUILayout.FlexibleSpace();
                 if (Button(preview?"Edit text":"Preview","Switch between Markdown source and formatted preview.",75))
                 {
@@ -449,7 +457,8 @@ namespace Rycia.Toolbox
             else
             {
                 GUI.SetNextControlName("description."+id);
-                value=ryToolbox.Hint(EditorGUILayout.TextArea(value??"",new GUIStyle(EditorStyles.textArea){wordWrap=true,richText=false},GUILayout.MinHeight(68)));
+                value=ryToolbox.Hint(EditorGUILayout.TextArea(value??"",new GUIStyle(EditorStyles.textArea){wordWrap=true,richText=false},GUILayout.MinHeight(68)),0,
+                    id=="local"?"Describe this product…":ProductLayout.StoreExample("Description"),"Plain text and Markdown are supported. Choose Preview to see the formatted description.");
                 if (focusDescription && id=="local" && Event.current.type==EventType.Repaint)
                 {
                     focusDescription=false;
@@ -586,6 +595,7 @@ namespace Rycia.Toolbox
                 var labels=options.Select((f,i)=>ProductLayout.OptionLabel((i+1)+"   "+Label(f))).ToArray();
                 bool changed=GUI.changed;
                 int index=EditorGUILayout.Popup(editing || field==Metadata.Description?"Source":field,options.IndexOf(selected),labels);
+                Hover("Compare values from different sources. Selecting a source here only changes the displayed value.");
                 GUI.changed=changed;
                 selected=reading[key]=options[index];
             }

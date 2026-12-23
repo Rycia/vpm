@@ -30,6 +30,74 @@ namespace Rycia.Toolbox
 
     internal static class ProductLayout
     {
+        public static string StoreExample(string field)=>field switch
+        {
+            "Variants"=>"Options listed on the store page",
+            "Price"=>"Listed price and currency",
+            "Version"=>"Version shown on the store page",
+            "Description"=>"Paste the store description…",
+            _=>Example(field)
+        };
+
+        public static string Example(string label)=>label switch
+        {
+            "Title"=>"Product title",
+            "Sort Title"=>"Automatic from title",
+            "Version"=>"1.2.0",
+            "Manual tags"=>"AudioLink, PhysBones",
+            "Suppress tags"=>"Tags to hide, separated by commas",
+            "Released" or "Updated" or "Added" or "Purchased" or "Release date"=>"YYYY-MM-DD",
+            "Performance metrics"=>"Triangle count, texture memory, draw calls…",
+            "Documentation"=>"Setup instructions or usage tips…",
+            "Private notes"=>"Personal reminders about this product…",
+            "Terms URL"=>"https://example.com/license",
+            "Recorded terms"=>"Paste the original license terms…",
+            "Your licensing notes"=>"Permissions, restrictions or questions to follow up…",
+            "Custom license"=>"License name and version",
+            "Variant or purchase"=>"Variant name or order reference",
+            "Acquired from"=>"BOOTH, Jinxxy or another source",
+            "Purchase note"=>"Gift details or commission context…",
+            "Price"=>"12.50",
+            "Currency"=>"USD",
+            "Reference"=>"Order or receipt number",
+            "Package ID"=>"com.vrcfury.vrcfury",
+            "Version range"=>">=1.5 <2",
+            "Display name"=>"Dependency name",
+            "OR alternatives"=>"Alternative IDs, separated by commas",
+            "Variants"=>"All variants",
+            "Source URL"=>"https://example.com/download",
+            "Installation notes"=>"Required steps or import order…",
+            "Image URL"=>"https://example.com/cover.png",
+            "Video"=>"YouTube link, video URL or file path",
+            "Subtitle file"=>"Path to an .srt or .vtt file",
+            "New product name"=>"Name for the selected packages",
+            "Variant"=>"Lite, Full or another edition",
+            "Avatar"=>"Compatible base name",
+            "Package notes"=>"Setup notes for this package…",
+            "Matching title"=>"Use product title",
+            "Store names"=>"BOOTH, Jinxxy",
+            "URL"=>"https://example.com/",
+            "Platform"=>"Store name",
+            "Label"=>"Link label",
+            "Jinxxy product ID"=>"Numeric ID from your creator dashboard",
+            "Folder"=>@"D:\Library\Avatars",
+            "Default tags"=>"PC, Paid",
+            "Exclude"=>"*.tmp, Backup*, Sources/*.png",
+            "Preferred name"=>"Creator name to display",
+            "Aliases"=>"Other spellings, separated by commas",
+            "Name"=>"Store listing title",
+            "Creator"=>"Store creator name",
+            "Tags"=>"Store tags, separated by commas",
+            "Category"=>"Store category",
+            "Platforms"=>"PC, Android",
+            "Summary"=>"Short product summary…",
+            "Requirements"=>"Required packages or setup instructions…",
+            "Terms"=>"Paste the original usage terms…",
+            "Contributors"=>"Contributors credited on the listing",
+            "Purchase pages"=>"Direct product URLs",
+            _=>"Enter "+label.ToLowerInvariant()+"…"
+        };
+
         // Format only the displayed text. Empty keys still mean unset or inherited.
         public static string OptionLabel(string text,string fallback=null) =>
             Words.First(text,fallback,"Unknown").Replace("&","＆").Replace("/","∕");

@@ -92,8 +92,8 @@ namespace Rycia.Toolbox
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button("Reset")) Reset();
-                wire=GUILayout.Toggle(wire,"Wireframe",EditorStyles.miniButton);
-                spin=GUILayout.Toggle(spin,"Turntable",EditorStyles.miniButton);
+                wire=GUILayout.Toggle(wire,new GUIContent("Wireframe","Show mesh edges to inspect the geometry."),EditorStyles.miniButton);
+                spin=GUILayout.Toggle(spin,new GUIContent("Turntable","Rotate the 3D preview automatically."),EditorStyles.miniButton);
             }
             var e=Event.current;
             if (rect.Contains(e.mousePosition))

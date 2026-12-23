@@ -13,7 +13,7 @@ namespace Rycia.Toolbox
         readonly HashSet<Root> expandedRoots=new();
         static string Help(string field)=>field switch
         {
-            "Product"=>"Display name. Automatic grouping compares this title and the main creator. Editing it leaves files in place.",
+            "Title"=>"Display name. Automatic grouping compares this title and the main creator. Editing it leaves files in place.",
             "Description"=>"Shown on the product page and included in library search.",
             "Category"=>"Choose the entry marked (Default) to follow the folder category. Other entries override it.",
             "Default category"=>"Used for products without a manual category in this folder.",
@@ -39,13 +39,17 @@ namespace Rycia.Toolbox
             "Currency"=>"Currency for this purchase, such as USD or JPY.",
             "Reference"=>"Optional receipt or order ID. Stored in the local sidecar.",
             "Variant or purchase"=>"Identify the package or order this key belongs to.",
-            "Purchase license"=>"The license tier for this purchase. Leave blank if unspecified. This does not change the product’s usage permissions.",
+            "Purchase license"=>"The license tier for this purchase. Choose Unknown if unspecified. This does not change the product’s usage permissions.",
             "Purchase note"=>"Optional private context for this purchase, such as who supplied it and for which commission.",
             "Kind"=>"Choose where this link should appear in the product information.",
             "URL" or "Source URL"=>"Web address to open on demand, such as https://example.com/product",
-            "Title"=>"Label shown for the tutorial in the product gallery.",
+            "Released"=>"When this product first became available.",
+            "Updated"=>"Date of the most recent product update.",
+            "Added"=>"When this product was added to your library.",
+            "Purchased"=>"When you bought or received this copy.",
+            "Release date"=>"When this particular package version was released.",
             "Display name"=>"Name to show alongside this dependency and its installation state.",
-            "PC rank" or "Android rank" or "iOS rank"=>"Actual measured rank for this platform. Use Unknown until verified.",
+            _ when field.EndsWith(" rank",StringComparison.Ordinal)=>"Actual measured rank for this platform. Use Unknown until verified.",
             _=>"Edit "+field.ToLowerInvariant()+" for this record."
         };
 
@@ -163,7 +167,7 @@ namespace Rycia.Toolbox
                     bool was=GUI.changed;
                     int count=Split(rule.aliases).Count();
                     string summary=First(rule.preferred,"New "+kind)+"   ·   "+count+(count==1?" alias":" aliases");
-                    bool next=GUILayout.Toggle(open,Tip(summary,rule.aliases),EditorStyles.foldoutHeader);
+                    bool next=GUILayout.Toggle(open,Tip(summary,First(rule.aliases,"Expand to add alternate spellings for this "+kind+".")),EditorStyles.foldoutHeader);
                     GUI.changed=was;
                     if (open!=next && !openAliases.Add(rule)) openAliases.Remove(rule);
                     void Move(int step)
@@ -179,10 +183,10 @@ namespace Rycia.Toolbox
                 if (!openAliases.Contains(rule)) continue;
                 if (tags)
                 {
-                    var preferred=ryToolbox.Hint(EditorGUILayout.DelayedTextField(Tip("Preferred tag","Press Enter to rename. The old name becomes an alias."),rule.preferred),EditorGUIUtility.labelWidth);
+                    var preferred=ryToolbox.Hint(EditorGUILayout.DelayedTextField(Tip("Preferred tag","Press Enter to rename. The old name becomes an alias."),rule.preferred),EditorGUIUtility.labelWidth,"Tag name to display","Press Enter to rename this tag and keep the old name as an alias.");
                     if (preferred!=rule.preferred) rule.RenameTag(preferred);
                 }
-                else Field("Preferred name",ref rule.preferred,"One display name for these credits.");
+                else Field("Preferred name",ref rule.preferred,"Use this name for matching and displaying creator credits. Original spellings remain searchable.");
                 Field("Aliases",ref rule.aliases,"Comma-separated spellings. Exact matches ignore capitalization.");
                 if (Button("Choose from library…","Choose the preferred "+kind+" or toggle an alias."))
                 {
@@ -232,7 +236,8 @@ namespace Rycia.Toolbox
                 string.IsNullOrEmpty(Input.compositionString) && (e.keyCode is KeyCode.Return or KeyCode.KeypadEnter);
             if (submit) e.Use();
             GUI.SetNextControlName(control);
-            entry=ryToolbox.Hint(EditorGUILayout.TextField(Tip(label,tags?"Maned_Wolf's-lady becomes maned wolfs lady. Paste several tags separated by commas.":"Category capitalization is preserved."),entry),EditorGUIUtility.labelWidth);
+            entry=ryToolbox.Hint(EditorGUILayout.TextField(Tip(label,tags?"Separate tags with commas. Punctuation and capital letters are normalized.":"Press Enter to add a category. Capitalization is preserved."),entry),EditorGUIUtility.labelWidth,tags?"Add tags with comma or Enter…":"Add categories with comma or Enter…",
+                tags?"Add searchable tags to the library. Separate multiple tags with commas.":"Press Enter to add a category. Capitalization is preserved.");
             if (focusDefinition==control && e.type==EventType.Repaint)
             {
                 EditorGUI.FocusTextInControl(control);

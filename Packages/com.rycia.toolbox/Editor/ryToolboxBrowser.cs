@@ -326,9 +326,9 @@ namespace Rycia.Toolbox
             EditorGUI.BeginChangeCheck();
             using (new EditorGUILayout.HorizontalScope())
             {
-                filter.query=ryToolbox.Hint(EditorGUILayout.TextField(filter.query,EditorStyles.toolbarSearchField,GUILayout.ExpandWidth(true)),15,"Search…");
+                filter.query=ryToolbox.Hint(EditorGUILayout.TextField(filter.query,EditorStyles.toolbarSearchField,GUILayout.ExpandWidth(true)),15,"Search products, creators and tags…","Search your library within the active filters. Clear the search to keep just the filters.");
                 if (Button("×","Clear search",oneRow?clearSearch:22)) { filter.query=""; GUI.FocusControl(null); GUI.changed=true; }
-                int mode=GUILayout.Toolbar(settings.list ? 1 : 0,new[]{Tr("Grid"),Tr("List")},W(oneRow?viewMode:83));
+                int mode=GUILayout.Toolbar(settings.list ? 1 : 0,new[]{Tip("Grid","Browse thumbnail cards."),Tip("List","Browse compact product rows.")},W(oneRow?viewMode:83));
                 if ((mode==1)!=settings.list) { settings.list=mode==1; TrySave(settings); }
                 if (oneRow) FilterControls();
             }
@@ -341,16 +341,19 @@ namespace Rycia.Toolbox
             void FilterControls()
             {
                 var scope=Choice(filter.scope,Scopes,W(oneRow?scopeWidth:85));
+                Hover("Auto follows the current project SDK. Changing scope clears individual compatibility filters.");
                 if (scope!=filter.scope)
                 {
                     filter.scope=scope;
                     foreach (var k in filter.states.Keys.Where(s=>s.StartsWith("Compatibility|")).ToArray()) filter.states.Remove(k);
                 }
                 filter.sort=Choice(filter.sort,Sorts,W(oneRow?sortWidth:116));
+                Hover("Choose the order of the current results without changing your filters.");
                 if (showSize)
                 {
                     float sliderWidth=oneRow?Mathf.Min(maxSlider,budget-fixedWidth):maxSlider;
                     int size=Mathf.RoundToInt(GUILayout.HorizontalSlider(settings.cardSize,160,360,W(sliderWidth)));
+                    Hover("Change the preferred width of grid cards. The number of columns adapts to the window.");
                     if (size!=settings.cardSize) { settings.cardSize=size; sizeChanged=true; }
                 }
                 if (!oneRow) GUILayout.FlexibleSpace();
@@ -472,7 +475,7 @@ namespace Rycia.Toolbox
             {
             var button=new GUIStyle(EditorStyles.miniButton){ alignment=TextAnchor.MiddleLeft,clipping=TextClipping.Clip,
                 padding=new RectOffset(9,4,1,1),fixedHeight=22,stretchWidth=true };
-            tagQuery=ryToolbox.Hint(EditorGUILayout.TextField(tagQuery,EditorStyles.toolbarSearchField,W(width-33)),15,"Search…");
+            tagQuery=ryToolbox.Hint(EditorGUILayout.TextField(tagQuery,EditorStyles.toolbarSearchField,W(width-33)),15,"Find a filter…","Narrow the sidebar choices without filtering the products.");
             GUI.Label(GUILayoutUtility.GetLastRect(),Tip("","Search filter options by name, such as VN3, Android or NSFW."),GUIStyle.none);
             var groups=sidebarGroups;
             if (tagQuery=="" && Fold("categories","Browse",true))
@@ -485,7 +488,7 @@ namespace Rycia.Toolbox
                     var category=label=="All Assets" ? "" : label;
                     using var categoryRow=new EditorGUILayout.HorizontalScope(W(width-33));
                     bool type=category!="" && category!="Favorites";
-                    if (GUILayout.Toggle(filter.category==category,Tr(label),button,W(width-(type?66:33))) && filter.category!=category)
+                    if (GUILayout.Toggle(filter.category==category,Tip(label,"Browse "+label+" within the active filters."),button,W(width-(type?66:33))) && filter.category!=category)
                     {
                         filter.category=category;
                         foreach (var k in filter.states.Keys.Where(s=>s.StartsWith("Product type|")).ToArray()) filter.states.Remove(k);

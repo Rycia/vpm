@@ -166,6 +166,7 @@ namespace Rycia.Toolbox
             if (audioLabels.Length>1)
             {
                 int selected=EditorGUILayout.Popup(audioIndex,audioLabels,GUILayout.Width(position.width<520?64:105));
+                ryToolbox.Hover("Switch the audio track and resume from the current time.");
                 if (selected!=audioIndex)
                 {
                     resumeTime=Current;
@@ -187,6 +188,7 @@ namespace Rycia.Toolbox
             {
                 EditorGUI.BeginChangeCheck();
                 float next=GUILayout.HorizontalSlider(volume,0,1,GUILayout.Width(Mathf.Clamp(position.width*.14f,56,100)));
+                ryToolbox.Hover("Adjust the volume for this video.");
                 if (EditorGUI.EndChangeCheck())
                 {
                     volume=next;
@@ -318,6 +320,7 @@ namespace Rycia.Toolbox
                     TogglePlayback();
                 EditorGUI.BeginChangeCheck();
                 float next=GUILayout.HorizontalSlider((float)Current,0,Math.Max(.01f,(float)Duration),GUILayout.ExpandWidth(true));
+                ryToolbox.Hover("Drag to seek to another point in the video.");
                 if (EditorGUI.EndChangeCheck()) Seek(next);
                 string time=Media.Time(Current)+" / "+Media.Time(Duration);
                 GUILayout.Label(new GUIContent(position.width<500?Media.Time(Current):time,time),EditorStyles.miniLabel,GUILayout.ExpandWidth(false));
@@ -386,7 +389,7 @@ namespace Rycia.Toolbox
                     string path=EditorUtility.OpenFilePanelWithFilters("Load subtitle track","",new[]{"Captions","srt,vtt"});
                     if (path!="") { tracks.AddIfMissing(path); LoadTrack(tracks.IndexOf(path)); }
                 }
-                subtitles=GUILayout.Toggle(subtitles,"CC",EditorStyles.miniButton,GUILayout.Width(34));
+                subtitles=GUILayout.Toggle(subtitles,new GUIContent("CC","Show or hide captions from the selected subtitle track."),EditorStyles.miniButton,GUILayout.Width(34));
                 using (new EditorGUI.DisabledScope(cues.Count==0))
                     if (GUILayout.Button("Pop out transcript"))
                     {
@@ -400,6 +403,7 @@ namespace Rycia.Toolbox
             if (tracks.Count>0)
             {
                 int choice=EditorGUILayout.Popup(track,tracks.Select(path=>ProductLayout.OptionLabel(Path.GetFileName(path))).ToArray());
+                ryToolbox.Hover("Choose which subtitle file supplies the captions and transcript.");
                 if (choice!=track) LoadTrack(choice);
             }
         }
@@ -427,8 +431,8 @@ namespace Rycia.Toolbox
             var cues=player.cues;
             using (new EditorGUILayout.HorizontalScope())
             {
-                string query=ryToolbox.Hint(EditorGUILayout.TextField(search,EditorStyles.toolbarSearchField),15,"Search…");
-                follow=GUILayout.Toggle(follow,"Follow",EditorStyles.miniButton,GUILayout.Width(62));
+                string query=ryToolbox.Hint(EditorGUILayout.TextField(search,EditorStyles.toolbarSearchField),15,"Search the transcript…","Show matching captions. Select a timecode to seek to that line.");
+                follow=GUILayout.Toggle(follow,new GUIContent("Follow","Keep the current caption in view as the video plays."),EditorStyles.miniButton,GUILayout.Width(62));
                 if (source!=cues || query!=search)
                 {
                     search=query; source=cues; previous=-1; scroll=Vector2.zero;

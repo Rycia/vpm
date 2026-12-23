@@ -14,22 +14,39 @@ namespace Rycia.Toolbox
         readonly HashSet<Key> revealed=new();
         readonly HashSet<string> split=new(CI);
         int editTab;
-        internal static string Hint(string value,float offset=0,string example="Type here…")
+        internal static void Hover(string help)
+        {
+            if (Event.current.type!=EventType.Repaint) return;
+            var rect=GUILayoutUtility.GetLastRect();
+            if (rect.Contains(Event.current.mousePosition))
+                GUI.Label(rect,new GUIContent("",help),GUIStyle.none);
+        }
+
+        internal static string Hint(string value,float offset,string example,string help)
         {
             if (Event.current.type==EventType.Repaint && string.IsNullOrEmpty(value))
             {
                 var rect=GUILayoutUtility.GetLastRect();
-                rect.xMin+=offset+5; rect.height=EditorGUIUtility.singleLineHeight;
-                if (rect.width>12) GUI.Label(rect,example,new GUIStyle(EditorStyles.centeredGreyMiniLabel){alignment=TextAnchor.MiddleLeft,clipping=TextClipping.Clip});
+                rect.xMin+=offset+5;
+                rect.xMax-=offset==15?16:3; // Leave room for the search field’s clear button.
+                rect.height=EditorGUIUtility.singleLineHeight;
+                if (rect.width>12) GUI.Label(rect,example,new GUIStyle(EditorStyles.centeredGreyMiniLabel)
+                    {alignment=TextAnchor.MiddleLeft,clipping=TextClipping.Clip});
             }
+            Hover(help);
             return value;
         }
-        static void Field(string label,ref string value,string help="") =>
-            value=Hint(EditorGUILayout.TextField(Tip(label,First(help,Help(label))),value??""),EditorGUIUtility.labelWidth);
+        static void Field(string label,ref string value,string help="",string example="")
+        {
+            help=First(help,Help(label));
+            value=Hint(EditorGUILayout.TextField(Tip(label,help),value??""),EditorGUIUtility.labelWidth,
+                First(example,ProductLayout.Example(label)),help);
+        }
         static void Area(string label,ref string value)
         {
-            GUILayout.Label(Tip(label,Help(label)),EditorStyles.miniBoldLabel);
-            value=ryToolbox.Hint(EditorGUILayout.TextArea(value??"",EditorStyles.textArea,GUILayout.MinHeight(50)));
+            string help=Help(label);
+            GUILayout.Label(Tip(label,help),EditorStyles.miniBoldLabel);
+            value=Hint(EditorGUILayout.TextArea(value??"",EditorStyles.textArea,GUILayout.MinHeight(50)),0,ProductLayout.Example(label),help);
         }
         static void Pick(string label,ref string value,IEnumerable<string> items,string inherited=null)
         {
@@ -39,8 +56,9 @@ namespace Rycia.Toolbox
             // The blank key means follow the folder or leave a permission unspecified.
             string emptyLabel=inherited==null ? Tr("Unknown") : Tr(Caption(inherited)).Replace("&","＆")+" (Default)";
             value=ChoiceWithLabel(value,items,emptyLabel,GUILayout.ExpandWidth(true));
+            Hover(Help(label));
         }
-        static void DateField(string label,ref string value) => Field(label,ref value,"YYYY-MM-DD. Leave empty if unknown.");
+        static void DateField(string label,ref string value) => Field(label,ref value,Help(label)+" Use YYYY-MM-DD or leave empty if unknown.");
         string baseline;
         string Snapshot()=>Store.Json((Record)edit??preferences);
         void SyncDirty()
@@ -205,9 +223,9 @@ namespace Rycia.Toolbox
         {
             var s=preferences;
             int language=Math.Max(0,Array.IndexOf(ToolboxLanguage.Codes,s.language));
-            s.language=ToolboxLanguage.Codes[EditorGUILayout.Popup(Tr("Language"),language,ToolboxLanguage.Names)];
+            s.language=ToolboxLanguage.Codes[EditorGUILayout.Popup(Tip("Language","Choose the Toolbox language. Auto follows your system language."),language,ToolboxLanguage.Names.Select(n=>new GUIContent(n)).ToArray())];
             Heading("Description Translation");
-            s.translateDescriptions=EditorGUILayout.ToggleLeft("Automatically translate descriptions with MyMemory",s.translateDescriptions);
+            s.translateDescriptions=EditorGUILayout.ToggleLeft(Tip("Automatically translate descriptions with MyMemory","Send descriptions needing translation to MyMemory. Results are cached locally. Leave off to keep descriptions offline."),s.translateDescriptions);
             Text("Opening a description sends its text to MyMemory in segments. Translations are cached on this PC. No account or billing required.");
             Text("5,000 characters per day anonymously or 50,000 with a valid contact email. MyMemory receives that address with each request. Saved addresses are encrypted for this Windows account.");
             Credential("Optional email",ref translationEmail,ref s.translationEmailProtected);
@@ -300,7 +318,7 @@ namespace Rycia.Toolbox
                     {
                         bool was=expandedEntries.Contains(entry), changed=GUI.changed;
                         var bounds=GUILayoutUtility.GetRect(0,10000,21,21,GUILayout.ExpandWidth(true));
-                        bool next=EditorGUI.Foldout(bounds,was,EntryName(entry),true);
+                        bool next=EditorGUI.Foldout(bounds,was,Tip(EntryName(entry),was?"Collapse this entry without losing changes.":"Expand this entry to review or edit its fields."),true);
                         GUI.changed=changed;
                         if (next!=was)
                         {
@@ -372,7 +390,7 @@ namespace Rycia.Toolbox
                 string tag=choices[i];
                 bool Matches(string value)=>CI.Equals(warnings?value:map.Key(value),tag);
                 bool active=tags.Any(Matches);
-                if (GUI.Toggle(r,active,Tip(labels[i],warnings?Filter.WarningText(tag):"Toggle "+labels[i]),EditorStyles.miniButton)==active) return;
+                if (GUI.Toggle(r,active,Tip(labels[i],warnings?Filter.WarningText(tag):"Add or remove "+labels[i]+" from this product’s manual tags."),EditorStyles.miniButton)==active) return;
                 if (active) tags.RemoveAll(Matches); else tags.Add(tag);
                 d.tags=string.Join(", ",tags); DropFocus(); Changed(); GUIUtility.ExitGUI();
             });
@@ -394,7 +412,7 @@ namespace Rycia.Toolbox
             bool enter=e.type==EventType.KeyDown && e.keyCode==KeyCode.Return && GUI.GetNameOfFocusedControl()==key && Input.compositionString=="";
             if (enter) e.Use();
             creatorInput=Hint(EditorGUILayout.TextField(Tip("Creators","First credit is the main creator. Drag names to reorder."),creatorInput),
-                EditorGUIUtility.labelWidth,"Add a creator with comma or Enter…").Replace('，',',').Replace('、',',');
+                EditorGUIUtility.labelWidth,"Add a creator with comma or Enter…","The first creator is used for grouping. Drag names to change their order.").Replace('，',',').Replace('、',',');
             int cut=enter?creatorInput.Length:creatorInput.LastIndexOf(',');
             if (cut>=0)
             {
@@ -463,7 +481,7 @@ namespace Rycia.Toolbox
                     Heading(Filter.Content);
                     TagButtons(d,Filter.Warnings,true);
                     Heading("Choose Manual Tags");
-                    manualSearch=Hint(EditorGUILayout.TextField(manualSearch,EditorStyles.toolbarSearchField),15,"Search tags…");
+                    manualSearch=Hint(EditorGUILayout.TextField(manualSearch,EditorStyles.toolbarSearchField),15,"Find manual tags…","Narrow the available tags without changing the current selection.");
                     var map=catalog.tagMap;
                     var available=Filter.Groups(settings,map).Where(g=>g.Key is "Custom" or "Events" or "Features" or "Platforms" or "Rendering" or "Library")
                         .SelectMany(g=>g.Value).Where(t=>t!=Filter.StoreLinks && !Filter.Warnings.Contains(t,CI))
@@ -605,7 +623,7 @@ namespace Rycia.Toolbox
         {
             Selector(d.id,id=>d.id=id);
             if (d.id=="") Field("Package ID",ref d.package,"Example com.vrcfury.vrcfury. A selected product takes priority.");
-            Field("Version range",ref d.range,"Examples 1.2.0, >=1.5 <2, ^1.0.0");
+            Field("Version range",ref d.range,"Leave empty to accept any version. Use 1.2.0 for an exact release or >=1.5 <2 for a range.");
             d.optional=EditorGUILayout.Toggle(Tip("Optional","An absent optional dependency does not count as a missing requirement."),d.optional);
             if (!Fold("advanced"+d.GetHashCode(),"Details, alternatives & notes")) return;
             Field("Display name",ref d.name);
@@ -647,7 +665,7 @@ namespace Rycia.Toolbox
         void OnGUI()
         {
             if (items==null) { Close(); return; }
-            var next=ryToolbox.Hint(EditorGUILayout.TextField(query,EditorStyles.toolbarSearchField),15,"Search…");
+            var next=ryToolbox.Hint(EditorGUILayout.TextField(query,EditorStyles.toolbarSearchField),15,"Search by product or creator…","Combine product and creator words in any order. Clear to see all available listings.");
             if (next!=query) { query=next; FindMatches(); }
             if (matches.Length==0) { GUILayout.Label("No matches",EditorStyles.centeredGreyMiniLabel); return; }
             var bounds=GUILayoutUtility.GetRect(0,10000,0,10000,GUILayout.ExpandHeight(true),GUILayout.ExpandWidth(true));
