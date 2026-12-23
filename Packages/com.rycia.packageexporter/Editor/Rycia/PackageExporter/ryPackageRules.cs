@@ -165,6 +165,7 @@ namespace Rycia.PackageExporter
         public Dictionary<string, PackageDetails> projectPackages;
         public readonly Dictionary<string, ResolvedAsset> assets = new Dictionary<string, ResolvedAsset>(StringComparer.Ordinal);
         public readonly List<CompiledRule> rules = new List<CompiledRule>();
+        public readonly List<ObsoleteOverrides> obsolete = new List<ObsoleteOverrides>();
         public readonly HashSet<string> warnings = new HashSet<string>();
         public readonly List<ExternalPackage> packages = new List<ExternalPackage>();
         public ShaderGuard shaders;
@@ -251,6 +252,7 @@ namespace Rycia.PackageExporter
                 result.assets[path].brokenMotions.AddRange(dependencies.brokenMotions);
                 foreach (var broken in dependencies.brokenMotions)
                     result.assets[path].notes.Add("Missing motion " + broken + " - right-click to choose a replacement.");
+                if (dependencies.obsolete != null && result.assets[path].included) result.obsolete.Add(dependencies.obsolete);
                 foreach (var warning in dependencies.warnings) result.warnings.Add(warning);
                 // Do not mutate the cached edges. A different package can have a different override.
                 var childrenForPath = result.assets[path].dependencies;

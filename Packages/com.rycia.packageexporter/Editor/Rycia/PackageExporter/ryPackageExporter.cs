@@ -111,6 +111,7 @@ namespace Rycia.PackageExporter
             }
             return false;
         }
+        internal void RefreshAfterCleanup() => ProjectChanged();
         private void ProjectChanged() { resolver.Invalidate(); Dirty(); }
         private void UndoRedo(in UndoRedoInfo change)
         {
@@ -373,6 +374,8 @@ namespace Rycia.PackageExporter
                     if (GUILayout.Button(new GUIContent("Copy warnings", "Copy all dependency inspection warnings."), EditorStyles.miniButton, GUILayout.Width(104)))
                         EditorGUIUtility.systemCopyBuffer = string.Join("\n", evaluation.warnings);
                 }
+                using (new EditorGUI.DisabledScope(dirty || display.stale))
+                    if (ObsoleteOverrides.Button(evaluation.obsolete)) ObsoleteOverrides.Review(evaluation.obsolete);
                 if (display.showWarnings)
                 {
                     EditorGUILayout.HelpBox("Runtime loads, reflection and generated references cannot always be discovered.", MessageType.Warning);

@@ -13,6 +13,7 @@ namespace Rycia.PackageExporter
 {
     internal sealed class DependencyInfo
     {
+        public ObsoleteOverrides obsolete;
         public readonly List<string> paths = new List<string>();
         public readonly HashSet<string> warnings = new HashSet<string>();
         public readonly Dictionary<string, string> reasons = new Dictionary<string, string>();
@@ -136,6 +137,7 @@ namespace Rycia.PackageExporter
             }
             catch (Exception e) { info.warnings.Add(path + ": dependency inspection failed: " + e.Message); }
             info.paths.AddRange(paths.OrderBy(p => p, StringComparer.Ordinal));
+            info.obsolete = ObsoleteOverrides.Detect(path, info);
             cache[path] = info;
             return info;
         }

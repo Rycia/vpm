@@ -104,6 +104,14 @@ In Tree View, select a row to read the matching rules and see what depends on it
 
 **Example of a missing texture.** Suppose a material uses `_SOURCE/Body.png`. Your exclusion protects the source folder, but it would also leave the material without its texture. Select the flagged PNG to see which material uses it. If it's the finished texture, tick just that file to add an exception. If you have a finished copy elsewhere, right-click the PNG and choose **Replace dependency with...**. Review the affected files before confirming. This edits the material in your project. Check that the conflict clears.
 
+### Clean up obsolete prefab overrides
+
+If a source model or prefab changes, old overrides can point to objects that no longer exist. **Clean Up Obsolete Overrides** appears beside the package warnings and in **Review Export Dependencies** when Unity reports a missing target and the exporter can confirm its ID is absent from the source hierarchy.
+
+1. Save and close the prefab. Choose **Clean Up Obsolete Overrides** and select a prefab if several are listed. Starting cleanup during export cancels the current export and any remaining batch items.
+2. Check the path and counts. **Back Up and Clean** edits the project prefab wherever it is used. It keeps valid overrides, including assignments whose material or other value is missing. Unavailable sources and unsupported layouts are skipped.
+3. Review the refreshed warnings and export again. To restore the original, close the prefab and copy the backup over its original path, keeping the existing .meta file. The Console logs the exact backup path under `Library/RyciaPackageExporter/Backups/`. Unity Undo does not cover this operation. Deleting Library also removes these backups.
+
 ## Check for locked shaders
 
 > [!WARNING]

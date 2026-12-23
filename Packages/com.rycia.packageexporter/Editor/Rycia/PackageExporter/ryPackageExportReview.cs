@@ -36,6 +36,7 @@ namespace Rycia.PackageExporter
         private string filename;
         private ResolvedAsset[] conflicts;
         private string[] warnings;
+        private System.Collections.Generic.List<ObsoleteOverrides> obsolete;
         private bool multiple;
         private int tab, page;
         private Vector2 scroll;
@@ -48,6 +49,7 @@ namespace Rycia.PackageExporter
             window.filename = filename;
             window.multiple = multiple;
             window.conflicts = evaluation.assets.Values.Where(a => a.Conflict).OrderBy(a => a.path, StringComparer.Ordinal).ToArray();
+            window.obsolete = evaluation.obsolete;
             window.warnings = evaluation.warnings.OrderBy(s => s, StringComparer.Ordinal).ToArray();
             window.tab = window.conflicts.Length == 0 ? 1 : 0;
             window.minSize = new Vector2(multiple ? 560 : 450, 350);
@@ -76,6 +78,11 @@ namespace Rycia.PackageExporter
                 GUILayout.Space(4);
                 var next = GUILayout.Toolbar(tab, new[] { "Excluded dependencies (" + conflicts.Length + ")",
                     "Inspection warnings (" + warnings.Length + ")" });
+                if (ObsoleteOverrides.Button(obsolete))
+                {
+                    ObsoleteOverrides.Review(obsolete, () => Finish(ReviewDecision.Cancel));
+                    GUIUtility.ExitGUI();
+                }
                 DrawDetails();
                 if (next != tab) { tab = next; page = 0; scroll = Vector2.zero; }
                 GUILayout.Space(6);
