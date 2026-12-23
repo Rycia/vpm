@@ -9,6 +9,7 @@ public class RyciaTexturesBulkOptimize
 {
     private const int MaxDefaultResolution = 2048;
     private const int MaxAndroidResolution = 1024;
+    private const int CreditArtResolution = 4096;
 
     // --- Category Name Lists ---
     private static readonly HashSet<string> IconFolderNames = new HashSet<string>
@@ -118,6 +119,29 @@ public class RyciaTexturesBulkOptimize
         Debug.Log($"Texture reduction complete. Processed {texturePaths.Count} textures.");
     }
 
+    private static bool IsCreditArt(TextureImporter importer, string name, string directory, bool inIconFolder)
+    {
+        // Match whole names. "Icon Logo", "Splash Water" and "Credits" are not artwork markers.
+        bool artworkName = name == "splash" || name == "logo";
+        if (!artworkName && name != "splashsimple" && name != "logosimple") return false;
+        if (importer.textureType != TextureImporterType.Sprite &&
+            importer.textureType != TextureImporterType.Default) return false;
+
+        // Credit inspectors load the image by path next to the component, even
+        // when the entire credits folder lives under Menu Icons.
+        if (Regex.IsMatch(directory.Replace('\\', '/'), @"(?:^|/)credits?(?:/|$)",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return true;
+        if (Directory.Exists(directory))
+        {
+            foreach (string script in Directory.EnumerateFiles(directory, "*.cs"))
+                if (script.EndsWith("CreditComponent.cs", System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+        }
+
+        // A plain menu sprite called Logo can still be a real menu control.
+        return artworkName && !inIconFolder && importer.textureType == TextureImporterType.Sprite;
+    }
+
     private static void OptimizeTexture(string path)
     {
         TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
@@ -126,7 +150,7 @@ public class RyciaTexturesBulkOptimize
         bool modified = false;
 
         string fileNameOriginal = Path.GetFileNameWithoutExtension(path);
-        string fileNameLower = fileNameOriginal.ToLower();
+        string fileNameLower = fileNameOriginal.ToLowerInvariant();
         string directoryPath = Path.GetDirectoryName(path) ?? "";
 
         string normalizedDirLower = directoryPath.Replace('\\', '/').ToLower();
@@ -164,8 +188,31 @@ public class RyciaTexturesBulkOptimize
         // CATEGORY CASCADE (Lowest Cap Wins Priority, Except Absolute Exact Rules)
         // =========================================================================
 
+        // Restore old 128px limits, including explicit mobile overrides. Leave
+        // sprite slicing, transparency, readability and other import settings alone.
+        if (IsCreditArt(importer, fileNameLower, directoryPath, isIcon))
+        {
+            if (importer.maxTextureSize != CreditArtResolution) { importer.maxTextureSize = CreditArtResolution; modified = true; }
+            if (importer.textureCompression != TextureImporterCompression.Uncompressed) { importer.textureCompression = TextureImporterCompression.Uncompressed; modified = true; }
+            if (importer.crunchedCompression) { importer.crunchedCompression = false; modified = true; }
+
+            foreach (string platform in new[] { "Standalone", "Android", "iPhone" })
+            {
+                var settings = importer.GetPlatformTextureSettings(platform);
+                if (!settings.overridden) continue;
+                if (settings.maxTextureSize == CreditArtResolution &&
+                    settings.textureCompression == TextureImporterCompression.Uncompressed &&
+                    settings.format == TextureImporterFormat.Automatic && !settings.crunchedCompression) continue;
+                settings.maxTextureSize = CreditArtResolution;
+                settings.textureCompression = TextureImporterCompression.Uncompressed;
+                settings.format = TextureImporterFormat.Automatic;
+                settings.crunchedCompression = false;
+                importer.SetPlatformTextureSettings(settings);
+                modified = true;
+            }
+        }
         // --- 0. FONT textures: absolute 2048 max size, no compression ---
-        if (fileNameLower.EndsWith("_font"))
+        else if (fileNameLower.EndsWith("_font"))
         {
             if (importer.maxTextureSize != 2048) { importer.maxTextureSize = 2048; modified = true; }
             if (importer.textureCompression != TextureImporterCompression.Uncompressed) { importer.textureCompression = TextureImporterCompression.Uncompressed; modified = true; }

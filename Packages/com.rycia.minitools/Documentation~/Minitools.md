@@ -71,6 +71,18 @@ For several clothing meshes at once, use the [Copy Blendshape Values window](#co
 3. Run the command and check the scope and texture count. **If no supported file or folder is selected, the optimizer searches all of `Assets` and `Packages`.** Choose **Cancel** if you intended a smaller selection.
 4. Choose **Yes** to apply the settings. Check the Console for updated and skipped paths, then inspect representative materials on your target platform.
 
+### Keep credit artwork sharp
+
+Use `splash.png` or `logo.png` for credit artwork. The optimizer checks the filename without its extension, ignoring case. It sets a **4096-pixel maximum with compression and Crunch off** for the default import and any active Standalone, Android or iOS overrides. Smaller originals keep their native resolution.
+
+- Inside an icon folder, put the image in a `Credit` or `Credits` subfolder or beside a script ending in `CreditComponent.cs`. For example, `Menu Icons/Credits/splash.png` takes priority over the 128-pixel icon rule. These locations also support `splashsimple` and `logosimple` and accept both Sprite and Default imports.
+- Outside icon folders, a Sprite named exactly `splash` or `logo` also qualifies.
+- For an actual menu button, use a separate file such as `Menu Icons/Icon Logo.png`. A plain `Menu Icons/logo.png` without a credits folder or neighboring credit component also keeps the 128-pixel limit.
+
+To restore existing artwork, select just the affected textures in the Project window and run **Bulk Optimize Textures** once. Unity reimports the original files. The optimizer cannot recover detail lost from an already downsized source file.
+
+### Other texture rules
+
 The rules use filenames, folders and texture types. Most textures are capped at 2048 pixels by default. Normal maps and single-channel textures normally cap at 1024. The `_hq` marker allows up to 4096 in the general rule. Android and iPhone overrides usually use half the default limit, capped at 1024.
 
 Special rules include 128-pixel icons imported as single sprites, 128-pixel ramps and gradients, and 512-pixel cubemaps, matcaps, noise and ambient occlusion maps. Exact names such as `Body Base Color` can set a 4096 limit. Names ending in `_font` use uncompressed 2048 settings. Rules can also change mipmaps, compression and readability. Review the [full rules](../Editor/ryTexturesBulkOptimize.cs) before running across a project.
