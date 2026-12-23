@@ -650,6 +650,8 @@ namespace Rycia.Toolbox
         }
         public void Restore(bool confirmed,Settings settings=null)
         {
+            if (string.IsNullOrWhiteSpace(scope)) scope="Auto";
+            if (string.IsNullOrWhiteSpace(sort)) sort="Newest first";
             adultConfirmed=confirmed;
             // Migrate the original Content filter and the separate 1.9.2 Only buttons.
             if (states.TryGetValue("Content|NSFW",out int previous))

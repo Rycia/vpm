@@ -474,7 +474,7 @@ namespace Rycia.Toolbox
                 var map=catalog.tagMap;
                 var platforms=new[]{""}.Concat(Filter.Targets).Append("Cross-platform").Append(map.Key(v.platform)).Distinct(CI).ToList();
                 int current=platforms.FindIndex(t=>CI.Equals(t,map.Key(v.platform)));
-                int picked=EditorGUILayout.Popup("Platform",current,platforms.Select(t=>map.Display(t).Replace("/","∕")).ToArray());
+                int picked=EditorGUILayout.Popup("Platform",current,platforms.Select(t=>ProductLayout.OptionLabel(map.Display(t),Tr("Unknown"))).ToArray());
                 if (picked!=current) v.platform=platforms[picked];
                 Area("Package notes",ref v.notes);
                 if (Button(edit.preferred==v.path ? "Clear preference" : "Use as preferred package"))

@@ -335,7 +335,7 @@ namespace Rycia.Toolbox
                 Field("Jinxxy product ID",ref l.jinxxyId,"Optional on first refresh. Choose from your authorized products if the link uses a custom slug.");
                 if (report!=null && report.choices.Count>0)
                 {
-                    var labels=report.choices.Select(x=>x.name+"  ·  "+x.id).Prepend("Choose your product…").ToArray();
+                    var labels=report.choices.Select(x=>ProductLayout.OptionLabel(First(x.name,Tr("Unknown"))+"  ·  "+x.id)).Prepend("Choose your product…").ToArray();
                     int chosen=EditorGUILayout.Popup("My products",report.choices.FindIndex(x=>x.id==l.jinxxyId)+1,labels);
                     if (chosen>0) l.jinxxyId=report.choices[chosen-1].id;
                 }
@@ -417,8 +417,8 @@ namespace Rycia.Toolbox
 
         static IEnumerable<string> Fields(Product d)=>d.storeFacts.Where(f=>f.origins.Count!=0).Select(f=>f.field).Distinct()
             .OrderBy(f=>f==Metadata.Description?0:1).ThenBy(f=>f);
-        static string Attribution(StoreFact fact)=>string.Join(" + ",fact.origins.OrderBy(o=>o.Rank)
-            .Select(o=>o.platform+(o.manual?" (manual)":"")+(o.current?"":" (previous)")).Distinct());
+        static string Attribution(StoreFact fact)=>First(string.Join(" + ",fact.origins.OrderBy(o=>o.Rank)
+            .Select(o=>First(o.platform,Tr("Unknown"))+(o.manual?" (manual)":"")+(o.current?"":" (previous)")).Distinct()),Tr("Unknown"));
 
         readonly Dictionary<string,string> markdownCache=new();
         void Markdown(string source)
@@ -583,7 +583,7 @@ namespace Rycia.Toolbox
             string Label(StoreFact fact)=>Attribution(fact)+(fact==preferred?(fact.pinned?"  ·  Pinned":"  ·  Default"):"");
             if (options.Count>1)
             {
-                var labels=options.Select((f,i)=>(i+1)+"   "+Label(f)).ToArray();
+                var labels=options.Select((f,i)=>ProductLayout.OptionLabel((i+1)+"   "+Label(f))).ToArray();
                 bool changed=GUI.changed;
                 int index=EditorGUILayout.Popup(editing || field==Metadata.Description?"Source":field,options.IndexOf(selected),labels);
                 GUI.changed=changed;

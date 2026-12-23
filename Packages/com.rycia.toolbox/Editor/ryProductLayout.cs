@@ -30,6 +30,10 @@ namespace Rycia.Toolbox
 
     internal static class ProductLayout
     {
+        // Format only the displayed text. Empty keys still mean unset or inherited.
+        public static string OptionLabel(string text,string fallback=null) =>
+            Words.First(text,fallback,"Unknown").Replace("&","＆").Replace("/","∕");
+
         // Reserve room for the scrollbar and the inset around the product.
         public static (float gallery,float details) Columns(float width,bool media)
         {

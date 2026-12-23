@@ -74,8 +74,8 @@ namespace Rycia.Toolbox
         {
             var names=items.Distinct().ToList();
             if (!names.Contains(value)) names.Add(value);
-            string LabelFor(string n)=>(Tr(n)==n?Caption(n):Tr(n)).Replace("&","＆");
-            var labels=names.Select(n=>n=="" && emptyLabel!=null ? emptyLabel : LabelFor(n)).ToArray();
+            string LabelFor(string n)=>string.IsNullOrWhiteSpace(n) ? emptyLabel : Tr(n)==n ? Caption(n) : Tr(n);
+            var labels=names.Select(n=>ProductLayout.OptionLabel(LabelFor(n),Tr("Unknown"))).ToArray();
             return names[EditorGUILayout.Popup(names.IndexOf(value),labels,options)];
         }
         bool Fold(string id,string label,bool open=false,bool section=false)

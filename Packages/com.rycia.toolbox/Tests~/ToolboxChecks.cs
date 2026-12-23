@@ -828,6 +828,29 @@ namespace Rycia.Toolbox
             Expect(Matches()=="B","Migrated platform rank survives another reload");
         }
 
+        static void CheckDropdowns()
+        {
+            var map=TagMap.Default;
+            Expect(ProductLayout.OptionLabel(map.Display(map.Key("")))=="Unknown" &&
+                ProductLayout.OptionLabel(map.Display(map.Key("Quest")))=="Android" &&
+                ProductLayout.OptionLabel("  ","Avatars (Default)")=="Avatars (Default)" &&
+                ProductLayout.OptionLabel("A/B & C")=="A∕B ＆ C","Popup labels preserve aliases, defaults and literal menu punctuation");
+            var settings=new Settings {language="",roots=new List<Root>{new Root {category="",compatibility=" "}}};
+            settings.Validate();
+            var filter=new Filter {scope="",sort=" "};
+            filter.Restore(false);
+            Expect(settings.language=="Auto" && settings.roots[0].category=="Miscellaneous" &&
+                settings.roots[0].compatibility=="Unknown" && filter.scope=="Auto" && filter.sort=="Newest first",
+                "Legacy empty settings and browser selections recover their defaults");
+            var d=new Product {license="",rankPC=" ",rankIOS="",rankAndroid="Good"};
+            d.relations.Add(new Relation {kind="",id="other"});
+            d.packages.Add(new Variant());
+            d.Validate();
+            Expect(d.license=="Auto" && d.rankPC=="Unknown" && d.rankIOS=="Unknown" && d.rankAndroid=="Good" &&
+                d.relations.Single().kind=="Compatible With" && d.packages[0].platform=="" && d.publicUploads=="",
+                "Blank required choices recover defaults without setting optional fields");
+        }
+
         static void CheckGrouping(string dir)
         {
             var scan=new Scan();
@@ -1525,6 +1548,7 @@ namespace Rycia.Toolbox
             var order=new List<string>{"cover","a","b","c"};
             Expect(GalleryDraft.Move(order,"a","c",true).SequenceEqual(new[]{"cover","b","c","a"}) &&
                 GalleryDraft.Move(order,"c","a",false).SequenceEqual(new[]{"cover","c","a","b"}),"Gallery order inserts before or after without changing the cover");
+            CheckDropdowns();
             CheckGrouping(dir);
             if (args.Length>2) CheckRealVariants(args.Skip(2).ToArray());
             string library=Directory.CreateDirectory(Path.Combine(dir,"Products")).FullName;

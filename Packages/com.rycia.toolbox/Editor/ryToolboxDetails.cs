@@ -326,7 +326,7 @@ namespace Rycia.Toolbox
                     string Source(StoreFact f)=>Attribution(f)+(f==preferred && options.Count>1?(f.pinned?"  ·  Pinned":"  ·  Default"):"");
                     if (options.Count>1)
                     {
-                        var choices=options.Select((f,i)=>new GUIContent((i+1)+"   "+Source(f))).ToArray();
+                        var choices=options.Select((f,i)=>new GUIContent(ProductLayout.OptionLabel((i+1)+"   "+Source(f)))).ToArray();
                         int index=EditorGUILayout.Popup(options.IndexOf(selected),choices,W(Mathf.Min(235,width-208)));
                         selected=reading[key]=options[index];
                     }

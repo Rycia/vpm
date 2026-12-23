@@ -399,7 +399,7 @@ namespace Rycia.Toolbox
             }
             if (tracks.Count>0)
             {
-                int choice=EditorGUILayout.Popup(track,tracks.Select(Path.GetFileName).ToArray());
+                int choice=EditorGUILayout.Popup(track,tracks.Select(path=>ProductLayout.OptionLabel(Path.GetFileName(path))).ToArray());
                 if (choice!=track) LoadTrack(choice);
             }
         }

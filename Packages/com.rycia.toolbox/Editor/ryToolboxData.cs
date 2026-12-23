@@ -182,6 +182,12 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
         {
             if (roots.Any(r => r == null) || limits == null || creatorAliases.Any(r=>r==null)) throw new InvalidDataException();
             if (tagAliases==null || tagAliases.Any(r=>r==null)) throw new InvalidDataException();
+            if (string.IsNullOrWhiteSpace(language)) language="Auto";
+            foreach (var root in roots)
+            {
+                if (string.IsNullOrWhiteSpace(root.category)) root.category="Miscellaneous";
+                if (string.IsNullOrWhiteSpace(root.compatibility)) root.compatibility="Unknown";
+            }
             limits.Clamp();
             refreshMinutes = Math.Clamp(refreshMinutes, 0, 1440);
             cardSize = Math.Clamp(cardSize, 160, 360);
@@ -388,6 +394,12 @@ More from these creators|Mehr von diesen Autoren|Más de estos creadores|Des mê
                 storeBindings == null || storeFacts.Any(f => f.origins == null || f.origins.Contains(null)) ||
                 versionRules==null || versionRules.Any(r=>r==null || r.removed==null || r.added==null || r.added.Contains(null)) ||
                 packages.Any(v => v.dependencies == null || v.dependencies.Contains(null) || v.ignoredDetections==null)) throw new InvalidDataException();
+            if (string.IsNullOrWhiteSpace(license)) license="Auto";
+            if (string.IsNullOrWhiteSpace(rankPC)) rankPC="Unknown";
+            if (string.IsNullOrWhiteSpace(rankAndroid)) rankAndroid="Unknown";
+            if (string.IsNullOrWhiteSpace(rankIOS)) rankIOS="Unknown";
+            foreach (var relation in relations)
+                if (string.IsNullOrWhiteSpace(relation.kind)) relation.kind="Compatible With";
             Titles.Unique(relations);
         }
     }
