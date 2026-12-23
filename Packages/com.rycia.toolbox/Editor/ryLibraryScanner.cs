@@ -26,8 +26,10 @@ namespace Rycia.Toolbox
         public HashSet<string> moving=new(CI);
         public List<string> videos = new(), images = new(), docs = new(), licenses = new(), candidates = new();
         public string Folder => Path.GetDirectoryName(data.file);
-        public string Category => Words.Category(First(data.category,category,"Miscellaneous"));
-        public string Compatibility => First(data.compatibility,compatibility,"Unknown");
+        public string DefaultCategory => Words.Category(First(category,"Miscellaneous"));
+        public string DefaultCompatibility => First(compatibility,"Unknown");
+        public string Category => Words.Category(First(data.category,DefaultCategory));
+        public string Compatibility => First(data.compatibility,DefaultCompatibility);
         public string Resolve(string path) => Words.Resolve(Folder,path);
         public string Rel(string path) => Relative(Folder,path);
     }

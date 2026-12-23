@@ -837,6 +837,46 @@ namespace Rycia.Toolbox
                 scan.parts.Add(part);
                 return part;
             }
+            var inherited=new Part {data=new Product(),category="Avatars",compatibility="Avatars only"};
+            Expect(inherited.DefaultCategory==inherited.Category && Words.Caption(inherited.DefaultCompatibility)=="Avatar SDK" &&
+                inherited.data.category=="" && inherited.data.compatibility=="","Category and SDK defaults match the card without creating overrides");
+            inherited.data.category="Tools";
+            inherited.data.compatibility="Universal";
+            Expect(inherited.DefaultCategory=="Avatars" && inherited.Category=="Tools" && inherited.Compatibility=="Universal",
+                "Explicit classifications preserve the original defaults");
+            var suit=Add("Fashion Suit","Process of Elimination");
+            suit.data.matchName="fashion";
+            var felix=Add("FashionSuit - Felix","P.0.E");
+            suit.data.merged.Add(felix.data.id);
+            var suit2=Add("Fashion  Suit","Process Of Elimination");
+            var canine=Add("Canine","Studio");
+            suit2.data.merged.Add(canine.data.id);
+            var alias=Add("Fashion","Process of Elimination");
+            var duplicate=Add("Fashion Suit","Process of Elimination");
+            var test=new Catalog();
+            test.Build(scan);
+            Expect(test.items.Count==1 && test.items.Single().parts.Count==6 &&
+                scan.parts.All(p=>test.Find(p.data.id)==test.items.Single()),"Matching title keeps exact title, both manual groups and aliases together");
+            suit.data.keepSeparate=true;
+            test.Build(scan);
+            var filter=new Filter();
+            var candidate=test.Find(suit2.data.id);
+            Expect(test.MergeChoices(suit.data,filter).Contains(candidate) && candidate.parts.Count==3 &&
+                !test.MergeChoices(suit.data,filter).Contains(test.Find(suit.data.id)),
+                "Picker offers same-title groups and excludes current listing");
+            var draft=Store.Copy(suit.data);
+            test.MergeInto(draft,candidate.Data.id,filter);
+            Expect(!test.MergeChoices(draft,filter).Contains(candidate) && draft.merged.Count==3,
+                "Selected group contributes all independent roots once");
+            suit.data=draft;
+            scan.parts.Reverse();
+            test.Build(scan);
+            Expect(test.Find(suit.data.id).parts.Count==5 && test.Find(canine.data.id).Data==draft &&
+                test.Find(alias.data.id).Data==alias.data,"Manual merge survives rebuild and respects automatic opt-out");
+            draft.merged.Remove(suit2.data.id);
+            test.Build(scan);
+            Expect(test.Find(canine.data.id).Data==suit2.data,"Detaching a nested group restores its members");
+            scan.parts.Clear();
             var a=Add("Base A","Studio");
             var b=Add("Base B","Studio");
             var one=Add("Cape","Creator, Taylor",a.data.id);

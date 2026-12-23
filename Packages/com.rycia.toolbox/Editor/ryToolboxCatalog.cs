@@ -315,6 +315,62 @@ namespace Rycia.Toolbox
         public bool allowAdult;
         public TagMap tagMap=TagMap.Default;
         public readonly List<Listing> placeholders=new();
+        static IEnumerable<(string,string)> MatchKeys(Listing item,Settings settings)
+        {
+            var d=item.Data;
+            if (item.main.unavailable || d.keepSeparate || d.selection.Count!=0) yield break;
+            string creator=(settings?.Creator(d.MainCreator)??d.MainCreator).Trim();
+            if (creator=="") yield break;
+            foreach (var name in new[]{d.name,d.matchName})
+                if (!string.IsNullOrWhiteSpace(name))
+                    yield return (Regex.Replace(Titles.Display(name.Trim(),settings),@"\s+"," ").ToUpperInvariant(),creator.ToUpperInvariant());
+        }
+
+        void GroupTitles(Settings settings)
+        {
+            // The matching title adds an alias. Follow both keys, including bridges
+            // between two existing groups, without promoting their manual children.
+            var keys=items.ToDictionary(item=>item,item=>MatchKeys(item,settings).Distinct().ToArray());
+            var matches=items.SelectMany(item=>keys[item].Select(key=>(key,item))).ToLookup(x=>x.key,x=>x.item);
+            var visited=new HashSet<(string,string)>();
+            foreach (var target in items)
+            {
+                if (Find(target.Data.id)!=target) continue;
+                var pending=new Queue<(string,string)>(keys[target]);
+                while (pending.Count!=0)
+                {
+                    var key=pending.Dequeue();
+                    if (!visited.Add(key)) continue;
+                    foreach (var other in matches[key])
+                    {
+                        if (Find(other.Data.id)==target) continue;
+                        target.automatic.Add(other.Data.id);
+                        target.parts.AddRange(other.parts);
+                        foreach (var part in other.parts) byId[part.data.id]=target;
+                        foreach (var alias in keys[other]) pending.Enqueue(alias);
+                    }
+                }
+            }
+            items.RemoveAll(item=>Find(item.Data.id)!=item);
+        }
+
+        public IEnumerable<Listing> MergeChoices(Product draft,Filter filter)
+        {
+            var current=Find(draft.id);
+            return items.Where(i=>i!=current && !i.main.unavailable && filter.Allowed(i) &&
+                !i.parts.Any(p=>draft.merged.Contains(p.data.id,CI)));
+        }
+
+        public void MergeInto(Product draft,string id,Filter filter)
+        {
+            var group=Find(id);
+            if (group==null || !MergeChoices(draft,filter).Contains(group)) return;
+            // Persist all independent roots so a later refresh cannot strand variants.
+            draft.merged.AddIfMissing(group.Data.id);
+            foreach (var part in group.parts)
+                if (group.automatic.Contains(part.data.id)) draft.merged.AddIfMissing(part.data.id);
+        }
+
         public void Build(Scan scan,Settings settings=null,bool showAdult=false)
         {
             allowAdult=showAdult;
@@ -328,34 +384,24 @@ namespace Rycia.Toolbox
                 placeholders.Add(pending);
             }
             var parts=scan.parts.ToDictionary(p=>p.data.id,CI);
-            // Resolve explicit membership first. First group unclaimed
-            // records with an identical nonempty title and main creator. Keep all original IDs.
-            var matches=new Dictionary<(string,string),Listing>();
-            foreach (var main in scan.parts.OrderByDescending(p=>p.data.merged.Count)
-                .ThenBy(p=>p.unavailable).ThenBy(p=>p.data.matchName!="").ThenBy(p=>p.data.id,StringComparer.Ordinal))
+            // Claim explicit groups first, even when a member has a group of its own.
+            var children=new HashSet<string>(scan.parts.SelectMany(p=>p.data.merged),CI);
+            foreach (var main in scan.parts.OrderBy(p=>children.Contains(p.data.id))
+                .ThenByDescending(p=>p.data.merged.Count).ThenBy(p=>p.unavailable)
+                .ThenBy(p=>p.data.matchName!="").ThenBy(p=>p.data.id,StringComparer.Ordinal))
             {
                 if (byId.ContainsKey(main.data.id)) continue;
-                var d=main.data;
-                string title=First(d.matchName,d.name).Trim(), creator=settings?.Creator(d.MainCreator)??d.MainCreator;
-                var key=(title.ToUpperInvariant(),creator.ToUpperInvariant());
-                bool eligible=!main.unavailable && !d.keepSeparate && d.selection.Count==0 && title!="" && creator!="";
-                if (eligible && d.merged.Count==0 && matches.TryGetValue(key,out var existing))
-                {
-                    existing.parts.Add(main);
-                    existing.automatic.Add(d.id);
-                    byId.Add(d.id,existing);
-                    continue;
-                }
-                var item=new Listing { main=main };
-                if (eligible && !matches.ContainsKey(key)) matches.Add(key,item);
+                var item=new Listing {main=main};
                 items.Add(item); item.parts.Add(main); byId.Add(main.data.id,item);
-                foreach (string id in main.data.merged)
-                    if (parts.TryGetValue(id,out var part))
+                for (int i=0;i<item.parts.Count;i++)
+                    foreach (string id in item.parts[i].data.merged)
                     {
-                        if (byId.ContainsKey(id) || part.data.merged.Count>0) { scan.Warn("Conflicting merge ignored"); continue; }
+                        if (!parts.TryGetValue(id,out var part)) continue;
+                        if (byId.ContainsKey(id)) { scan.Warn("Conflicting merge ignored"); continue; }
                         item.parts.Add(part); byId.Add(id,item);
                     }
             }
+            GroupTitles(settings);
             // A shared dependency or bonus archive alone is insufficient. Compare complete sets.
             var archives=new Dictionary<string,Listing>(StringComparer.Ordinal);
             foreach (var item in items.ToArray())

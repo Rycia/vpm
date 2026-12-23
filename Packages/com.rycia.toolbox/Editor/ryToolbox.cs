@@ -68,10 +68,15 @@ namespace Rycia.Toolbox
             if (!string.IsNullOrWhiteSpace(text)) GUILayout.Label(text,EditorStyles.wordWrappedLabel);
         }
         static string Choice(string value,IEnumerable<string> items,params GUILayoutOption[] options)
+            => ChoiceWithLabel(value,items,null,options);
+
+        static string ChoiceWithLabel(string value,IEnumerable<string> items,string emptyLabel,params GUILayoutOption[] options)
         {
             var names=items.Distinct().ToList();
             if (!names.Contains(value)) names.Add(value);
-            return names[EditorGUILayout.Popup(names.IndexOf(value),names.Select(n=>(Tr(n)==n?Caption(n):Tr(n)).Replace("&","＆")).ToArray(),options)];
+            string LabelFor(string n)=>(Tr(n)==n?Caption(n):Tr(n)).Replace("&","＆");
+            var labels=names.Select(n=>n=="" && emptyLabel!=null ? emptyLabel : LabelFor(n)).ToArray();
+            return names[EditorGUILayout.Popup(names.IndexOf(value),labels,options)];
         }
         bool Fold(string id,string label,bool open=false,bool section=false)
         {

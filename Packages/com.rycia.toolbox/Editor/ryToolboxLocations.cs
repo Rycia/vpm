@@ -499,7 +499,7 @@ namespace Rycia.Toolbox
         {
             Heading("Automatic Grouping");
             edit.keepSeparate=EditorGUILayout.ToggleLeft(Tip("Keep this product separate","Disable automatic matching for this record. Explicit manual merges still apply."),edit.keepSeparate);
-            Field("Matching title",ref edit.matchName,"Optional shared title for variants. Leave blank to match the product name and main creator exactly.");
+            Field("Matching title",ref edit.matchName,"Additional title for matching variants by main creator. The product title still matches automatically.");
             if (page.automatic.Count>0)
             {
                 Text("Matched by title and main creator or by identical or linked package versions. To detach another location, open Information, edit that location and select Keep this product separate.");
@@ -524,15 +524,14 @@ namespace Rycia.Toolbox
                 }
                 if (Button("Restore independent listing")) { edit.merged.Remove(id); Changed(); GUIUtility.ExitGUI(); }
             }
-            if (Button("+  Choose listing to merge…","Search independent listings by product name or creator."))
+            if (Button("+  Choose listing to merge…","Search by title or creator. Choosing a group includes all its locations."))
             {
                 var current=edit;
                 var picker=CreateInstance<ProductPicker>();
-                picker.Init(catalog.items.Where(i=>i!=page && filter.Allowed(i) && !i.main.unavailable && i.parts.Count==1 &&
-                    !current.merged.Contains(i.Data.id)),id=>{
+                picker.Init(catalog.MergeChoices(current,filter),id=>{
                         if (current!=edit) return;
-                        current.merged.AddIfMissing(id); SyncDirty(); Repaint();
-                    });
+                        catalog.MergeInto(current,id,filter); SyncDirty(); Repaint();
+                    },merging:true);
             }
         }
         void SplitListing()

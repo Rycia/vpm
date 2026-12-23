@@ -107,6 +107,8 @@ Add **Prefabs** and **Avatars** as separate library paths with their matching de
 
 ## Product view and editing
 
+In **Basic Information**, Category and Compatibility show inherited values marked **(Default)**. Select a specific value to override the folder, or choose the default entry to follow it again.
+
 The product header shows the creator, installation status and up to two rows of feature tags. **All tags** reveals the complete list, including library and status tags. **Show less…** folds it away. On wide windows the description starts beside the gallery and continues below it. Choose a source beside **Description** when several versions are available, or select **Add one?** to write a missing description.
 
 - Expand **Dependencies** to review requirements, installed versions, alternatives and sources. Open **VCC / ALCOM repositories** to check individual listings. **Archive suggestions & references** contains possible matches, which can include unrelated products.
@@ -410,7 +412,7 @@ The sidebar shows categories and tags used in your library. **Acquired From** sh
 
 To find missing store links, open **Attributes** in the sidebar and click **Store Links** twice from neutral. **− Store Links** shows listings with no valid web address under **References → Product**. **+ Store Links** shows listings with at least one. A product link in any merged location counts, including links to stores without automatic refresh. Creator pages, documentation and purchases alone do not count. The filter checks saved addresses locally without visiting the websites.
 
-The strip below the sort controls keeps a fixed height. Click any active category or tag to remove only that choice. Use **more** for overflow. The sidebar's search includes licensing and permission tags. **Licensing** separates verification status, license type, usage notes, commercial use and public uploads. Record only known terms. Empty fields leave permission unspecified. The fair use label is a manual note. Original documents remain available under Information.
+The strip below the sort controls keeps a fixed height. Click any active category or tag to remove only that choice. Use **more** for overflow. The sidebar's search includes licensing and permission tags. **Licensing** separates verification status, license type, usage notes, commercial use and public uploads. Record only known terms. Choose **Unknown** to leave a license type or permission unspecified. The fair use label is a manual note. Original documents remain available under Information.
 
 In **Edit Mode > Basic Information**, type a name in **Creators** and press comma or Enter. Drag a name onto another to change the order. The first creator determines automatic matches. Press × to remove a credit. **Reset** beside **Title** restores the name derived from the folder or file group. Saving clears a redundant sort title.
 
@@ -450,7 +452,7 @@ Hidden products also stay out of related cards and product pickers. Warnings rel
 
 Locations with identical complete sets of package SHA-256 hashes can share one card even if their filenames and creators differ. Packages with synchronized directory links share a group. The package row shows the number of matched product links. Only your local files can be imported. A shared bonus archive alone does not merge otherwise different package sets. Files remain in place. Explicit splits and **Keep this product separate** take precedence.
 
-Identical nonempty product titles and main creators form one listing across folders, ignoring capitalization and surrounding spaces. Each original record retains its own ID, package files, metadata and avatar associations. Use **Edit Mode > Files & Listings > Merge Listings & Automatic Grouping > Matching title** to give differently named variants a shared title for matching. Original names remain intact. For example, a product titled “Cape for Base A” can use “Cape” as its matching title. A blank matching title uses the displayed product name. Use **Keep this product separate** on a location to opt out. **Information** lets you edit individual grouped locations. Manually split package records remain separate.
+Identical nonempty product titles and main creators form one listing across folders, ignoring capitalization and surrounding spaces. Each original record retains its own ID, package files, metadata and avatar associations. Use **Edit Mode > Files & Listings > Merge Listings & Automatic Grouping > Matching title** to give differently named variants a shared title for matching. Original names remain intact. For example, a product titled “Cape for Base A” can use “Cape” as its matching title. The displayed title always matches too, even if a matching title is set. **Choose listing to merge** includes groups and shows their location count. Selecting one includes its members and preserves their original records. Use **Keep this product separate** on a location to opt out. **Information** lets you edit individual grouped locations. Manually split package records remain separate.
 
 In Settings, expand **Library Paths** and click a path to edit it. Use the arrows to reorder it. Reordering affects the list, while the most specific enabled directory still governs discovery. The maintenance grid includes refresh, index rebuild, package checking and cache controls.
 

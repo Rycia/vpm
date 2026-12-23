@@ -31,12 +31,14 @@ namespace Rycia.Toolbox
             GUILayout.Label(Tip(label,Help(label)),EditorStyles.miniBoldLabel);
             value=ryToolbox.Hint(EditorGUILayout.TextArea(value??"",EditorStyles.textArea,GUILayout.MinHeight(50)));
         }
-        static void Pick(string label,ref string value,IEnumerable<string> items)
+        static void Pick(string label,ref string value,IEnumerable<string> items,string inherited=null)
         {
             using var row=new EditorGUILayout.HorizontalScope();
             EditorGUILayout.PrefixLabel(Tip(label,Help(label)));
             if (label=="Category" || label=="Default category") value=Category(value);
-            value=Choice(value,items,GUILayout.ExpandWidth(true));
+            // The blank key means follow the folder or leave a permission unspecified.
+            string emptyLabel=inherited==null ? Tr("Unknown") : Tr(Caption(inherited)).Replace("&","＆")+" (Default)";
+            value=ChoiceWithLabel(value,items,emptyLabel,GUILayout.ExpandWidth(true));
         }
         static void DateField(string label,ref string value) => Field(label,ref value,"YYYY-MM-DD. Leave empty if unknown.");
         string baseline;
@@ -450,9 +452,8 @@ namespace Rycia.Toolbox
                     }
                     Field("Sort Title",ref d.sortTitle,"Leave blank for automatic sorting. Leading dates, A and The move to the end.");
                     CreatorEditor(d);
-                    Pair(()=>Pick("Category",ref d.category,new[]{""}.Concat(settings.Categories)),
-                         ()=>Pick("Compatibility",ref d.compatibility,new[]{""}.Concat(Filter.Compatibility)));
-                    if (d.category=="" || d.compatibility=="") Text("Library defaults   ·   "+Category(editingPart.category)+"   ·   "+SDK(editingPart.compatibility));
+                    Pair(()=>Pick("Category",ref d.category,new[]{""}.Concat(settings.Categories),editingPart.DefaultCategory),
+                         ()=>Pick("Compatibility",ref d.compatibility,new[]{""}.Concat(Filter.Compatibility),editingPart.DefaultCompatibility));
                     Pair(()=>Field("Version",ref d.version),()=>d.favorite=EditorGUILayout.Toggle(Tip("Favorite","Show this product in Favorites across projects."),d.favorite));
                     d.hideListing=EditorGUILayout.Toggle(Tip("Hidden","Exclude this listing by default. Reveal it with Visibility → Hidden."),d.hideListing);
                     EditDescription(ref d.description,"local");
@@ -575,7 +576,7 @@ namespace Rycia.Toolbox
             Field("Custom license",ref d.licenseType,"Edit the selected license or enter an unlisted license name, including its version.");
             Pick("Commercial use",ref d.commercialUse,new[]{""}.Concat(Filter.Commercial));
             Pick("Public uploads",ref d.publicUploads,new[]{""}.Concat(Filter.Uploads));
-            Text("Blank means unspecified. Record permissions from the original terms. Fair use is recorded as a separate usage note.");
+            Text("Choose Unknown when the terms are unclear. Fair use is a separate usage note.");
             foreach (string term in Filter.Rights) ToggleTag(ref d.licenseLabels,term,"Add a searchable usage note. Verify the terms before relying on it.");
         }
         void Selector(string id,Action<string> set,Relation relation=null)
@@ -633,13 +634,15 @@ namespace Rycia.Toolbox
         Action<string> select;
         string query="";
         Vector2 scroll;
-        public void Init(IEnumerable<Listing> options,Action<string> callback)
+        bool merging;
+        public void Init(IEnumerable<Listing> options,Action<string> callback,bool merging=false)
         {
+            this.merging=merging;
             items=options.OrderBy(i=>recent.Contains(i.Data.id)?recent.IndexOf(i.Data.id):int.MaxValue)
                 .ThenByDescending(i=>i.main.Category=="Avatars").ThenBy(i=>i.sortTitle,CI).ThenBy(i=>i.CreditLine,CI).ToArray();
             FindMatches();
             minSize=new Vector2(310,250);
-            select=callback; titleContent=new GUIContent("Choose product"); ShowUtility();
+            select=callback; titleContent=new GUIContent(merging?"Choose listing to merge":"Choose product"); ShowUtility();
         }
         void OnGUI()
         {
@@ -656,6 +659,7 @@ namespace Rycia.Toolbox
             {
                 var item=matches[n];
                 string label=(item.placeholder?"Empty folder   ·   ":"")+item.Display+"   ·   "+item.CreditLine;
+                if (merging && item.parts.Count>1) label=item.parts.Count+" locations   ·   "+label;
                 if (!GUI.Button(new Rect(0,n*row,width,row-2),new GUIContent(label,item.main.Folder),style)) continue;
                 recent.Remove(item.Data.id); recent.Insert(0,item.Data.id);
                 if (recent.Count>12) recent.RemoveAt(12);
