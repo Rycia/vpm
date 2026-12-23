@@ -104,29 +104,80 @@ namespace Rycia.PackageExporter
 
     public sealed partial class ryPackageExporter
     {
-        private void ShowExport(string file)
+        private static void ShowExport(string[] recorded)
         {
-            if (!File.Exists(file))
+            var files = recorded.Where(File.Exists).ToArray();
+            if (files.Length == 0)
             {
-                EditorUtility.DisplayDialog("Last Export Unavailable", "The exported file was moved or removed!\n" + file, "OK");
+                EditorUtility.DisplayDialog("Last Export Unavailable", "The exported files were moved or removed.\n" +
+                    string.Join("\n", recorded), "OK");
                 return;
             }
-            var relative = FileUtil.GetProjectRelativePath(file.Replace('\\', '/'));
-            if (!string.IsNullOrEmpty(relative) && relative.StartsWith("Assets/"))
+            if (TrySelectExports(files)) return;
+#if UNITY_EDITOR_WIN
+            if (files.Length > 1 && RevealTogether(files)) return;
+#endif
+            foreach (var file in files) EditorUtility.RevealInFinder(file);
+        }
+
+        internal static bool TrySelectExports(string[] files)
+        {
+            var assets = new List<UnityEngine.Object>();
+            foreach (var file in files)
             {
+                var relative = FileUtil.GetProjectRelativePath(file.Replace('\\', '/'));
+                if (string.IsNullOrEmpty(relative) || !relative.StartsWith("Assets/")) return false;
                 if (string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(relative)))
                     AssetDatabase.ImportAsset(relative, ImportAssetOptions.ForceSynchronousImport);
                 var asset = AssetDatabase.LoadMainAssetAtPath(relative);
-                if (asset != null)
-                {
-                    EditorUtility.FocusProjectWindow();
-                    Selection.activeObject = asset;
-                    EditorGUIUtility.PingObject(asset);
-                    return;
-                }
+                if (asset == null) return false;
+                assets.Add(asset);
             }
-            EditorUtility.RevealInFinder(file);
+            if (assets.Count == 0) return false;
+            EditorUtility.FocusProjectWindow();
+            Selection.objects = assets.ToArray();
+            EditorGUIUtility.PingObject(assets[0]);
+            return true;
         }
+
+#if UNITY_EDITOR_WIN
+        // Explorer wants the absolute folder ID and each child's final, relative ID.
+        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+        private static extern IntPtr ILCreateFromPathW(string path);
+        [System.Runtime.InteropServices.DllImport("shell32.dll")]
+        private static extern IntPtr ILFindLastID(IntPtr path);
+        [System.Runtime.InteropServices.DllImport("shell32.dll")]
+        private static extern void ILFree(IntPtr path);
+        [System.Runtime.InteropServices.DllImport("shell32.dll")]
+        private static extern int SHOpenFolderAndSelectItems(IntPtr folder, uint count, IntPtr[] children, uint flags);
+
+        private static bool RevealTogether(string[] files)
+        {
+            var ids = new IntPtr[files.Length];
+            var children = new IntPtr[files.Length];
+            IntPtr folder = IntPtr.Zero;
+            try
+            {
+                folder = ILCreateFromPathW(Path.GetDirectoryName(Path.GetFullPath(files[0])));
+                if (folder == IntPtr.Zero) return false;
+                for (int i = 0; i < files.Length; i++)
+                {
+                    ids[i] = ILCreateFromPathW(Path.GetFullPath(files[i]));
+                    if (ids[i] == IntPtr.Zero) return false;
+                    children[i] = ILFindLastID(ids[i]);
+                    if (children[i] == IntPtr.Zero) return false;
+                }
+                return SHOpenFolderAndSelectItems(folder, (uint)children.Length, children, 0) == 0;
+            }
+            catch (EntryPointNotFoundException) { return false; }
+            catch (DllNotFoundException) { return false; }
+            finally
+            {
+                foreach (var id in ids) if (id != IntPtr.Zero) ILFree(id);
+                if (folder != IntPtr.Zero) ILFree(folder);
+            }
+        }
+#endif
 
         private void DrawRewrites(PackageConfiguration config)
         {

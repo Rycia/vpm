@@ -156,7 +156,7 @@ New and duplicated packages export a standard .unitypackage by default. For guid
 
 Enable **Also Export Standard Package** next to **Embed Hands-Off Installation** to save both formats in one export. For example, `Avatar v3.unitypackage` is the standard package and `Avatar v3 (Rycia's Package Importer).unitypackage` contains the guided installer and the same content. Share either file. Recipients should import only one. Signing applies to the importer only. If enabled, the shared dependency guide lists both SHA-256 checksums.
 
-Bulk export copies both files. Re-exporting with both options enabled updates the pair at the same version. **Show me the last export** highlights the standard file.
+Bulk export copies both files. Re-exporting with both options enabled updates the pair at the same version. **Show Last Export** selects both files together in Unity or Windows File Explorer. If only one remains, it selects that file.
 
 1. Check the required packages and their public HTTPS VPM listings. Checked optional VPM packages appear in the importer, selected by default. The recipient can untick extras before approving downloads. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
 2. Export and test in a clean VRChat SDK project using the recipient's Unity version. Send the single .unitypackage. It contains the generated editor script and a verified copy of the content. It does not bundle third-party packages.
@@ -273,7 +273,7 @@ Use **⋮ > Duplicate** beside a configuration, give the copy its own filename s
 
 | Problem | Try this |
 | --- | --- |
-| I can't find the export | Choose **⋮ > Show me the last export** on that configuration. Unity selects the file inside Assets or reveals it in your file browser. Bulk export remembers the original destination. History starts after your first successful export on this machine. |
+| I can't find the export | Choose **⋮ > Show Last Export** on that configuration. Unity remembers the last successful export for each configuration across restarts on this machine, even if you change the output options. Bulk export remembers the original destination. |
 | Export stopped | Check Rule View for invalid patterns or missing references, then confirm at least one file is included. Check both destinations for existing package and guide filenames. |
 | A dependency appears to be duplicated | Compare the full paths and check which file the prefab or controller references. Two identically named clips can have different GUIDs. See [Inspecting and replacing dependencies](#inspecting-and-replacing-dependencies). |
 | A dependency seems unnecessary | Look at the referring asset before excluding it. For example, a VRChat menu can have a saved `Parameters` link that the SDK populated separately from the visible controls. |

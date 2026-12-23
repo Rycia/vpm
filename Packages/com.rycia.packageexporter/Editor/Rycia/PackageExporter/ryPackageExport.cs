@@ -14,6 +14,17 @@ namespace Rycia.PackageExporter
         {
             return "Rycia.PackageExporter.Last." + Application.dataPath + "." + config.id;
         }
+        internal static string[] LastExportFiles(PackageConfiguration config)
+        {
+            var key = HistoryKey(config);
+            var primary = EditorPrefs.GetString(key, "");
+            if (string.IsNullOrEmpty(primary)) return Array.Empty<string>();
+            // Builds before 2026.1222.2 only stored the primary path.
+            if (!EditorPrefs.GetBool(key + ".paired", config.BothFormats)) return new[] { primary };
+            var importer = Path.Combine(Path.GetDirectoryName(primary), PackageFilename.ImporterName(primary));
+            return new[] { primary, importer };
+        }
+
         internal static FilenamePreview ExistingBuild(PackageConfiguration config, string path)
         {
             if (!File.Exists(path) || !path.EndsWith(".unitypackage", StringComparison.OrdinalIgnoreCase))
@@ -133,6 +144,7 @@ namespace Rycia.PackageExporter
                 else ReplaceSet(verified, staging, preview.FullPath, report, importerName);
                 if (importer != null) Debug.Log(Prefix + "Also exported " + Path.Combine(preview.directory, importerName));
                 EditorPrefs.SetString(HistoryKey(config), preview.FullPath);
+                EditorPrefs.SetBool(HistoryKey(config) + ".paired", importer != null);
                 Debug.Log(Prefix + Path.GetFileNameWithoutExtension(preview.filename) + " exported to \"" + preview.FullPath + "\".");
                 if (copyPath != null)
                 {

@@ -453,10 +453,11 @@ namespace Rycia.PackageExporter
         private void ConfigMenu(PackageConfiguration config)
         {
             var menu = new GenericMenu();
-            var last = EditorPrefs.GetString(PackageExport.HistoryKey(config), "");
-            var show = new GUIContent("Show Last Resulting Exported Package");
+            var files = PackageExport.LastExportFiles(config);
+            var last = files.FirstOrDefault();
+            var show = new GUIContent("Show Last Export");
             if (string.IsNullOrEmpty(last)) menu.AddDisabledItem(show);
-            else menu.AddItem(show, false, () => ShowExport(last));
+            else menu.AddItem(show, false, () => ShowExport(files));
             var again = new GUIContent("Re-export Last Package Build (Overwrites Version)...");
             if (!File.Exists(last)) menu.AddDisabledItem(again);
             else menu.AddItem(again, false, () => ReExport(config, last));
