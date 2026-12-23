@@ -334,10 +334,22 @@ namespace Rycia.PackageExporter
 
         private void DrawInstallation(PackageConfiguration config, Display display)
         {
-            var embed = EditorGUILayout.ToggleLeft(new GUIContent("Embed Hands-Off Installation",
+            bool embed, both;
+            using (new GUILayoutGroupScope(!Compact))
+            {
+                embed = EditorGUILayout.ToggleLeft(new GUIContent("Embed Hands-Off Installation",
                 "Puts the unity package content inside a \"*.packed\" file, inside another package. When imported, the user will be guided through dependency installation. This removes room for error on the end-user's side, but obfuscates the package's contents in the \".packed\" content file. Has potential security benefits when signing is enabled."),
-                config.embedInstaller, EditorStyles.boldLabel);
-            if (embed != config.embedInstaller) Change(() => { config.embedInstaller = embed; if (display != null) display.report = null; }, false);
+                    config.embedInstaller, EditorStyles.boldLabel);
+                using (new EditorGUI.DisabledScope(!embed))
+                    both = EditorGUILayout.ToggleLeft(new GUIContent("Also Export Standard Package",
+                        "Enable hands-off installation to save both formats at the same version. Only the importer can be signed."),
+                        embed && config.alsoExportStandard);
+            }
+            if (embed != config.embedInstaller || both != config.alsoExportStandard)
+                Change(() => { config.embedInstaller = embed; config.alsoExportStandard = both; if (display != null) display.report = null; }, false);
+            if (both && !string.IsNullOrEmpty(display?.preview?.filename))
+                EditorGUILayout.LabelField("Standard: " + display.preview.filename + "\nImporter: " +
+                    PackageFilename.ImporterName(display.preview.filename), EditorStyles.wordWrappedLabel);
             using (new EditorGUI.DisabledScope(dirty || namesDirty || display?.evaluation == null || display.stale))
             {
                 if (GUILayout.Button(new GUIContent("Preview Importer",
@@ -346,7 +358,7 @@ namespace Rycia.PackageExporter
                     try
                     {
                         if (!string.IsNullOrEmpty(display.preview?.error)) throw new InvalidDataException(display.preview.error);
-                        ryPackageImporterPreview.Open(config, display.evaluation, display.preview.filename);
+                        ryPackageImporterPreview.Open(config, display.evaluation, both ? PackageFilename.ImporterName(display.preview.filename) : display.preview.filename);
                     }
                     catch (Exception error) { EditorUtility.DisplayDialog("Cannot preview importer", error.Message, "Close"); }
                 }

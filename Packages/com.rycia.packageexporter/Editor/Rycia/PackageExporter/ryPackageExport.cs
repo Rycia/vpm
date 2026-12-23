@@ -19,7 +19,15 @@ namespace Rycia.PackageExporter
             if (!File.Exists(path) || !path.EndsWith(".unitypackage", StringComparison.OrdinalIgnoreCase))
                 throw new IOException("The selected build is missing. Choose an existing \".unitypackage\" file.");
             var directory = Path.GetDirectoryName(Path.GetFullPath(path));
-            var name = PackageFilename.ResolveName(config.filename, directory, DateTime.Now, existingName: Path.GetFileName(path));
+            var selected = Path.GetFileName(path);
+            string name;
+            try { name = PackageFilename.ResolveName(config.filename, directory, DateTime.Now, existingName: selected); }
+            catch (ArgumentException) when (config.BothFormats && PackageFilename.StandardName(selected) != selected)
+            {
+                name = PackageFilename.ResolveName(config.filename, directory, DateTime.Now, existingName: PackageFilename.StandardName(selected));
+                if (!File.Exists(Path.Combine(directory, name)))
+                    throw new IOException("Select a build with its standard package present to re-export both formats.");
+            }
             var stem = Path.Combine(directory, Path.GetFileNameWithoutExtension(name));
             if (!config.exportDependencies && (File.Exists(stem + DependencyReport.TextSuffix) || File.Exists(stem + DependencyReport.RepoSuffix)))
                 throw new IOException("This build has companion files. Enable the dependency text file option in \"Dependency View\" or move the old companions first so the checksum won't be stale.");
@@ -60,7 +68,7 @@ namespace Rycia.PackageExporter
             catch (Exception e) when (replacePath == null)
             {
                 if (SamePath(preview.directory, Application.dataPath)) throw new IOException("The \"Assets\" fallback directory is not writable: " + e.Message, e);
-                var fallback = new PackageConfiguration { filename = config.filename, subrelease = config.subrelease, directory = "" };
+                var fallback = new PackageConfiguration { filename = config.filename, subrelease = config.subrelease, directory = "", embedInstaller = config.embedInstaller, alsoExportStandard = config.alsoExportStandard };
                 preview = PackageFilename.Resolve(fallback, DateTime.Now);
                 if (preview.error != null) throw new InvalidOperationException(preview.error);
                 preview.warning = "Using \"Assets\" because the configured export directory is not writable: " + e.Message;
@@ -77,11 +85,23 @@ namespace Rycia.PackageExporter
             }
             if (replacePath == null && File.Exists(preview.FullPath)) throw new IOException("Export already exists; nothing was overwritten: " + preview.FullPath);
             DependencyReport report = null;
-            var setup = config.embedInstaller ? new DependencyReport(config, evaluation, preview.filename) : null;
+            var importerName = config.BothFormats ? PackageFilename.ImporterName(preview.filename) : null;
+            if (importerName != null)
+            {
+                void CheckImporter(string directory, bool replacing)
+                {
+                    var path = Path.Combine(directory, importerName);
+                    if (Directory.Exists(path) || (!replacing && File.Exists(path)))
+                        throw new IOException("Importer destination already exists: " + path);
+                }
+                CheckImporter(preview.directory, replacePath != null);
+                if (copyPath != null) CheckImporter(Path.GetDirectoryName(copyPath), false);
+            }
+            var setup = config.embedInstaller ? new DependencyReport(config, evaluation, importerName ?? preview.filename) : null;
             if (setup != null) CommissionSetup.Validate(setup);
             if (config.exportDependencies)
             {
-                report = setup ?? new DependencyReport(config, evaluation, preview.filename);
+                report = setup != null && importerName == null ? setup : new DependencyReport(config, evaluation, preview.filename);
                 if (replacePath == null) report.CheckDestination(preview.directory);
                 else if (report.Invalid) throw new InvalidOperationException("Check dependency names and sources in \"Dependency View\" before exporting.");
                 if (copyPath != null) report.CheckDestination(Path.GetDirectoryName(copyPath));
@@ -90,6 +110,7 @@ namespace Rycia.PackageExporter
             var staging = Path.Combine(ExportCache, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
             var temporary = Path.Combine(staging, "content.unitypackage");
+            var importer = importerName == null ? null : Path.Combine(staging, importerName);
             try
             {
                 progress?.Invoke("Exporting " + preview.filename, .2f);
@@ -102,16 +123,21 @@ namespace Rycia.PackageExporter
                 var verified = PackageArchive.Prepare(temporary, paths, out var removed, evaluation.layout);
                 if (removed > 0) Debug.LogWarning(Prefix + "Removed " + removed + " unexpected Unity archive entries; only the resolved asset set will be published.");
                 progress?.Invoke("Saving " + preview.filename, .8f);
-                if (setup != null) verified = CommissionSetup.Wrap(verified, temporary + ".setup", setup, evaluation, config, account, registeredKey);
-                report?.Write(staging, verified);
-                if (replacePath == null) PublishSet(verified, staging, preview.FullPath, report);
-                else ReplaceSet(verified, staging, preview.FullPath, report);
+                if (setup != null)
+                {
+                    var wrapped = CommissionSetup.Wrap(verified, importer ?? temporary + ".setup", setup, evaluation, config, account, registeredKey);
+                    if (importer == null) verified = wrapped;
+                }
+                report?.Write(staging, verified, importer);
+                if (replacePath == null) PublishSet(verified, staging, preview.FullPath, report, importerName);
+                else ReplaceSet(verified, staging, preview.FullPath, report, importerName);
+                if (importer != null) Debug.Log(Prefix + "Also exported " + Path.Combine(preview.directory, importerName));
                 EditorPrefs.SetString(HistoryKey(config), preview.FullPath);
                 Debug.Log(Prefix + Path.GetFileNameWithoutExtension(preview.filename) + " exported to \"" + preview.FullPath + "\".");
                 if (copyPath != null)
                 {
                     progress?.Invoke("Copying " + preview.filename, .9f);
-                    try { PublishSet(preview.FullPath, staging, copyPath, report); Debug.Log(Prefix + "Copied identical package to \"" + copyPath + "\"."); }
+                    try { PublishSet(preview.FullPath, staging, copyPath, report, importerName); Debug.Log(Prefix + "Copied identical package to \"" + copyPath + "\"."); }
                     catch (Exception e) { throw new IOException("Original export succeeded at " + preview.FullPath + ", but the bulk copy failed: " + e.Message, e); }
                 }
                 return preview.FullPath;
@@ -121,6 +147,7 @@ namespace Rycia.PackageExporter
                 if (File.Exists(temporary)) File.Delete(temporary);
                 if (File.Exists(temporary + ".verified")) File.Delete(temporary + ".verified");
                 File.Delete(temporary + ".setup");
+                if (importer != null) File.Delete(importer);
                 if (report != null)
                 {
                     File.Delete(Path.Combine(staging, report.GuideName));
@@ -129,7 +156,17 @@ namespace Rycia.PackageExporter
                 if (Directory.Exists(staging)) Directory.Delete(staging);
             }
         }
-        internal static void ReplaceSet(string archive, string staging, string destination, DependencyReport report)
+        private static IEnumerable<string> Companions(DependencyReport report, string importerName)
+        {
+            if (report != null)
+            {
+                yield return report.GuideName;
+                yield return report.RepositoriesName;
+            }
+            if (importerName != null) yield return importerName;
+        }
+
+        internal static void ReplaceSet(string archive, string staging, string destination, DependencyReport report, string importerName = null)
         {
             // Each replacement is atomic on its destination volume. Keep the previous
             // companions until the archive itself has been replaced successfully.
@@ -157,9 +194,8 @@ namespace Rycia.PackageExporter
             }
             try
             {
-                if (report != null)
-                    foreach (var name in new[] { report.GuideName, report.RepositoriesName })
-                        Replace(Path.Combine(staging, name), Path.Combine(directory, name), false);
+                foreach (var name in Companions(report, importerName))
+                    Replace(Path.Combine(staging, name), Path.Combine(directory, name), false);
                 Replace(archive, destination, true);
             }
             catch
@@ -181,16 +217,15 @@ namespace Rycia.PackageExporter
                     catch (Exception e) { Debug.LogWarning(Prefix + "Previous build backup retained at " + change.backup + ". " + e.Message); }
         }
 
-        private static void PublishSet(string archive, string staging, string destination, DependencyReport report)
+        private static void PublishSet(string archive, string staging, string destination, DependencyReport report, string importerName)
         {
-            if (report == null) { Publish(archive, destination); return; }
             // Generate once. Both destinations receive the same text, timestamp and repository list.
             // Publish the archive last and roll back only companions created by this call on failure.
             var directory = Path.GetDirectoryName(destination);
             var created = new List<string>();
             try
             {
-                foreach (var name in new[] { report.GuideName, report.RepositoriesName })
+                foreach (var name in Companions(report, importerName))
                 {
                     var output = Path.Combine(directory, name);
                     Publish(Path.Combine(staging, name), output);

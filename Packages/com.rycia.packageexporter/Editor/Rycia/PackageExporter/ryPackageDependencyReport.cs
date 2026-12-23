@@ -93,7 +93,7 @@ namespace Rycia.PackageExporter
         private const string Header = "Package dependencies for ";
         public readonly List<DependencyRow> rows;
         internal readonly DependencyRow[] guideRows;
-        private readonly bool embedded;
+        private readonly bool embedded, bothFormats;
         public readonly bool hasPoiyomiPro, offerToon;
         public readonly string[] listings;
         public readonly string title;
@@ -105,6 +105,7 @@ namespace Rycia.PackageExporter
         {
             title = Path.GetFileNameWithoutExtension(filename);
             embedded = config.embedInstaller;
+            bothFormats = config.BothFormats;
             var direct = new HashSet<string>(evaluation.packages.Select(p => p.id));
             var manual = config.manualDependencies.Where(item => item.enabled).Select(item => new DependencyRow(item))
                 .Where(r => !PackageSources.IsTemporary(r.package)).ToArray();
@@ -168,22 +169,33 @@ namespace Rycia.PackageExporter
             catch (UnauthorizedAccessException) { return true; }
         }
 
-        public string Guide(DateTimeOffset when, string sha256 = null)
+        public string Guide(DateTimeOffset when, string sha256 = null, string importerHash = null)
         {
             var timeZone = TimeZoneInfo.Local;
             var zone = timeZone.IsDaylightSavingTime(when) ? timeZone.DaylightName : timeZone.StandardName;
             var text = new StringBuilder();
             text.AppendLine(Header + title + ".unitypackage");
             text.AppendLine("SHA-256: " + (sha256 ?? "Calculated when the package is exported"));
+            if (bothFormats)
+            {
+                text.AppendLine("Importer: " + title + PackageFilename.ImporterSuffix + ".unitypackage");
+                text.AppendLine("SHA-256: " + (importerHash ?? "Calculated when the package is exported"));
+            }
             text.AppendLine("Unity " + Application.unityVersion);
             text.AppendLine("Exported " + when.ToString("yyyy-MM-dd HH:mm:ss 'UTC'zzz", CultureInfo.InvariantCulture) + " (" + zone + ")");
             text.AppendLine();
             text.AppendLine("BEFORE IMPORTING");
             if (embedded)
             {
-                text.AppendLine("Open a VRChat SDK project and import both files. The \".packed\" file in the package contains your Unity content.");
+                if (bothFormats)
+                {
+                    text.AppendLine("Choose ONE package. Both contain the same content.");
+                    text.AppendLine("Standard: Install the required dependencies first, then import " + title + ".unitypackage.");
+                    text.AppendLine("Guided: Open " + title + PackageFilename.ImporterSuffix + ".unitypackage in a VRChat SDK project. Select both items inside it.");
+                }
+                else text.AppendLine("Open a VRChat SDK project and import both files. The \".packed\" file in the package contains your Unity content.");
                 text.AppendLine("Review the dependencies in Rycia's Package Importer. You can install them automatically or manually.");
-                text.AppendLine("To try again, go to the top bar under \"Rycia > Package Importer > Run\" " + title + ".");
+                text.AppendLine("To try again, go to the top bar under \"Rycia > Package Importer > Run\" " + title + (bothFormats ? PackageFilename.ImporterSuffix : "") + ".");
                 text.AppendLine("Install any manual requirements first!");
             }
             else text.AppendLine("Install all required dependencies before importing the main package.");
@@ -262,10 +274,10 @@ namespace Rycia.PackageExporter
                 return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
         }
 
-        public void Write(string staging, string archive)
+        public void Write(string staging, string archive, string importer = null)
         {
             var utf8 = new UTF8Encoding(false);
-            File.WriteAllText(Path.Combine(staging, GuideName), Guide(DateTimeOffset.Now, Hash(archive)), utf8);
+            File.WriteAllText(Path.Combine(staging, GuideName), Guide(DateTimeOffset.Now, Hash(archive), importer == null ? null : Hash(importer)), utf8);
             File.WriteAllLines(Path.Combine(staging, RepositoriesName), listings, utf8);
         }
     }

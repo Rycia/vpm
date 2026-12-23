@@ -32,6 +32,8 @@ namespace Rycia.PackageExporter
         public List<AssetReference> editorOnlyTargets = new List<AssetReference>();
         public bool showRemoveEditorOnly, removeEditorOnly;
         public bool embedInstaller = false;
+        public bool alsoExportStandard;
+        public bool BothFormats => embedInstaller && alsoExportStandard;
         public bool signInstaller;
         // False is the default for new configurations and older serialized settings.
         public bool selfSigned;
@@ -53,6 +55,7 @@ namespace Rycia.PackageExporter
             copy.filename += " Copy";
             // Embedding an editor script requires an explicit choice for each package.
             copy.embedInstaller = false;
+            copy.alsoExportStandard = false;
             return copy;
         }
     }

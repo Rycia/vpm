@@ -15,11 +15,22 @@ namespace Rycia.PackageExporter
 
     internal static class PackageFilename
     {
+        internal const string ImporterSuffix = " (Rycia's Package Importer)";
+        internal static string ImporterName(string filename) =>
+            Path.GetFileNameWithoutExtension(filename) + ImporterSuffix + ".unitypackage";
+
+        internal static string StandardName(string filename)
+        {
+            var stem = Path.GetFileNameWithoutExtension(filename);
+            return stem.EndsWith(ImporterSuffix, StringComparison.OrdinalIgnoreCase)
+                ? stem.Substring(0, stem.Length - ImporterSuffix.Length) + ".unitypackage" : filename;
+        }
+
         public static FilenamePreview Resolve(PackageConfiguration config, DateTime date)
         {
             var result = new FilenamePreview();
             result.directory = EffectiveDirectory(config.directory, out result.warning);
-            try { result.filename = ResolveName(config.filename, result.directory, date, config.subrelease); }
+            try { result.filename = ResolveName(config.filename, result.directory, date, config.subrelease, bothFormats: config.BothFormats); }
             catch (Exception e) { result.error = e.Message; result.filename = config.filename; }
             return result;
         }
@@ -44,7 +55,7 @@ namespace Rycia.PackageExporter
             }
         }
 
-        public static string ResolveName(string template, string directory, DateTime date, bool subrelease = false, string existingName = null)
+        public static string ResolveName(string template, string directory, DateTime date, bool subrelease = false, string existingName = null, bool bothFormats = false)
         {
             if (string.IsNullOrWhiteSpace(template)) throw new ArgumentException("Enter a package filename.");
             if (template.EndsWith(".unitypackage", StringComparison.OrdinalIgnoreCase)) template = template.Substring(0, template.Length - 13);
@@ -89,6 +100,8 @@ namespace Rycia.PackageExporter
                 foreach (var file in Directory.EnumerateFiles(directory))
                 {
                     var match = regex.Match(Path.GetFileName(file));
+                    if (!match.Success && bothFormats && file.EndsWith(".unitypackage", StringComparison.OrdinalIgnoreCase))
+                        match = regex.Match(StandardName(Path.GetFileName(file)));
                     if (!match.Success) continue;
                     long part = 0;
                     if (!long.TryParse(match.Groups["major"].Value, out var number) ||

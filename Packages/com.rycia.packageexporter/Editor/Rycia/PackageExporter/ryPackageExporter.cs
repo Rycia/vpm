@@ -482,6 +482,9 @@ namespace Rycia.PackageExporter
                 var target = PackageExport.ExistingBuild(config, path);
                 var message = "Rebuild using the current rules and replace this file?\n\n" + target.FullPath +
                     "\n\nThe filename and version will stay the same. Other copies will stay unchanged.";
+                if (config.BothFormats)
+                    message = "Rebuild both formats at the same version? Existing files at these paths will be replaced.\n\n" +
+                        target.FullPath + "\n" + Path.Combine(target.directory, PackageFilename.ImporterName(target.filename));
                 if (config.exportDependencies) message += "\nThe matching dependency guide and repository list will also be replaced.";
                 if (!EditorUtility.DisplayDialog("Re-export Build", message, "Replace Build", "Cancel")) return;
                 EditorApplication.delayCall += async () =>
