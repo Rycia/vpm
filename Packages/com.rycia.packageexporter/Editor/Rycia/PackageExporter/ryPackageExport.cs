@@ -19,10 +19,18 @@ namespace Rycia.PackageExporter
             var key = HistoryKey(config);
             var primary = EditorPrefs.GetString(key, "");
             if (string.IsNullOrEmpty(primary)) return Array.Empty<string>();
-            // Builds before 2026.1222.2 only stored the primary path.
-            if (!EditorPrefs.GetBool(key + ".paired", config.BothFormats)) return new[] { primary };
-            var importer = Path.Combine(Path.GetDirectoryName(primary), PackageFilename.ImporterName(primary));
-            return new[] { primary, importer };
+            var files = new List<string> { primary };
+            var directory = Path.GetDirectoryName(primary);
+            // Earlier versions did not record every output option.
+            if (EditorPrefs.GetBool(key + ".paired", config.BothFormats))
+                files.Add(Path.Combine(directory, PackageFilename.ImporterName(primary)));
+            if (EditorPrefs.GetBool(key + ".dependencies", config.exportDependencies))
+            {
+                var stem = Path.Combine(directory, Path.GetFileNameWithoutExtension(primary));
+                files.Add(stem + DependencyReport.TextSuffix);
+                files.Add(stem + DependencyReport.RepoSuffix);
+            }
+            return files.ToArray();
         }
 
         internal static FilenamePreview ExistingBuild(PackageConfiguration config, string path)
@@ -145,6 +153,7 @@ namespace Rycia.PackageExporter
                 if (importer != null) Debug.Log(Prefix + "Also exported " + Path.Combine(preview.directory, importerName));
                 EditorPrefs.SetString(HistoryKey(config), preview.FullPath);
                 EditorPrefs.SetBool(HistoryKey(config) + ".paired", importer != null);
+                EditorPrefs.SetBool(HistoryKey(config) + ".dependencies", report != null);
                 Debug.Log(Prefix + Path.GetFileNameWithoutExtension(preview.filename) + " exported to \"" + preview.FullPath + "\".");
                 if (copyPath != null)
                 {

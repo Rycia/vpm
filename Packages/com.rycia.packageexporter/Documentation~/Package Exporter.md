@@ -156,7 +156,7 @@ New and duplicated packages export a standard .unitypackage by default. For guid
 
 Enable **Also Export Standard Package** next to **Embed Hands-Off Installation** to save both formats in one export. For example, `Avatar v3.unitypackage` is the standard package and `Avatar v3 (Rycia's Package Importer).unitypackage` contains the guided installer and the same content. Share either file. Recipients should import only one. Signing applies to the importer only. If enabled, the shared dependency guide lists both SHA-256 checksums.
 
-Bulk export copies both files. Re-exporting with both options enabled updates the pair at the same version. **Show Last Export** selects both files together in Unity or Windows File Explorer. If only one remains, it selects that file.
+Bulk export copies both files. Re-exporting with both options enabled updates the pair at the same version. **Show Last Export** selects the exported packages and any generated Dependencies.txt and .alcomrepositories files together in Unity or Windows File Explorer. Missing files are skipped.
 
 1. Check the required packages and their public HTTPS VPM listings. Checked optional VPM packages appear in the importer, selected by default. The recipient can untick extras before approving downloads. For a manual VPM entry, supply the exact **VPM package ID** from package.json. Paid products and entries without a usable listing or ID need separate installation.
 2. Export and test in a clean VRChat SDK project using the recipient's Unity version. Send the single .unitypackage. It contains the generated editor script and a verified copy of the content. It does not bundle third-party packages.

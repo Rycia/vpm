@@ -1,8 +1,8 @@
 {
   "name": "com.rycia.packageexporter",
   "displayName": "Rycia's Package Exporter",
-  "version": "2026.1222.2",
-  "ryciaBuild": "2026.12.22.2",
+  "version": "2026.1222.3",
+  "ryciaBuild": "2026.12.22.3",
   "unity": "2022.3",
   "description": "A rule-based package exporter. Makes up for the drawbacks of the default exporter, with the ability to pack packages in a format intended for easy, automatic installation.",
   "author": {
