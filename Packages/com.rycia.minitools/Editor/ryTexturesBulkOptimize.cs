@@ -1,4 +1,4 @@
-#if RYCIA_MINITOOLS_AVATARS
+#if RYCIA_MINITOOLS_AVATARS || (UNITY_2021_3 && !RYCIA_MINITOOLS_WORLDS)
 using UnityEngine;
 using UnityEditor;
 using System.IO;

@@ -1,7 +1,7 @@
 {
   "name": "Rycia.Minitools.Editor",
   "includePlatforms": ["Editor"],
-  "defineConstraints": ["RYCIA_MINITOOLS_AVATARS || RYCIA_MINITOOLS_WORLDS"],
+  "defineConstraints": ["RYCIA_MINITOOLS_AVATARS || RYCIA_MINITOOLS_WORLDS || UNITY_2021_3"],
   "versionDefines": [
     {
       "name": "com.vrchat.avatars",

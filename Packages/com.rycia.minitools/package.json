@@ -1,9 +1,9 @@
 {
   "name": "com.rycia.minitools",
   "displayName": "Rycia's Minitools",
-  "version": "2026.1222.1",
-  "ryciaBuild": "2026.12.22.1",
-  "unity": "2022.3",
+  "version": "2026.1224.1",
+  "ryciaBuild": "2026.12.24.1",
+  "unity": "2021.3",
   "description": "A collection of useful tools too small to warrant their own package.",
   "author": {
     "name": "Rycia",

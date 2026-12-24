@@ -5,8 +5,8 @@ A collection of useful tools too small to warrant their own package.
 ## Install once per project
 
 1. Add [Rycia's repository](https://vpm.rycia-soulblight.net/) to VRChat Creator Companion or ALCOM using `https://vpm.rycia-soulblight.net/index.json`.
-2. Manage your avatar or world project, enable the **Rycia** source and install **Rycia's Minitools** (`com.rycia.minitools`).
-3. Open Unity 2022.3 or later and let scripts compile. Use the **Rycia** menu in the main menu bar. Future updates come through the same package.
+2. Manage your avatar, world or Beat Saber project, enable the **Rycia** source and install **Rycia's Minitools** (`com.rycia.minitools`).
+3. Open Unity 2021.3 LTS or later and let scripts compile. Use the **Rycia** menu in the main menu bar. Future updates come through the same package.
 
 If you have an older bundle containing these scripts, update it first. Keeping both copies can cause duplicate script GUIDs or menu registrations.
 
@@ -19,7 +19,7 @@ If you have an older bundle containing these scripts, update it first. Keeping b
 | [Rycia → Objects → Copy Armature Transforms](#copy-armature-transforms) | Yes | Yes |
 | [Rycia → Objects → Copy Blendshape Values](#copy-blendshape-values) | Yes | Yes |
 
-Unity checks for `com.vrchat.avatars` and `com.vrchat.worlds` when scripts compile. Minitools installs neither SDK. With only the Base SDK or no SDK, the commands stay hidden. If a command is missing, check the project's installed SDK and resolve any Unity Console compilation errors.
+Unity checks for `com.vrchat.avatars` and `com.vrchat.worlds` when scripts compile. Minitools installs neither SDK. On Unity 2021.3 LTS, standalone projects such as Beat Saber can use the avatar tools without either SDK. On newer editors with only the Base SDK or no SDK, the commands stay hidden. If a command is missing, check the project's installed SDK and resolve any Unity Console compilation errors.
 
 ## Hierarchy menu cleanup
 

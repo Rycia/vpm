@@ -65,7 +65,11 @@ namespace Rycia.Minitools
                 if (!locked && (!material.shader || !Supports(material.shader))) continue;
                 // Optimizers may redirect a variant operation to its unselected parent.
                 string path = AssetDatabase.GetAssetPath(material);
-                if (material.isVariant || !path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) ||
+                if (
+#if UNITY_2022_1_OR_NEWER
+                    material.isVariant ||
+#endif
+                    !path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) ||
                     !AssetDatabase.IsMainAsset(material) || !AssetDatabase.IsOpenForEdit(material) ||
                     (System.IO.File.Exists(path) && new System.IO.FileInfo(path).IsReadOnly))
                 {
@@ -111,7 +115,7 @@ namespace Rycia.Minitools
 
                 string details = operation == Operation.Relock
                     ? "\nRelock rebuilds locked shaders and locks unlocked materials." : "";
-                if (!EditorUtility.DisplayDialog($"Rycia • {operation} shaders",
+                if (!EditorUtility.DisplayDialog($"Rycia â€¢ {operation} shaders",
                     $"{operation} {targets.Count} referenced material assets?\n{summary}{details}\n\n" +
                     "This includes animation and component references. Shared materials change everywhere they are used.",
                     operation.ToString(), "Cancel")) return;
